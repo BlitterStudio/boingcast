@@ -1,0 +1,90 @@
+/* bc_dispatch.c - pick the fastest correct kernel variant for this CPU.
+ *
+ * Today only the C reference exists; assembler and FPU variants (M5) are
+ * added to the candidate lists below. Each candidate must reproduce a
+ * known vector before it can be chosen.
+ */
+#include <string.h>
+#include "bc_dispatch.h"
+#include "bc_crypto_ref.h"
+#include "../audio/bc_alac.h"
+#include "bc_selftest_vec.h"
+
+/* BC_AMIGA is set by the Makefile for AmigaOS builds. AttnFlags is read
+ * straight from ExecBase (offset 0x128) so this file needs no NDK. */
+#ifdef BC_AMIGA
+#define ATTNFLAGS (*(volatile uint16_t *)(*(volatile uint32_t *)4UL + 0x128UL))
+#endif
+
+bc_target bc_cpu_detect(void)
+{
+#ifdef BC_AMIGA
+    uint16_t f = ATTNFLAGS;
+    if (f & (1U << 10)) return BC_T_080;       /* AFF_68080 */
+    if (f & (1U << 7))                         /* AFF_68060 */
+        return (f & (1U << 4)) ? BC_T_060 : BC_T_060NOFPU;   /* AFF_68881 */
+    if (f & (1U << 3)) return BC_T_040;        /* AFF_68040 */
+    if (f & (1U << 1)) return BC_T_020;        /* AFF_68020 */
+    return BC_T_C;
+#else
+    return BC_T_C;
+#endif
+}
+
+typedef struct cand_chacha { bc_target t; void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t); } cand_chacha;
+typedef struct cand_poly { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t); } cand_poly;
+
+static const cand_chacha chachas[] = { { BC_T_C, bc_chacha20_blocks_c } };
+static const cand_poly polys[] = { { BC_T_C, bc_poly1305_blocks_c } };
+
+static int chacha_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
+{
+    static const uint8_t nonce[12] = { 0, 0, 0, 9, 0, 0, 0, 0x4a, 0, 0, 0, 0 };
+    uint32_t key[8];
+    uint8_t out[64];
+    int i;
+    for (i = 0; i < 8; i++)
+        key[i] = (uint32_t)(4 * i) | ((uint32_t)(4 * i + 1) << 8) |
+                 ((uint32_t)(4 * i + 2) << 16) | ((uint32_t)(4 * i + 3) << 24);
+    f(out, key, nonce, 1, 1);
+    return memcmp(out, st_cc_out, 16) == 0;
+}
+
+static int poly_ok(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t))
+{
+    bc_kernels k;
+    bc_poly1305 p;
+    uint8_t msg[64], tag[16];
+    int i;
+    for (i = 0; i < 64; i++)
+        msg[i] = (uint8_t)i;
+    k.poly1305_blocks = f;
+    bc_poly1305_init(&p, &k, st_pm_key);
+    bc_poly1305_update(&p, msg, 64);
+    bc_poly1305_final(&p, tag);
+    return memcmp(tag, st_pm_tag, 16) == 0;
+}
+
+int bc_kernels_select(bc_kernels *k, bc_target force)
+{
+    size_t i;
+    memset(k, 0, sizeof *k);
+
+    /* With one candidate per kernel there is nothing to time yet; the
+     * timing loop arrives with the first assembler variant (#8). */
+    for (i = 0; i < sizeof chachas / sizeof chachas[0]; i++)
+        if ((force == BC_T_COUNT || force == chachas[i].t || chachas[i].t == BC_T_C)
+            && chacha_ok(chachas[i].f)) {
+            k->chacha20_blocks = chachas[i].f;
+            k->chosen[0] = chachas[i].t;
+        }
+    for (i = 0; i < sizeof polys / sizeof polys[0]; i++)
+        if ((force == BC_T_COUNT || force == polys[i].t || polys[i].t == BC_T_C)
+            && poly_ok(polys[i].f)) {
+            k->poly1305_blocks = polys[i].f;
+            k->chosen[1] = polys[i].t;
+        }
+    k->alac_pack = bc_alac_pack_c;
+    k->chosen[3] = BC_T_C;
+    return (k->chacha20_blocks && k->poly1305_blocks) ? 0 : -1;
+}

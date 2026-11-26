@@ -6,20 +6,36 @@
 # VBCC points at a vbcc built from source (vc, vbccm68k, vasm, vlink).
 
 VBCC     ?= /opt/vbcc
+comma    := ,
 CC       ?= cc
 CFLAGS   ?= -O2
 PCFLAGS  := -std=c99 -pedantic -Wall -Wextra -Werror -Wno-unused-function $(CFLAGS)
+SANFLAGS :=
 ifeq ($(SANITIZE),1)
-PCFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer -g
+SANFLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer -g
 endif
+PCFLAGS  += $(SANFLAGS)
 VC       := VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH vc +aos68k
-AFLAGS   := -c99 -O2 -cpu=68020 -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163
+AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163 -dontwarn=81
 
-CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c
-TESTS    := test_basics
+CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
+            src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
+            src/crypto/bc_dispatch.c src/crypto/bc_hash.c
+ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
+            keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
+TESTS    := test_basics test_crypto test_hash
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga
+# third-party code: built with relaxed warnings, linked into every test
+ED_OBJ_PC := $(patsubst third_party/%.c,$(PC_DIR)/tp/%.o,$(ED_SRC))
+ED_OBJ_AM := $(patsubst third_party/%.c,$(AM_DIR)/tp/%.o,$(ED_SRC))
+$(PC_DIR)/tp/%.o: third_party/%.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=c99 -O2 -DED25519_NO_SEED $(subst undefined,,$(subst address$(comma),address,$(SANFLAGS))) -c -o $@ $<
+$(AM_DIR)/tp/%.o: third_party/%.c
+	@mkdir -p $(dir $@)
+	$(VC) -c99 -O2 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
 
 .PHONY: all pc amiga test-pc clean
 all: pc
@@ -27,13 +43,13 @@ all: pc
 pc: $(addprefix $(PC_DIR)/,$(TESTS))
 amiga: $(addprefix $(AM_DIR)/,$(TESTS))
 
-$(PC_DIR)/%: tests/%.c $(CORE_SRC) $(wildcard src/*/*.h) tests/bc_test.h
+$(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
-	$(CC) $(PCFLAGS) -o $@ $< $(CORE_SRC)
+	$(CC) $(PCFLAGS) -o $@ $< $(CORE_SRC) $(ED_OBJ_PC)
 
-$(AM_DIR)/%: tests/%.c $(CORE_SRC) $(wildcard src/*/*.h) tests/bc_test.h
+$(AM_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) -o $@ $< $(CORE_SRC)
+	$(VC) $(AFLAGS) -o $@ $< $(CORE_SRC) $(ED_OBJ_AM)
 
 test-pc: pc
 	@set -e; for t in $(TESTS); do ./$(PC_DIR)/$$t > $(PC_DIR)/$$t.tap || \

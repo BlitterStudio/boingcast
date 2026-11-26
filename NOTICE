@@ -1,0 +1,23 @@
+BoingCast
+Copyright 2026 Andreas Wendorf (Akustikrausch)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The AirPlay protocol logic is a C99 port of airplay2-sender-cpp
+(Apache-2.0, same author), whose RAOP/AirPlay 2 sender logic in turn follows
+pyatv. Components and credits:
+
+  pyatv (protocol logic, ported)   MIT, (c) 2020 Pierre Ståhl and contributors
+  pair_ap (SRP padding convention) MIT, (c) Espen Jürgensen and contributors
+  third_party/ed25519/             zlib, (c) 2015 Orson Peters (orlp/ed25519);
+                                   its sha512.c is from LibTomCrypt (public
+                                   domain, Tom St Denis); x25519_raw.c/.h are
+                                   additions of airplay2-sender-cpp
+  Poly1305 radix-2^26 layout       after poly1305-donna (public domain,
+                                   Andrew Moon)
+
+Full license texts: licenses/THIRD-PARTY-NOTICES.txt.
+
+BoingCast is not affiliated with, authorized or endorsed by Apple Inc.
+AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.,
+used only to describe compatibility.

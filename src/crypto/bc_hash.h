@@ -1,0 +1,40 @@
+/* bc_hash.h - SHA-512, HMAC-SHA512, HKDF-SHA512 (RFC 6234, 2104, 5869),
+ * and the curve operations AirPlay pairing needs (X25519, Ed25519). */
+#ifndef BC_HASH_H
+#define BC_HASH_H
+
+#include "../core/bc_types.h"
+
+typedef struct bc_sha512 {
+    uint64_t length, state[8];
+    size_t curlen;
+    uint8_t buf[128];
+} bc_sha512_ctx;
+
+void bc_sha512_init(bc_sha512_ctx *c);
+void bc_sha512_update(bc_sha512_ctx *c, const uint8_t *m, size_t len);
+void bc_sha512_final(bc_sha512_ctx *c, uint8_t out[64]);
+void bc_sha512(const uint8_t *m, size_t len, uint8_t out[64]);
+
+void bc_hmac_sha512(const uint8_t *key, size_t key_len,
+                    const uint8_t *m, size_t len, uint8_t out[64]);
+
+/* HKDF-SHA512 with text salt and info, as the pairing uses it. */
+void bc_hkdf_sha512(const char *salt, const char *info,
+                    const uint8_t *ikm, size_t ikm_len,
+                    uint8_t *out, size_t out_len);
+
+/* X25519: priv is clamped in place. Returns 0, or -1 for an all-zero shared
+ * secret (low-order peer key). */
+void bc_x25519_public(uint8_t pub[32], uint8_t priv[32]);
+int bc_x25519_shared(uint8_t out[32], const uint8_t priv[32], const uint8_t peer[32]);
+
+/* Ed25519 from a 32-byte seed (the stored long-term secret). */
+void bc_ed25519_public(uint8_t pub[32], const uint8_t seed[32]);
+void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
+                     const uint8_t *m, size_t len);
+/* 0 if the signature verifies. */
+int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
+                      const uint8_t *m, size_t len);
+
+#endif
