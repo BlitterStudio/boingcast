@@ -1,0 +1,110 @@
+/* test_basics.c - byte order, error texts, ring, ALAC framing. */
+#include "bc_test.h"
+#include "../src/core/bc_types.h"
+#include "../src/core/bc_error.h"
+#include "../src/audio/bc_ring.h"
+#include "../src/audio/bc_alac.h"
+
+/* Independent reference: the sender's bit-by-bit encoder, transcribed. */
+static size_t alac_ref(uint8_t *out, const int16_t *frames)
+{
+    size_t len = 0;
+    unsigned cur = 0;
+    int filled = 0, i;
+    struct { unsigned long v; int bits; } hdr[6] = {
+        {1, 3}, {0, 4}, {0, 12}, {0, 1}, {0, 2}, {1, 1}
+    };
+#define PUT(value, nbits) do { int b_; for (b_ = (nbits) - 1; b_ >= 0; --b_) { \
+        cur = ((cur << 1) | (((unsigned long)(value) >> b_) & 1u)) & 0xFFu; \
+        if (++filled == 8) { out[len++] = (uint8_t)cur; cur = 0; filled = 0; } } } while (0)
+    for (i = 0; i < 6; i++)
+        PUT(hdr[i].v, hdr[i].bits);
+    for (i = 0; i < BC_ALAC_FRAMES * 2; i++)
+        PUT((uint16_t)frames[i], 16);
+    PUT(7, 3);
+    if (filled > 0)
+        out[len++] = (uint8_t)(cur << (8 - filled));
+#undef PUT
+    return len;
+}
+
+static unsigned long seed = 12345;
+static int16_t rnd16(void)
+{
+    seed = seed * 1103515245UL + 12345UL;
+    return (int16_t)(seed >> 8);
+}
+
+static void test_bytes(void)
+{
+    uint8_t b[4];
+    bc_put_be32(b, 0x11223344UL);
+    BC_CHECK(b[0] == 0x11 && b[3] == 0x44);
+    BC_CHECK(bc_get_be32(b) == 0x11223344UL);
+    BC_CHECK(bc_get_le32(b) == 0x44332211UL);
+    bc_put_le32(b, 0xA1B2C3D4UL);
+    BC_CHECK(b[0] == 0xD4 && bc_get_le32(b) == 0xA1B2C3D4UL);
+}
+
+static void test_errors(void)
+{
+    BC_CHECK(strcmp(bc_error_text(BC_OK), "ok") == 0);
+    BC_CHECK(strcmp(bc_error_text(BC_ERR_COUNT), "unknown error") == 0);
+    BC_CHECK(bc_error_text(BC_ERR_CANCELLED)[0] != '\0');
+}
+
+static void test_ring(void)
+{
+    static uint32_t store[8], in[10], out[10];
+    bc_ring r;
+    uint32_t i, n;
+
+    for (i = 0; i < 10; i++)
+        in[i] = 0x10000UL * i + i;
+    bc_ring_init(&r, store, 8);
+    BC_CHECK(bc_ring_fill(&r) == 0);
+    BC_CHECK(bc_ring_write(&r, in, 10) == 8);        /* full at 8 */
+    BC_CHECK(bc_ring_read(&r, out, 5) == 5);
+    BC_CHECK_MEM(out, in, 5 * 4);
+    n = bc_ring_write(&r, in + 8, 2);                 /* wraps */
+    BC_CHECK(n == 2 && bc_ring_fill(&r) == 5);
+    BC_CHECK(bc_ring_read(&r, out, 10) == 5);
+    BC_CHECK(out[0] == in[5] && out[2] == in[7] && out[4] == in[9]);
+    r.head = r.tail = 0xFFFFFFFEUL;                   /* counter wrap */
+    BC_CHECK(bc_ring_write(&r, in, 4) == 4 && bc_ring_fill(&r) == 4);
+}
+
+static void test_alac(void)
+{
+    static int16_t f[BC_ALAC_FRAMES * 2];
+    static uint8_t a[BC_ALAC_MAX_BYTES + 8], b[BC_ALAC_MAX_BYTES + 8];
+    size_t la, lb;
+    int i, round, same = 1;
+
+    for (round = 0; round < 20; round++) {
+        for (i = 0; i < BC_ALAC_FRAMES * 2; i++)
+            f[i] = round == 0 ? 0 : rnd16();
+        la = bc_alac_pack_c(a, f);
+        lb = alac_ref(b, f);
+        if (la != lb || memcmp(a, b, la) != 0)
+            same = 0;
+    }
+    BC_CHECK(same);
+    BC_CHECK(la == 1412 && la <= BC_ALAC_MAX_BYTES);
+    for (i = 0; i < BC_ALAC_FRAMES * 2; i++)
+        f[i] = 0;
+    bc_alac_pack_c(a, f);
+    BC_CHECK(a[0] == 0x20 && a[1] == 0x00 && a[2] == 0x02);   /* 001 0000 ... 1 */
+    BC_CHECK(bc_audio_is_silent(f, BC_ALAC_FRAMES));
+    f[700] = 1;
+    BC_CHECK(!bc_audio_is_silent(f, BC_ALAC_FRAMES));
+}
+
+int main(void)
+{
+    test_bytes();
+    test_errors();
+    test_ring();
+    test_alac();
+    return bc_test_done();
+}
