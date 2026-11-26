@@ -1,0 +1,47 @@
+/* bc_dispatch.h - CPU targets and the table of hot kernels.
+ *
+ * Every kernel has a C reference and may have variants per target. At start
+ * bc_kernels_select() runs each candidate on a known vector, drops wrong
+ * ones, times the rest and keeps the fastest.
+ */
+#ifndef BC_DISPATCH_H
+#define BC_DISPATCH_H
+
+#include "../core/bc_types.h"
+
+typedef enum bc_target {
+    BC_T_C,          /* portable C reference */
+    BC_T_020,        /* 68020/030: 64-bit mulu.l, loops sized for 256-byte caches */
+    BC_T_040,        /* 68040: 64-bit mulu.l, unrolled */
+    BC_T_060,        /* 68060 with FPU: FPU or mulu.w, two-pipe scheduling */
+    BC_T_060NOFPU,   /* 68EC060/LC060: mulu.w only */
+    BC_T_EMU68,      /* PiStorm: JIT-friendly code */
+    BC_T_080,        /* Vampire 68080: extra registers, AMMX */
+    BC_T_COUNT
+} bc_target;
+
+typedef struct bc_kernels {
+    /* n 64-byte ChaCha20 keystream blocks from key, 12-byte nonce, counter. */
+    void (*chacha20_blocks)(uint8_t *out, const uint32_t key[8],
+                            const uint8_t nonce[12], uint32_t counter, size_t n);
+    /* Poly1305 over n full 16-byte blocks; state h[5], r[5] in radix 2^26.
+     * hibit is 1 << 24 for full blocks, 0 for the padded last one. */
+    void (*poly1305_blocks)(uint32_t h[5], const uint32_t r[5],
+                            const uint8_t *m, size_t n, uint32_t hibit);
+    /* Montgomery product for the SRP bignum: out = a*b/R mod m, nw words. */
+    void (*mont_mul)(uint32_t *out, const uint32_t *a, const uint32_t *b,
+                     const uint32_t *m, uint32_t m0inv, size_t nw);
+    /* 352 stereo frames into an uncompressed ALAC frame; returns bytes. */
+    size_t (*alac_pack)(uint8_t *out, const int16_t *frames);
+    bc_target chosen[4];   /* per kernel, for the log */
+} bc_kernels;
+
+/* CPU from AttnFlags and resources on the Amiga; BC_T_C on the PC. */
+bc_target bc_cpu_detect(void);
+
+/* Fill k with the fastest correct variant of each kernel for this machine.
+ * force != BC_T_COUNT pins a target (tooltype TARGET=). Returns 0, or -1 if
+ * even the C reference fails its vector. */
+int bc_kernels_select(bc_kernels *k, bc_target force);
+
+#endif
