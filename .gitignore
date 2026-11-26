@@ -1,0 +1,76 @@
+# --- Private, never tracked ---------------------------------------------
+# Internal planning, research, UI drafts and notes: local only
+PLAN.md
+docs/
+design/
+CLAUDE.md
+CLAUDE.local.md
+HANDOFF.md
+.claude/settings.local.json
+.env
+*.local
+
+# --- Amiga ROMs and disk images: copyrighted or private, never committed --
+*.rom
+*.ROM
+*.adf
+*.adz
+*.dms
+*.hdf
+*.hdz
+*.vhd
+*.img
+*.iso
+
+# --- Emulator state (Amiberry, WinUAE, FS-UAE) ---------------------------
+*.uae
+*.uss
+*.fs-uae
+emu/
+
+# --- Build output (vbcc, vasm, gcc on the PC) ----------------------------
+# Amiga executables have no extension: build them into build/ only.
+build/
+out/
+obj/
+*.o
+*.obj
+*.lib
+*.map
+*.sym
+*.lst
+*.catalog
+
+# --- Toolchains built from source ----------------------------------------
+tools/vbcc/
+tools/vasm/
+tools/vlink/
+tools/ndk/
+
+# --- Release packaging (made by the release script, attached by hand) ----
+*.lha
+*.lzh
+*.lzx
+dist/
+release/
+
+# --- Measurements: raw logs stay local -------------------------------------
+bench/logs/
+*.log
+
+# --- Python helper scripts (udp_sink.py, catalog builder) ----------------
+__pycache__/
+*.py[cod]
+.venv/
+
+# --- Editors and OS ------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Note: Amiga icons (*.info) and assembler sources (*.a, *.s, *.asm) are
+# tracked on purpose.
