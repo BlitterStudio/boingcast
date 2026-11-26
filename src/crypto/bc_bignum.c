@@ -1,0 +1,156 @@
+/* bc_bignum.c - limb arithmetic and Montgomery exponentiation (C reference). */
+#include <string.h>
+#include "bc_bignum.h"
+
+void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
+                   const uint32_t *m, uint32_t m0inv, size_t nw)
+{
+    uint32_t t[BC_BN_MAXW + 2];
+    size_t i, j;
+
+    for (i = 0; i < nw + 2; i++)
+        t[i] = 0;
+    for (i = 0; i < nw; i++) {
+        uint64_t c = 0, s;
+        uint32_t q;
+        for (j = 0; j < nw; j++) {
+            s = (uint64_t)t[j] + (uint64_t)a[j] * b[i] + c;
+            t[j] = (uint32_t)s;
+            c = s >> 32;
+        }
+        s = (uint64_t)t[nw] + c;
+        t[nw] = (uint32_t)s;
+        t[nw + 1] = (uint32_t)(s >> 32);
+
+        q = t[0] * m0inv;
+        s = (uint64_t)t[0] + (uint64_t)q * m[0];
+        c = s >> 32;
+        for (j = 1; j < nw; j++) {
+            s = (uint64_t)t[j] + (uint64_t)q * m[j] + c;
+            t[j - 1] = (uint32_t)s;
+            c = s >> 32;
+        }
+        s = (uint64_t)t[nw] + c;
+        t[nw - 1] = (uint32_t)s;
+        t[nw] = t[nw + 1] + (uint32_t)(s >> 32);
+    }
+    /* t < 2m: subtract m once if t >= m */
+    if (t[nw] || bc_bn_cmp(t, m, nw) >= 0)
+        bc_bn_sub(t, m, nw);
+    memcpy(out, t, nw * 4);
+}
+
+void bc_bn_from_be(uint32_t *x, size_t nw, const uint8_t *b, size_t len)
+{
+    size_t i;
+    for (i = 0; i < nw; i++)
+        x[i] = 0;
+    for (i = 0; i < len && i < 4 * nw; i++)
+        x[i / 4] |= (uint32_t)b[len - 1 - i] << (8 * (i % 4));
+}
+
+void bc_bn_to_be(uint8_t *b, const uint32_t *x, size_t nw)
+{
+    size_t i;
+    for (i = 0; i < nw; i++)
+        bc_put_be32(b + 4 * (nw - 1 - i), x[i]);
+}
+
+size_t bc_bn_to_be_natural(uint8_t *b, const uint32_t *x, size_t nw)
+{
+    uint8_t tmp[4 * BC_BN_MAXW];
+    size_t skip = 0, n = 4 * nw;
+    bc_bn_to_be(tmp, x, nw);
+    while (skip < n && tmp[skip] == 0)
+        skip++;
+    memcpy(b, tmp + skip, n - skip);
+    return n - skip;
+}
+
+int bc_bn_cmp(const uint32_t *a, const uint32_t *b, size_t nw)
+{
+    while (nw--) {
+        if (a[nw] != b[nw])
+            return a[nw] > b[nw] ? 1 : -1;
+    }
+    return 0;
+}
+
+bc_bool bc_bn_is_zero(const uint32_t *a, size_t nw)
+{
+    uint32_t acc = 0;
+    while (nw--)
+        acc |= a[nw];
+    return acc == 0;
+}
+
+uint32_t bc_bn_sub(uint32_t *a, const uint32_t *b, size_t nw)
+{
+    uint32_t borrow = 0;
+    size_t i;
+    for (i = 0; i < nw; i++) {
+        uint64_t d = (uint64_t)a[i] - b[i] - borrow;
+        a[i] = (uint32_t)d;
+        borrow = (uint32_t)(d >> 32) & 1;
+    }
+    return borrow;
+}
+
+uint32_t bc_bn_add(uint32_t *a, const uint32_t *b, size_t nw)
+{
+    uint64_t c = 0;
+    size_t i;
+    for (i = 0; i < nw; i++) {
+        c += (uint64_t)a[i] + b[i];
+        a[i] = (uint32_t)c;
+        c >>= 32;
+    }
+    return (uint32_t)c;
+}
+
+void bc_bn_mul(uint32_t *out, const uint32_t *a, size_t na,
+               const uint32_t *b, size_t nb)
+{
+    size_t i, j;
+    for (i = 0; i < na + nb; i++)
+        out[i] = 0;
+    for (i = 0; i < na; i++) {
+        uint64_t c = 0;
+        for (j = 0; j < nb; j++) {
+            c += (uint64_t)out[i + j] + (uint64_t)a[i] * b[j];
+            out[i + j] = (uint32_t)c;
+            c >>= 32;
+        }
+        out[i + nb] = (uint32_t)c;
+    }
+}
+
+void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *base_m,
+                       const uint8_t *e, size_t e_len, const uint32_t *m,
+                       uint32_t m0inv, const uint32_t *one_m, size_t nw,
+                       uint32_t *table, bc_bn_progress progress, void *pctx)
+{
+    uint32_t acc[BC_BN_MAXW];
+    size_t i;
+    int half, s;
+
+    /* table[i] = base^i, fixed 4-bit window: the same work for every
+     * exponent of the same length. */
+    memcpy(table, one_m, nw * 4);
+    memcpy(table + nw, base_m, nw * 4);
+    for (i = 2; i < 16; i++)
+        k->mont_mul(table + i * nw, table + (i - 1) * nw, base_m, m, m0inv, nw);
+
+    memcpy(acc, one_m, nw * 4);
+    for (i = 0; i < e_len; i++) {
+        for (half = 0; half < 2; half++) {
+            unsigned nib = half ? (e[i] & 15u) : (e[i] >> 4);
+            for (s = 0; s < 4; s++)
+                k->mont_mul(acc, acc, acc, m, m0inv, nw);
+            k->mont_mul(acc, acc, table + nib * nw, m, m0inv, nw);
+        }
+        if (progress)
+            progress(pctx, i + 1, e_len);
+    }
+    memcpy(out_m, acc, nw * 4);
+}

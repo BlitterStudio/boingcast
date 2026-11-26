@@ -9,6 +9,8 @@
 #include "bc_crypto_ref.h"
 #include "../audio/bc_alac.h"
 #include "bc_selftest_vec.h"
+#include "bc_bignum.h"
+#include "bc_srp_group.h"
 
 /* BC_AMIGA is set by the Makefile for AmigaOS builds. AttnFlags is read
  * straight from ExecBase (offset 0x128) so this file needs no NDK. */
@@ -36,6 +38,17 @@ typedef struct cand_poly { bc_target t; void (*f)(uint32_t *, const uint32_t *, 
 
 static const cand_chacha chachas[] = { { BC_T_C, bc_chacha20_blocks_c } };
 static const cand_poly polys[] = { { BC_T_C, bc_poly1305_blocks_c } };
+typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
+static const cand_mont monts[] = { { BC_T_C, bc_mont_mul_c } };
+
+/* R2 * 1 / R = R mod N */
+static int mont_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
+{
+    static uint32_t one[BC_SRP_NW], out[BC_SRP_NW];
+    one[0] = 1;
+    f(out, bc_srp_R2, one, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    return memcmp(out, bc_srp_RmodN, sizeof out) == 0;
+}
 
 static int chacha_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
 {
@@ -84,7 +97,13 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
             k->poly1305_blocks = polys[i].f;
             k->chosen[1] = polys[i].t;
         }
+    for (i = 0; i < sizeof monts / sizeof monts[0]; i++)
+        if ((force == BC_T_COUNT || force == monts[i].t || monts[i].t == BC_T_C)
+            && mont_ok(monts[i].f)) {
+            k->mont_mul = monts[i].f;
+            k->chosen[2] = monts[i].t;
+        }
     k->alac_pack = bc_alac_pack_c;
     k->chosen[3] = BC_T_C;
-    return (k->chacha20_blocks && k->poly1305_blocks) ? 0 : -1;
+    return (k->chacha20_blocks && k->poly1305_blocks && k->mont_mul) ? 0 : -1;
 }
