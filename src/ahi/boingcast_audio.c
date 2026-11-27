@@ -33,9 +33,9 @@
 #include "bc_audio_port.h"
 
 #define LIBNAME   "boingcast.audio"
-#define LIBVER    1
+#define LIBVER    4
 #define LIBREV    0
-#define VSTRING   "boingcast.audio 1.0 (27.11.2026)\r\n"
+#define VSTRING   "boingcast.audio 4.0 (27.11.2026)\r\n"   /* AHI opens drivers of version 2 and up */
 #define MODE_44   0x0B0C0001UL
 #define MODE_22   0x0B0C0002UL
 
