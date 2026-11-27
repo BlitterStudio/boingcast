@@ -205,16 +205,19 @@ static void forget_all_creds(void)
     for (i = 0; i < 2; i++) {
         struct AnchorPath *ap = (struct AnchorPath *)AllocVec(sizeof *ap + 256, MEMF_CLEAR);
         LONG e;
-        char path[300];
+        static char found[16][300];
+        int n = 0, k;
         if (!ap) return;
         ap->ap_Strlen = 256;
-        for (e = MatchFirst((STRPTR)dirs[i], ap); e == 0; e = MatchNext(ap)) {
-            strncpy(path, (const char *)ap->ap_Buf, sizeof path - 1);
-            path[sizeof path - 1] = 0;
-            DeleteFile((STRPTR)path);
+        /* the names first, then delete: not under the scan's feet */
+        for (e = MatchFirst((STRPTR)dirs[i], ap); e == 0 && n < 16; e = MatchNext(ap)) {
+            strncpy(found[n], (const char *)ap->ap_Buf, sizeof found[n] - 1);
+            found[n][sizeof found[n] - 1] = 0;
+            n++;
         }
         MatchEnd(ap);
         FreeVec(ap);
+        for (k = 0; k < n; k++) DeleteFile((STRPTR)found[k]);
     }
 }
 
@@ -576,7 +579,7 @@ static void set_hotkey(cx *x, const char *key)
     if (!key[0]) return;
     hk = HotKey((STRPTR)key, x->cxport, EVT_POPKEY);
     if (!hk) return;                    /* not a valid key description: keep the old one */
-    if (x->hk) DeleteCxObj(x->hk);
+    if (x->hk) DeleteCxObjAll(x->hk);   /* the filter with its sender and translator */
     x->hk = hk;
     AttachCxObj(x->broker, hk);
     strncpy(x->hotkey, key, sizeof x->hotkey - 1);
@@ -845,7 +848,7 @@ int bc_cx_run(int argc, char **argv)
         x.set.local_sync = !(d[0] == 'D' || d[0] == 'd');
         x.set.button = !(b[0] == 'N' || b[0] == 'n');
         x.set.appicon = ai[0] == 'Y' || ai[0] == 'y';
-        x.set.autoconnect = ieq(rcv0, "LAST");
+        x.set.autoconnect = ieq(rcv0, "LAST");      /* the default; a saved setting overrides it */
         strncpy(x.set.hotkey, x.hotkey, sizeof x.set.hotkey - 1);
         if (load_setting(&x, "settings", text, sizeof text) == 0) settings_parse(&x.set, text);
         load_setting(&x, "window", x.window, sizeof x.window);
@@ -860,10 +863,10 @@ int bc_cx_run(int argc, char **argv)
     {   /* tooltype RECEIVER=name connects at start; the setting: the last one */
         const char *rcv = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
         char last[64];
-        if ((x.set.autoconnect || ieq(rcv, "LAST")) && load_setting(&x, "last", last, sizeof last) == 0)
-            do_connect(&x, last);
-        else if (rcv[0] && !ieq(rcv, "LAST"))
+        if (rcv[0] && !ieq(rcv, "LAST"))            /* a named receiver wins */
             do_connect(&x, rcv);
+        else if (x.set.autoconnect && load_setting(&x, "last", last, sizeof last) == 0)
+            do_connect(&x, last);
         gui_info(&x);
     }
 

@@ -54,6 +54,7 @@ typedef struct timer {
 typedef struct pending {
     char method[16];
     bc_bool http;
+    uint32_t cseq;              /* the request's CSeq, to match its answer */
 } pending;
 
 struct bc_sender {
@@ -355,6 +356,7 @@ static void pend_push(bc_sender *s, const char *method, bc_bool http)
     i = (s->pend_head + s->pend_count) % PENDING_MAX;
     copy_clean(s->pend[i].method, sizeof s->pend[i].method, method, "");
     s->pend[i].http = http;
+    s->pend[i].cseq = s->cseq - 1;       /* begin_req numbered it */
     s->pend_count++;
 }
 
@@ -1669,6 +1671,22 @@ static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
         {
             const char *sp = memchr(rx, ' ', sl);
             code = sp ? (int)parse_u(sp + 1, &ok) : 0;
+        }
+        /* match the answer by its CSeq: requests the receiver did not answer
+         * (an ignored /feedback probe, say) are dropped, so a later answer
+         * is not taken for theirs */
+        if (header(rx, he, "cseq", v, sizeof v)) {
+            uint32_t cs = parse_u(v, &ok);
+            int k, found = -1;
+            for (k = 0; ok && k < s->pend_count; k++)
+                if (s->pend[(s->pend_head + k) % PENDING_MAX].cseq == cs) { found = k; break; }
+            if (found < 0) {                 /* an answer to nothing we wait for */
+                memmove(s->rx, s->rx + total, s->rx_len - total);
+                s->rx_len -= total;
+                continue;
+            }
+            s->pend_head = (s->pend_head + found) % PENDING_MAX;
+            s->pend_count -= found;
         }
         strcpy(method, s->pend[s->pend_head].method);
         http = s->pend[s->pend_head].http;

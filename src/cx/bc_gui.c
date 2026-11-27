@@ -133,6 +133,13 @@ struct bc_gui {
     struct List items;
     struct Node nodes[MAX_ITEMS + 2];
     char labels[MAX_ITEMS + 2][96];
+    char kinds[MAX_ITEMS][64];      /* built on the main task: the render hook only draws */
+    int n_items, active_item;       /* what the hook shows */
+    char sel_name[64];              /* the selection, found again when the list changes */
+    struct Gadget *g_btn[4];        /* Connect, Disconnect, Search, Add (NULL when not shown) */
+    bc_bool narrow;                 /* two buttons only */
+    UWORD menu_sig;                 /* the menu states last set */
+    struct Window *ask_w;           /* "forget all pairings?" (not modal) */
     struct Hook lv_hook;
     int sel;                        /* selected entry, -1 */
     ULONG click_s, click_m;         /* the last click on the list, for double-clicks */
@@ -397,12 +404,18 @@ static void build_items(bc_gui *g)
 {
     int i, n = g->info.count < MAX_ITEMS ? g->info.count : MAX_ITEMS;
     NewList(&g->items);
+    g->n_items = 0;                     /* the hook draws nothing while this is rebuilt */
+    g->sel = -1;
     for (i = 0; i < n; i++) {
         strncpy(g->labels[i], g->info.list[i].name, sizeof g->labels[i] - 1);
         g->labels[i][sizeof g->labels[i] - 1] = 0;
+        kind_text(g, i, g->kinds[i]);
         g->nodes[i].ln_Name = g->labels[i];
         AddTail(&g->items, &g->nodes[i]);
+        if (g->sel_name[0] && !strcmp(g->labels[i], g->sel_name)) g->sel = i;
     }
+    g->active_item = g->info.active;
+    g->n_items = n;
     if (!n) {                           /* offer the way out (how it searched: About, page 3) */
         strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
         sprintf(g->labels[1], "  -> %.80s", bc_str(MSG_ADD));
@@ -411,7 +424,6 @@ static void build_items(bc_gui *g)
         AddTail(&g->items, &g->nodes[0]);
         AddTail(&g->items, &g->nodes[1]);
     }
-    if (g->sel >= n) g->sel = -1;
 }
 
 /* Two columns in the list: the name on the left (cut with "..." when it does
@@ -443,9 +455,9 @@ static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node
     i = (int)(node - g->nodes);
     name = node->ln_Name;
     kx = r;
-    if (i >= 0 && i < g->info.count && i < MAX_ITEMS) {
+    if (i >= 0 && i < g->n_items) {
         WORD kw;
-        kind_text(g, i, kind);
+        strcpy(kind, g->kinds[i]);
         kw = (WORD)TextLength(rp, (STRPTR)kind, (UWORD)strlen(kind));
         kx = (WORD)(r - 4 - kw);
         if (kx < l + (r - l) / 2) kx = (WORD)(l + (r - l) / 2);
@@ -459,7 +471,7 @@ static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node
         WORD x = (WORD)(l + 4), avail;
         UWORD n = (UWORD)strlen(name), fit;
         SetAPen(rp, fg);
-        if (i >= 0 && i == g->info.active) {            /* the connected one */
+        if (i >= 0 && i == g->active_item) {            /* the connected one */
             SetSoftStyle(rp, FSF_BOLD, AskSoftStyle(rp));
         }
         avail = (WORD)(kx - x);
@@ -483,6 +495,10 @@ static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node
 static void status_text(bc_gui *g)
 {
     const char *who = g->info.receiver ? g->info.receiver : "";
+    char w[64], e[100];
+    strncpy(w, who, sizeof w - 1); w[sizeof w - 1] = 0;
+    strncpy(e, g->info.error ? g->info.error : "", sizeof e - 1); e[sizeof e - 1] = 0;
+    who = w;
     switch (g->info.state) {
     case BC_ENG_CONNECTING: sprintf(g->status, bc_str(MSG_STATE_CONNECTING), who); break;
     case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN: sprintf(g->status, bc_str(MSG_STATE_PAIRING), who); break;
@@ -490,7 +506,7 @@ static void status_text(bc_gui *g)
         if (g->info.playing) { strncpy(g->status, g->info.playing, sizeof g->status - 1); g->status[sizeof g->status - 1] = 0; }
         else sprintf(g->status, bc_str(MSG_STATE_STREAMING2), who, g->info.airplay2 ? "AirPlay 2" : "AirPlay 1");
         break;
-    case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), g->info.error ? g->info.error : ""); break;
+    case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), e); break;
     default: strcpy(g->status, bc_str(MSG_STATE_IDLE)); break;
     }
 }
@@ -577,13 +593,17 @@ static void update_menus(bc_gui *g)
     bc_bool streaming = busy(g->info.state);
     bc_bool have = g->sel >= 0 && g->sel < g->info.count;
     bc_bool manual = have && (!strcmp(g->info.list[g->sel].model, "manual"));
-    if (!g->menus) return;
+    bc_bool forget = have && g->sel < MAX_ITEMS && g->info.paired[g->sel];
+    UWORD sig = (UWORD)(0x100 | have | streaming << 1 | manual << 2 | forget << 3 |
+                        (g->info.mirror >= 0) << 4 | (g->info.mirror == 1) << 5);
+    if (!g->menus || sig == g->menu_sig) return;   /* touch the strip only on a change */
+    g->menu_sig = sig;
     if (g->main.w) ClearMenuStrip(g->main.w);
     set_item(g, M_CONNECT, have, -1);
     set_item(g, M_DISCONNECT, streaming, -1);
     set_item(g, M_STOP, streaming, -1);
     set_item(g, M_REMOVE, manual, -1);
-    set_item(g, M_FORGET, have && g->sel < MAX_ITEMS && g->info.paired[g->sel], -1);
+    set_item(g, M_FORGET, forget, -1);
     set_item(g, M_ALSO, g->info.mirror >= 0, g->info.mirror == 1);
     if (g->main.w) ResetMenuStrip(g->main.w, g->menus);
 }
@@ -614,7 +634,17 @@ static void main_min(bc_gui *g, WORD *iw, WORD *ih)
                  (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) + (g->fh + 6) + 4);
 }
 
-static void layout_main(bc_gui *g, WORD iw, WORD ih)
+/* the highest pen the list hook draws with (GadTools scrolls that many planes) */
+static UWORD max_pen(bc_gui *g)
+{
+    static const int which[5] = { BACKGROUNDPEN, TEXTPEN, FILLPEN, FILLTEXTPEN, SHADOWPEN };
+    UWORD m = 0;
+    int i;
+    for (i = 0; i < 5; i++) if (g->dri->dri_Pens[which[i]] > m) m = g->dri->dri_Pens[which[i]];
+    return m;
+}
+
+static void layout_main(bc_gui *g, WORD iw, WORD ih, ULONG top)
 {
     struct NewGadget ng;
     struct Gadget *gad;
@@ -631,18 +661,21 @@ static void layout_main(bc_gui *g, WORD iw, WORD ih)
     ng_init(g, &ng, 4, 4, (WORD)(iw - 8), lh, NULL, G_LIST, 0);
     g->g_list = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->items,
                                    GTLV_ShowSelected, 0, GTLV_Selected, (ULONG)(LONG)g->sel,
-                                   GTLV_CallBack, (ULONG)&g->lv_hook, GTLV_MaxPen, 7,
+                                   GTLV_Top, (ULONG)top,
+                                   GTLV_CallBack, (ULONG)&g->lv_hook, GTLV_MaxPen, (ULONG)max_pen(g),
                                    GTLV_ItemHeight, g->fh + 2, TAG_DONE);
     y = (WORD)(4 + lh + 6);
     /* buttons: four when they fit, else Connect/Disconnect and Search */
     nb = (WORD)((iw - 8 + 6) / (bw + 6) >= 4 ? 4 : 2);
+    g->narrow = nb == 2;
     slot = (WORD)((iw - 8 - (nb - 1) * 6) / nb);
+    for (i = 0; i < 4; i++) g->g_btn[i] = NULL;
     for (i = 0; i < nb; i++) {
         int which = nb == 4 ? i : (i == 0 ? (busy(g->info.state) ? 1 : 0) : 2);
         bc_bool off = (which == 0 && g->sel < 0) || (which == 1 && !busy(g->info.state));
         ng_init(g, &ng, (WORD)(4 + i * (slot + 6)), y, slot, (WORD)(g->fh + 6), button_text(which),
                 (UWORD)(G_CONNECT + which), PLACETEXT_IN);
-        gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, off, TAG_DONE);
+        g->g_btn[which] = gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, off, TAG_DONE);
     }
     y = (WORD)(y + g->fh + 6 + 6);
     vlw = (WORD)(tlen(g, bc_str(MSG_VOLUME)) + 12);
@@ -681,16 +714,24 @@ static void inner_size(struct Window *w, WORD *iw, WORD *ih)
 static void relayout_main(bc_gui *g)
 {
     struct Window *w = g->main.w;
-    WORD iw, ih;
+    struct IntuiMessage *m;
+    WORD iw, ih, mw, mh;
+    ULONG top = 0;
     if (!w) return;
     inner_size(w, &iw, &ih);
+    if (g->g_list) GT_GetGadgetAttrs(g->g_list, w, NULL, GTLV_Top, (ULONG)&top, TAG_DONE);
+    /* messages still queued point at the gadgets about to be freed: drop them */
+    while ((m = GT_GetIMsg(w->UserPort)) != NULL) GT_ReplyIMsg(m);
     RemoveGList(w, g->main.glist, -1);
     FreeGadgets(g->main.glist);
     g->main.glist = NULL;
     SetAPen(w->RPort, g->dri->dri_Pens[BACKGROUNDPEN]);
     RectFill(w->RPort, w->BorderLeft, w->BorderTop, (WORD)(w->Width - w->BorderRight - 1),
              (WORD)(w->Height - w->BorderBottom - 1));
-    layout_main(g, iw, ih);
+    layout_main(g, iw, ih, top);
+    main_min(g, &mw, &mh);              /* the mirror box may have changed the minimum */
+    WindowLimits(w, (WORD)(mw + w->BorderLeft + w->BorderRight), (WORD)(mh + w->BorderTop + w->BorderBottom),
+                 (UWORD)~0, (UWORD)~0);
     if (g->main.glist) {
         AddGList(w, g->main.glist, (UWORD)~0, -1, NULL);
         RefreshGList(g->main.glist, w, NULL, -1);
@@ -733,9 +774,12 @@ void bc_gui_popup(bc_gui *g)
     if (ih < mh) ih = mh;
     if (iw > g->scr->Width - 20) iw = (WORD)(g->scr->Width - 20);
     if (ih > g->scr->Height - g->scr->BarHeight - 30) ih = (WORD)(g->scr->Height - g->scr->BarHeight - 30);
+    /* a saved place from a larger screen mode: keep the window on this screen */
+    if (l + iw + 30 > g->scr->Width) l = (WORD)(g->scr->Width - iw - 30);
+    if (t + ih + 40 > g->scr->Height) t = (WORD)(g->scr->Height - ih - 40);
     if (l < 0) l = 0;
     if (t < g->scr->BarHeight + 1) t = (WORD)(g->scr->BarHeight + 1);
-    layout_main(g, iw, ih);
+    layout_main(g, iw, ih, 0);
     make_menus(g);
     g->main.w = OpenWindowTags(NULL,
         WA_PubScreen, (ULONG)g->scr,
@@ -755,6 +799,7 @@ void bc_gui_popup(bc_gui *g)
     if (!g->main.w) { close_win(&g->main); return; }
     GT_RefreshWindow(g->main.w, NULL);
     if (g->menus) SetMenuStrip(g->main.w, g->menus);
+    g->menu_sig = 0;
     update_menus(g);
     g->geo[0] = g->main.w->LeftEdge; g->geo[1] = g->main.w->TopEdge;
     inner_size(g->main.w, &g->geo[2], &g->geo[3]);
@@ -772,10 +817,20 @@ static void close_main(bc_gui *g)
     draw_button(g, BC_FALSE);
 }
 
+/* Connect needs a selection, Disconnect a stream */
+static void update_buttons(bc_gui *g)
+{
+    if (!g->main.w) return;
+    if (g->g_btn[0])
+        GT_SetGadgetAttrs(g->g_btn[0], g->main.w, NULL, GA_Disabled, g->sel < 0, TAG_DONE);
+    if (g->g_btn[1])
+        GT_SetGadgetAttrs(g->g_btn[1], g->main.w, NULL, GA_Disabled, !busy(g->info.state), TAG_DONE);
+}
+
 static void refresh_main(bc_gui *g, bc_bool layout, bc_bool list_changed)
 {
     if (!g->main.w) return;
-    if (layout) {                       /* buttons or the mirror box changed */
+    if (layout) {                       /* the mirror box, or the narrow window's first button */
         relayout_main(g);
     } else {                            /* the list, the volume and the status in place */
         if (list_changed) {             /* redraw the list only when it changed (no flicker each second) */
@@ -785,6 +840,7 @@ static void refresh_main(bc_gui *g, bc_bool layout, bc_bool list_changed)
                               GTLV_Selected, (ULONG)(LONG)g->sel, TAG_DONE);
         }
         GT_SetGadgetAttrs(g->g_volume, g->main.w, NULL, GTSL_Level, g->info.volume, TAG_DONE);
+        update_buttons(g);
         status_text(g);
         GT_SetGadgetAttrs(g->g_status, g->main.w, NULL, GTTX_Text, (ULONG)g->status, TAG_DONE);
     }
@@ -1038,7 +1094,8 @@ static void unit_names(bc_gui *g)
         LONG p = 12;
         while (p + 8 <= n) {
             ULONG len = ((ULONG)buf[p + 4] << 24) | ((ULONG)buf[p + 5] << 16) | ((ULONG)buf[p + 6] << 8) | buf[p + 7];
-            if (!memcmp(buf + p, "AHIU", 4) && p + 8 + 8 <= n) {
+            if (len > (ULONG)(n - p - 8)) break;            /* a chunk past the end: a broken file */
+            if (!memcmp(buf + p, "AHIU", 4) && len >= 8) {
                 UBYTE unit = buf[p + 8];
                 if (unit < 4)
                     mode[unit] = ((ULONG)buf[p + 12] << 24) | ((ULONG)buf[p + 13] << 16) |
@@ -1214,7 +1271,7 @@ static void add_line(bc_gui *g, int *n, const char *text)
                 g->line_nodes[*n].ln_Name = g->line_text[*n];
                 AddTail(&g->lines, &g->line_nodes[*n]);
                 (*n)++;
-                sprintf(rest, "  %s", text + cut + 1);
+                sprintf(rest, "  %.78s", text + cut + 1);
                 add_line(g, n, rest);
                 return;
             }
@@ -1531,9 +1588,14 @@ static void show_guide(void)
 {
     BPTR nil = Open((STRPTR)"NIL:", MODE_NEWFILE);
     BPTR l = Lock((STRPTR)"PROGDIR:BoingCast.guide", ACCESS_READ);
-    const char *cmd = l ? "Run >NIL: SYS:Utilities/MultiView PROGDIR:BoingCast.guide"
-                        : "Run >NIL: SYS:Utilities/MultiView HELP:BoingCast.guide";
-    if (l) UnLock(l);
+    char path[200], cmd[260];
+    /* PROGDIR: would be MultiView's own drawer: give it the full path */
+    strcpy(path, "HELP:BoingCast.guide");
+    if (l) {
+        if (!NameFromLock(l, (STRPTR)path, sizeof path)) strcpy(path, "HELP:BoingCast.guide");
+        UnLock(l);
+    }
+    sprintf(cmd, "Run >NIL: SYS:Utilities/MultiView \"%s\"", path);
     if (!nil) return;
     if (SystemTags((STRPTR)cmd,
                    SYS_Input, nil, SYS_Output, NULL, SYS_Asynch, TRUE, TAG_DONE) == -1)
@@ -1609,6 +1671,7 @@ void bc_gui_close_windows(bc_gui *g)
     close_win(&g->about);
     close_win(&g->set);
     close_error(g);
+    if (g->ask_w) { FreeSysRequest(g->ask_w); g->ask_w = NULL; }
     draw_button(g, BC_FALSE);
 }
 
@@ -1657,6 +1720,7 @@ ULONG bc_gui_signals(bc_gui *g)
     if (g->appport) m |= 1UL << g->appport->mp_SigBit;
     if (g->asl_port) m |= 1UL << g->asl_port->mp_SigBit;
     if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
+    if (g->ask_w) m |= 1UL << g->ask_w->UserPort->mp_SigBit;
     return m;
 }
 
@@ -1664,7 +1728,7 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
 {
     bc_gui_info old = g->info;
     /* the buttons depend on idle or not, the box on the local unit */
-    bc_bool layout = busy(old.state) != busy(info->state) ||
+    bc_bool layout = (g->narrow && busy(old.state) != busy(info->state)) ||
                      (old.mirror < 0) != (info->mirror < 0) || old.mirror != info->mirror;
     ULONG hash = 0;
     bc_bool list_changed;
@@ -1821,9 +1885,9 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
                     a->index = code;
                     got = 1;
                 } else if ((int)code != g->sel) {
-                    bc_bool first = g->sel < 0;
                     g->sel = code;
-                    if (first) relayout_main(g);   /* Connect is now enabled */
+                    strcpy(g->sel_name, g->labels[code]);
+                    update_buttons(g);
                     update_menus(g);
                 }
                 g->click_s = secs;
@@ -1885,14 +1949,16 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         case G_B_PAGES: about_page(g, code); break;
         case G_B_COPY: copy_about(g); break;
         case G_B_CLOSE: close = BC_TRUE; break;
-        case G_S_FORGET: {
+        case G_S_FORGET: {              /* asked without stopping the stream (not modal) */
             struct EasyStruct es;
+            if (g->ask_w) break;
             es.es_StructSize = sizeof es;
             es.es_Flags = 0;
             es.es_Title = (STRPTR)bc_str(MSG_SET_TITLE);
             es.es_TextFormat = (STRPTR)bc_str(MSG_FORGET_ASK);
             es.es_GadgetFormat = (STRPTR)bc_str(MSG_FORGET_GADGETS);
-            if (EasyRequestArgs(x->w, &es, NULL, NULL) == 1) { a->act = BC_ACT_FORGET_ALL; got = 1; }
+            g->ask_w = BuildEasyRequest(x->w, &es, 0, NULL);
+            if (g->ask_w == (struct Window *)1) g->ask_w = NULL;
             break;
         }
         case G_S_SAVE: case G_S_USE:
@@ -1964,6 +2030,14 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
             ReplyMsg((struct Message *)m);
             if (play) { a->act = BC_ACT_PLAY; return 1; }
             bc_gui_popup(g);
+        }
+    }
+    if (g->ask_w) {
+        LONG r = SysReqHandler(g->ask_w, NULL, FALSE);
+        if (r != -2) {
+            FreeSysRequest(g->ask_w);
+            g->ask_w = NULL;
+            if (r == 1) { a->act = BC_ACT_FORGET_ALL; return 1; }
         }
     }
     if (g->err_w) {
