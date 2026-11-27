@@ -555,7 +555,8 @@ static void about_lines(bc_gui *g)
                     (unsigned)bc_mdns_receiver_port(r));
             add_line(g, &n, t);
         }
-        sprintf(t, "Packets %lu, resent %lu, underruns %lu", g->info.packets, g->info.retransmits, g->info.underruns);
+        sprintf(t, "Packets %lu, resent %lu, underruns %lu, not sent %lu", g->info.packets,
+                g->info.retransmits, g->info.underruns, g->info.not_sent);
         add_line(g, &n, t);
         sprintf(t, "%s %d", bc_str(MSG_VOLUME), g->info.volume);
         add_line(g, &n, t);

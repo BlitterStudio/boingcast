@@ -175,6 +175,12 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
             break;
         }
     }
+    if (bc_engine_send_failures(eng)) {
+        char m[96];
+        sprintf(m, "\nwarning: %lu packets could not be sent (network too slow?)\n",
+                bc_engine_send_failures(eng));
+        bc_host_print(h, m);
+    }
     bc_engine_close(eng);
     return rc;
 }

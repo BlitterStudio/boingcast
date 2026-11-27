@@ -19,6 +19,7 @@ struct bc_engine {
     uint32_t chunk[4096];
     bc_engine_state state;
     bc_bool launched, wav_open, wav_done;
+    unsigned long fail_base;
     bc_wav wav;
     uint64_t drain_until;
     int volume;
@@ -137,6 +138,7 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     if (cl > 0 && !r.creds) { r.creds = e->creds; r.creds_len = (size_t)cl; }
     e->launched = BC_FALSE;
     e->drain_until = 0;
+    e->fail_base = bc_host_udp_failed(e->h);
     if (e->volume >= 0) bc_sender_set_volume(e->s, e->volume);
     set_state(e, BC_ENG_CONNECTING);
     bc_sender_start(e->s, &r);
@@ -191,6 +193,7 @@ void bc_engine_stats(const bc_engine *e, unsigned long *p, unsigned long *r, uns
 {
     bc_sender_stats(e->s, p, r, u);
 }
+unsigned long bc_engine_send_failures(const bc_engine *e) { return bc_host_udp_failed(e->h) - e->fail_base; }
 const char *bc_engine_receiver_name(const bc_engine *e) { return e->name; }
 
 int bc_engine_poll(bc_engine *e, long max_us)

@@ -41,6 +41,8 @@ struct bc_host {
     bc_kernels k;
     bc_rng rng;
     char store[512];
+    unsigned long udp_failed;
+    unsigned long fail_every, audio_sent;   /* test hook: BOINGCAST_FAIL_AUDIO_EVERY */
 };
 
 static volatile sig_atomic_t g_break;
@@ -150,13 +152,31 @@ static uint16_t io_udp_bind(void *c, bc_udp s)
     return ntohs(a.sin_port);
 }
 
+/* Same policy as the Amiga host: one more try for an audio packet when the
+ * send queue is full, then count it. BOINGCAST_FAIL_AUDIO_EVERY=n makes every
+ * n-th audio send fail for good, so the tests can see the count. */
 static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
     struct sockaddr_in a = sin_of(to->addr, to->port);
-    if (h->udp[s] >= 0)
-        sendto(h->udp[s], d, n, 0, (struct sockaddr *)&a, sizeof a);
+    int fd = h->udp[s];
+    if (fd < 0) return;
+    if (s == BC_UDP_AUDIO && h->fail_every && ++h->audio_sent % h->fail_every == 0) {
+        h->udp_failed++;
+        return;
+    }
+    if (sendto(fd, d, n, 0, (struct sockaddr *)&a, sizeof a) >= 0) return;
+    if (s == BC_UDP_AUDIO && (errno == EWOULDBLOCK || errno == EAGAIN || errno == ENOBUFS)) {
+        struct pollfd p;
+        p.fd = fd;
+        p.events = POLLOUT;
+        if (poll(&p, 1, 5) > 0 && sendto(fd, d, n, 0, (struct sockaddr *)&a, sizeof a) >= 0)
+            return;
+    }
+    h->udp_failed++;
 }
+
+unsigned long bc_host_udp_failed(const bc_host *h) { return h->udp_failed; }
 
 static void io_udp_close(void *c, bc_udp s)
 {
@@ -262,6 +282,8 @@ bc_host *bc_host_open(char *err, size_t errcap)
         snprintf(err, errcap, "out of memory");
         return NULL;
     }
+    if (getenv("BOINGCAST_FAIL_AUDIO_EVERY"))
+        h->fail_every = strtoul(getenv("BOINGCAST_FAIL_AUDIO_EVERY"), NULL, 10);
     for (i = 0; i < BC_TCP_COUNT; i++) {
         h->tcp[i].fd = -1;
         h->tcp[i].q = (uint8_t *)malloc(QMAX);

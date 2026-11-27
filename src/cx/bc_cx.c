@@ -403,7 +403,10 @@ static void gui_info(cx *x)
     in.mirror = x->local_unit < 0 ? -1 : x->mirror_on ? 1 : 0;
     in.mirror_mode = bc_str(x->local_sync ? MSG_IN_SYNC : MSG_DIRECT);
     in.hotkey = x->hotkey;
-    if (x->eng) bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
+    if (x->eng) {
+        bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
+        in.not_sent = bc_engine_send_failures(x->eng);
+    }
     {
         static const char *tn[] = { "C", "68020/030", "68040", "68060", "68060-noFPU", "Emu68", "68080" };
         const bc_kernels *k = bc_host_kernels(x->h);

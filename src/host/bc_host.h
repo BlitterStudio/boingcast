@@ -50,6 +50,9 @@ int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t po
 void bc_host_print(bc_host *h, const char *text);
 int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap);
 
+/* UDP packets the stack refused even after a retry (since open). */
+unsigned long bc_host_udp_failed(const bc_host *h);
+
 /* The selected crypto kernels (self-tested at open). */
 const struct bc_kernels *bc_host_kernels(bc_host *h);
 

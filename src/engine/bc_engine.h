@@ -49,6 +49,8 @@ int bc_engine_poll(bc_engine *e, long max_us);
 bc_engine_state bc_engine_state_of(const bc_engine *e);
 void bc_engine_stats(const bc_engine *e, unsigned long *packets, unsigned long *retransmits,
                      unsigned long *underruns);
+/* Packets of the current session the network stack would not take. */
+unsigned long bc_engine_send_failures(const bc_engine *e);
 const char *bc_engine_receiver_name(const bc_engine *e);
 /* "streaming to Kitchen (AirPlay 2)" and similar, for STATUS and the GUI. */
 void bc_engine_status(const bc_engine *e, char *out, size_t cap);

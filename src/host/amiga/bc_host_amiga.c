@@ -53,6 +53,7 @@ struct bc_host {
     ULONG wait_mask, got_sigs;
     bc_audio_port *aport;
     bc_ring *mirror;
+    unsigned long udp_failed;
     uint8_t rx[RXMAX];
 };
 
@@ -165,13 +166,33 @@ static uint16_t io_udp_bind(void *c, bc_udp s)
     return a.sin_port;
 }
 
+/* A slow link (a plipbox) fills the stack's send queue: the non-blocking
+ * sendto() then fails with EWOULDBLOCK or ENOBUFS and the packet would vanish.
+ * Audio packets get one more try after the socket turns writable (at most
+ * 5 ms, well inside the AirPlay buffer); what still fails is counted. */
 static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
     struct sockaddr_in a = sin_of(to->addr, to->port);
-    if (h->udp[s] >= 0)
-        sendto(h->udp[s], (APTR)d, (LONG)n, 0, (struct sockaddr *)&a, sizeof a);
+    LONG fd = h->udp[s], e;
+    if (fd < 0) return;
+    if (sendto(fd, (APTR)d, (LONG)n, 0, (struct sockaddr *)&a, sizeof a) >= 0) return;
+    e = Errno();
+    if (s == BC_UDP_AUDIO && (e == EWOULDBLOCK || e == ENOBUFS)) {
+        fd_set wf;
+        struct timeval tv;
+        FD_ZERO(&wf);
+        FD_SET(fd, &wf);
+        tv.tv_secs = 0;
+        tv.tv_micro = 5000;
+        if (WaitSelect(fd + 1, NULL, &wf, NULL, (struct __timeval *)&tv, NULL) > 0 &&
+            sendto(fd, (APTR)d, (LONG)n, 0, (struct sockaddr *)&a, sizeof a) >= 0)
+            return;
+    }
+    h->udp_failed++;
 }
+
+unsigned long bc_host_udp_failed(const bc_host *h) { return h->udp_failed; }
 
 static void io_udp_close(void *c, bc_udp s)
 {

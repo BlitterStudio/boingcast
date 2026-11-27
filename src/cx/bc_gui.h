@@ -47,6 +47,7 @@ typedef struct bc_gui_info {
     const char *how;            /* how the last search worked */
     const char *hotkey;
     unsigned long packets, retransmits, underruns;
+    unsigned long not_sent;     /* refused by the network stack */
     const char *kernels;        /* "chacha=C poly=C mont=C" */
     int mirror;                 /* -1: no LOCALUNIT set, 0 off, 1 on */
     const char *mirror_mode;    /* "in sync" / "direct" */
