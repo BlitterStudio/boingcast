@@ -523,8 +523,23 @@ static void about_lines(bc_gui *g)
         else strcpy(t, "AHI not running");
         Permit();
         add_line(g, &n, t);
-        sprintf(t, "Crypto kernels: %s", g->info.kernels ? g->info.kernels : "C");
-        add_line(g, &n, t);
+        add_line(g, &n, "Crypto routines (fastest correct one):");
+        {   /* "chacha=X poly=Y mont=Z" -> one line each */
+            const char *k = g->info.kernels ? g->info.kernels : "";
+            const char *names[3] = { "  ChaCha20: ", "  Poly1305: ", "  Montgomery: " };
+            int i;
+            for (i = 0; i < 3; i++) {
+                const char *eq = strchr(k, '='), *sp;
+                size_t l;
+                if (!eq) break;
+                sp = strchr(eq, ' ');
+                l = sp ? (size_t)(sp - eq - 1) : strlen(eq + 1);
+                strcpy(t, names[i]);
+                strncat(t, eq + 1, l < 30 ? l : 30);
+                add_line(g, &n, t);
+                k = sp ? sp + 1 : "";
+            }
+        }
         sprintf(t, "Receiver search: %s", g->info.how && g->info.how[0] ? g->info.how : "not yet");
         add_line(g, &n, t);
         break;
@@ -550,11 +565,12 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, t);
         add_line(g, &n, "");
         add_line(g, &n, "ARexx port BOINGCAST:");
-        add_line(g, &n, "  LIST                 receivers found");
-        add_line(g, &n, "  CONNECT name|addr    start streaming");
-        add_line(g, &n, "  PLAY file.wav        stream a file");
-        add_line(g, &n, "  PIN code             the Apple TV's code");
-        add_line(g, &n, "  STOP, VOLUME [n], STATUS, QUIT");
+        add_line(g, &n, "  LIST - the receivers found");
+        add_line(g, &n, "  CONNECT name|address - start streaming");
+        add_line(g, &n, "  PLAY file.wav - stream a file");
+        add_line(g, &n, "  PIN code - the code an Apple TV shows");
+        add_line(g, &n, "  VOLUME [0..100] - set or read the volume");
+        add_line(g, &n, "  STOP, STATUS, QUIT");
         break;
     }
 }
@@ -612,8 +628,20 @@ static void open_about(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    WORD w = 56 * 8, lh = (WORD)(g->fh * 12 + 4), top;
+    WORD w = 40 * 8, lh = (WORD)(g->fh * 12 + 4), top;
+    int page, i, keep = g->about_page;
     if (g->about.w) { WindowToFront(g->about.w); return; }
+    /* as wide as the longest line of any page, in the screen's font */
+    for (page = 0; page < 4; page++) {
+        g->about_page = page;
+        about_lines(g);
+        for (i = 0; i < ABOUT_LINES && g->line_nodes[i].ln_Succ; i++) {
+            WORD lw = (WORD)(tlen(g, g->line_text[i]) + 40);
+            if (lw > w) w = lw;
+        }
+    }
+    g->about_page = keep;
+    if (w > g->scr->Width - 60) w = (WORD)(g->scr->Width - 60);
     page_labels[0] = bc_str(MSG_PAGE_BOINGCAST); page_labels[1] = bc_str(MSG_PAGE_AMIGA);
     page_labels[2] = bc_str(MSG_PAGE_CONNECTION); page_labels[3] = bc_str(MSG_PAGE_KEYS);
     page_labels[4] = NULL;
