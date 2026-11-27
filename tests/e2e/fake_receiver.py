@@ -134,6 +134,8 @@ def main():
     ap.add_argument("--port", type=int, default=7000)
     ap.add_argument("--out", required=True)
     ap.add_argument("--timeout", type=float, default=60)
+    ap.add_argument("--gone-after", type=float, default=0,
+                    help="seconds after RECORD from which no request is answered (a receiver gone to sleep)")
     a = ap.parse_args()
 
     lsock = socket.socket()
@@ -156,6 +158,7 @@ def main():
     ev_conn = None
     done = False
     stats = {"audio": 0, "sync": 0}
+    record_at = None
 
     def send(data):
         conn.sendall(chan.seal(data) if chan else data)
@@ -194,6 +197,10 @@ def main():
                 plain += chan.feed(data) if chan else data
                 reqs, plain = parse_requests(plain)
                 for method, uri, ver, hdr, body in reqs:
+                    if method == "RECORD" and record_at is None:
+                        record_at = time.time()
+                    if a.gone_after and record_at and time.time() > record_at + a.gone_after:
+                        continue                # asleep: no answers any more
                     if method == "POST" and uri == "/pair-setup":
                         t = tlv_decode(body)
                         st = t.get(6, b"\0")[0]

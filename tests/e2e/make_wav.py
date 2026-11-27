@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Write a 3 s 44.1 kHz 16-bit stereo test WAV and its raw PCM (little-endian)."""
+"""Write a 44.1 kHz 16-bit stereo test WAV (3 s, or argv[3] seconds) and its raw PCM (little-endian)."""
 import struct, sys, math
-frames = 44100 * 3
+frames = 44100 * (int(sys.argv[3]) if len(sys.argv) > 3 else 3)
 pcm = bytearray()
 for i in range(frames):
     l = int(12000 * math.sin(i * 2 * math.pi * 440 / 44100)) + (i % 7) + 1
