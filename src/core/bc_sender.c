@@ -599,6 +599,7 @@ void bc_sender_stop(bc_sender *s)
         e.p = extra; e.cap = sizeof extra; e.len = 0; extra[0] = 0;
         session_header(s, &e);
         send_request(s, "TEARDOWN", u, NULL, NULL, 0, extra);
+        disarm(s, T_TIMEOUT);
     }
     s->state = BC_ST_IDLE;
     s->waiting_pin = BC_FALSE;
@@ -733,7 +734,7 @@ static void pair_setup_m3(bc_sender *s, const char *pin)
 
 void bc_sender_submit_pin(bc_sender *s, const char *pin)
 {
-    if (!s->waiting_pin)
+    if (!s->waiting_pin || s->state == BC_ST_IDLE)
         return;
     s->waiting_pin = BC_FALSE;
     disarm(s, T_PIN);
@@ -1388,6 +1389,10 @@ static void handle_response(bc_sender *s, const char *method, int code,
         }
         if (!header(head, hl, "session", s->rtsp_session, sizeof s->rtsp_session) || !s->rtsp_session[0])
             strcpy(s->rtsp_session, "1");
+        else {                          /* "id;timeout=60": the id only */
+            char *semi = strchr(s->rtsp_session, ';');
+            if (semi) *semi = 0;
+        }
         if (!s->server_port) { fail(s, BC_ERR_PROTOCOL, "SETUP reply carried no server_port"); return; }
         send_record(s);
     } else if (strcmp(method, "RECORD") == 0) {
@@ -1580,11 +1585,19 @@ static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
         uint8_t nonce[12];
         if (need > sizeof s->ev_enc) { s->ev_enc_len = 0; return; }
         if (s->ev_enc_len < need) break;
+        if (s->ev_plain_len + len > sizeof s->ev_plain)
+            s->ev_plain_len = 0;        /* an event too long to keep: drop what was gathered */
+        if (len > sizeof s->ev_plain) { /* skip this frame, but keep the counter in step */
+            s->ev_recv++;
+            memmove(s->ev_enc, s->ev_enc + need, s->ev_enc_len - need);
+            s->ev_enc_len -= need;
+            continue;
+        }
         bc_nonce_counter(nonce, 0, s->ev_recv++);
-        if (s->ev_plain_len + len > sizeof s->ev_plain ||
-            bc_aead_open1(s->k, s->ev_in, nonce, s->ev_enc, 2, s->ev_enc + 2, len,
+        if (bc_aead_open1(s->k, s->ev_in, nonce, s->ev_enc, 2, s->ev_enc + 2, len,
                           s->ev_plain + s->ev_plain_len)) {
             s->ev_enc_len = 0;
+            s->ev_plain_len = 0;
             return;
         }
         s->ev_plain_len += len;
@@ -1622,6 +1635,8 @@ static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
 
 static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
 {
+    if (s->state == BC_ST_IDLE)         /* a late answer after stop(): nothing waits for it */
+        return;
     if (!s->ctl_enc) {
         if (s->rx_len + n > sizeof s->rx) { fail(s, BC_ERR_PROTOCOL, "Oversized RTSP response from the receiver"); return; }
         memcpy(s->rx + s->rx_len, data, n);
@@ -1660,6 +1675,8 @@ static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
             clen = parse_u(v, &ok);
             if (!ok) clen = 0;
         }
+        /* a body that cannot fit is refused before the sum can wrap (32-bit size_t) */
+        if (clen > sizeof s->rx - he - 4) { fail(s, BC_ERR_PROTOCOL, "Oversized RTSP response from the receiver"); return; }
         if (s->rx_len < he + 4 + clen) return;
         total = he + 4 + clen;
         for (sl = 0; sl < he && rx[sl] != '\r' && rx[sl] != '\n'; sl++) ;
@@ -1753,6 +1770,7 @@ void bc_sender_on_tcp_closed(bc_sender *s, bc_tcp ch, const char *reason)
     if (reason) { fail(s, BC_ERR_CLOSED, reason); return; }
     starting = s->state != BC_ST_STREAMING;
     s->state = BC_ST_IDLE;
+    s->waiting_pin = BC_FALSE;
     stop_timers(s);
     release_sockets(s);
     free_srp(s);
@@ -1772,9 +1790,13 @@ void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
         uint16_t lost, count, i;
         if (n < 8 || (dg[1] & 0x7F) != 0x55)
             return;
+        if (from->addr != s->host_addr)     /* only the receiver may ask */
+            return;
         lost = (uint16_t)((dg[4] << 8) | dg[5]);
         count = (uint16_t)((dg[6] << 8) | dg[7]);
-        for (i = 0; i < count && i < BACKLOG; i++) {
+        /* at most 32 a request (46 KB): more in one go would starve the pacer;
+         * a receiver that still misses packets asks again */
+        for (i = 0; i < count && i < 32; i++) {
             uint16_t sq = (uint16_t)(lost + i);
             int slot = sq & (BACKLOG - 1);
             if (s->bl_seq[slot] != sq)

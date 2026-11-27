@@ -26,7 +26,7 @@ struct bc_engine {
     uint32_t *ring_store;
     uint32_t chunk[4096];
     bc_engine_state state;
-    bc_bool launched, wav_open, wav_done;
+    bc_bool launched, wav_open, wav_done, used_creds;
     unsigned long fail_base;
     bc_wav wav;
     uint64_t drain_until;
@@ -74,6 +74,10 @@ static void ev_progress(void *c, int pct)
 static void ev_failed(void *c, bc_error er, const char *d)
 {
     bc_engine *e = (bc_engine *)c;
+    /* stored credentials the receiver rejects (reset, or another device at
+     * this address now): forget them, so the next connect pairs afresh */
+    if (e->used_creds && d && !strncmp(d, "pair-verify", 11))
+        e->env->store_put(e->env->ctx, e->key, (const uint8_t *)"", 0);
     set_state(e, BC_ENG_FAILED);
     if (e->ev.failed) e->ev.failed(e->ev.ctx, er, d);
 }
@@ -155,9 +159,12 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     e->fail_base = bc_host_udp_failed(e->h);
     e->watch_at = 0;
     e->lag_n = 0;
-    if (e->volume >= 0) bc_sender_set_volume(e->s, e->volume);
+    e->used_creds = cl > 0;
     set_state(e, BC_ENG_CONNECTING);
     bc_sender_start(e->s, &r);
+    /* after start (which forgets a pending volume): the stream begins at the
+     * user's volume instead of the receiver's full one */
+    if (e->volume >= 0) bc_sender_set_volume(e->s, e->volume);
     return 0;
 }
 
@@ -227,7 +234,7 @@ static void watch_rate(bc_engine *e)
     int i;
     if (!e->watch_at) { e->watch_at = now + 1000000UL; return; }
     if (now < e->watch_at) return;
-    e->watch_at += 1000000UL;
+    e->watch_at = now + 1000000UL;      /* one sample a second, also after a stall */
     lag = bc_sender_frames_behind(e->s);
     if (e->lag_n <= WATCH_S) e->lag[e->lag_n++] = lag;
     else {
@@ -235,6 +242,10 @@ static void watch_rate(bc_engine *e)
         e->lag[WATCH_S] = lag;
     }
     if (e->lag_n <= WATCH_S || lag <= LAG_MAX || lag <= e->lag[0]) return;
+    /* falling behind in every second of the window: one stall that the
+     * pacer is catching up from does not count */
+    for (i = 0; i < WATCH_S; i++)
+        if (e->lag[i + 1] <= e->lag[i]) return;
     grow = (lag - e->lag[0]) / WATCH_S;
     if (grow <= GROW_MIN) return;
     got = grow < 44100UL ? 44100UL - grow : 0;              /* frames a second that went out */
@@ -294,6 +305,7 @@ void bc_engine_status(const bc_engine *e, char *out, size_t cap)
     } else
         sprintf(m, "%s %.60s%s", names[e->state], e->name,
                 e->state == BC_ENG_STREAMING ? (e->airplay2 ? " (AirPlay 2)" : " (AirPlay 1)") : "");
+    if (!cap) return;
     strncpy(out, m, cap - 1);
     out[cap - 1] = 0;
 }
