@@ -52,6 +52,7 @@ struct bc_host {
     ULONG efreq;
     ULONG wait_mask, got_sigs;
     bc_audio_port *aport;
+    bc_ring *mirror;
     uint8_t rx[RXMAX];
 };
 
@@ -387,6 +388,16 @@ void bc_host_attach(bc_host *h, bc_sender *s) { h->s = s; }
 void bc_host_set_wait_signals(bc_host *h, uint32_t mask) { h->wait_mask = mask; }
 uint32_t bc_host_signals(bc_host *h) { uint32_t m = h->got_sigs; h->got_sigs = 0; return m; }
 
+void bc_host_publish_mirror(bc_host *h, bc_ring *ring)
+{
+    h->mirror = ring;
+    if (h->aport) {                       /* switch under the writers' lock */
+        ObtainSemaphore(&h->aport->lock);
+        h->aport->mirror = ring;
+        ReleaseSemaphore(&h->aport->lock);
+    }
+}
+
 void bc_host_publish_ring(bc_host *h, bc_ring *ring)
 {
     if (h->aport) {                  /* withdraw: no new writer can find it */
@@ -410,6 +421,7 @@ void bc_host_publish_ring(bc_host *h, bc_ring *ring)
     InitSemaphore(&h->aport->lock);
     h->aport->magic = BC_AUDIO_PORT_MAGIC;
     h->aport->ring = ring;
+    h->aport->mirror = h->mirror;
     h->aport->rate = 44100;
     Forbid();
     if (!FindPort((STRPTR)BC_AUDIO_PORT_NAME))

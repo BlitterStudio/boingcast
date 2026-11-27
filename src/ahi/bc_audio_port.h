@@ -21,6 +21,7 @@ typedef struct bc_audio_port {
     struct SignalSemaphore lock;
     ULONG magic;
     bc_ring *ring;
+    bc_ring *mirror;            /* mirror mode: a second copy, or NULL */
     ULONG rate;                 /* always 44100 */
     volatile ULONG frames_in;   /* counters for the About window */
     volatile ULONG frames_dropped;

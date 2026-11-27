@@ -10,7 +10,7 @@
 
 typedef enum bc_gui_act {
     BC_ACT_NONE, BC_ACT_CONNECT, BC_ACT_STOP, BC_ACT_SEARCH, BC_ACT_VOLUME,
-    BC_ACT_PIN, BC_ACT_CANCEL_PAIRING, BC_ACT_ADD_RECEIVER, BC_ACT_QUIT
+    BC_ACT_PIN, BC_ACT_CANCEL_PAIRING, BC_ACT_ADD_RECEIVER, BC_ACT_MIRROR, BC_ACT_QUIT
 } bc_gui_act;
 
 typedef struct bc_gui_action {
@@ -48,6 +48,8 @@ typedef struct bc_gui_info {
     const char *hotkey;
     unsigned long packets, retransmits, underruns;
     const char *kernels;        /* "chacha=C poly=C mont=C" */
+    int mirror;                 /* -1: no LOCALUNIT set, 0 off, 1 on */
+    const char *mirror_mode;    /* "in sync" / "direct" */
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);
 

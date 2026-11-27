@@ -19,7 +19,7 @@ def icon(kind, path, tool="-", *tt):
 
 shutil.copy(os.path.join(build, "BoingCast"), stage)
 icon("tool", os.path.join(stage, "BoingCast.info"), "-", "DONOTWAIT", "CX_POPKEY=ctrl alt b",
-     "CX_PRIORITY=0", "(BUTTON=NO)")
+     "CX_PRIORITY=0", "(BUTTON=NO)", "(RECEIVER=LAST)", "(LOCALUNIT=1)", "(LOCALDELAY=SYNC)")
 shutil.copy(os.path.join(build, "BoingCastBench"), stage)
 shutil.copy(os.path.join(build, "boingcast.audio"), os.path.join(stage, "Devs", "AHI"))
 shutil.copy(os.path.join(build, "BOINGCAST"), os.path.join(stage, "Devs", "AudioModes"))

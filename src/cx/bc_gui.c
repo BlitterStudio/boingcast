@@ -66,7 +66,7 @@ const char *bc_str(int id)
 
 /* ------------------------------------------------------------ state */
 
-enum { G_LIST = 1, G_VOLUME, G_STOP, G_SEARCH, G_ADDRESS, G_ABOUT, G_STATUS,
+enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_STOP, G_SEARCH, G_ADDRESS, G_ABOUT, G_STATUS,
        G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_PORT, G_A_KIND, G_A_SAVE,
        G_A_CANCEL, G_P_CANCEL, G_B_PAGE, G_B_TEXT, G_B_COPY, G_B_CLOSE };
 
@@ -89,7 +89,7 @@ struct bc_gui {
     struct Window *button;
     WORD bx, bw, bh;
     win popup, pin, pairing, addr, about;
-    struct Gadget *g_list, *g_volume, *g_status, *g_pin, *g_a_name, *g_a_addr,
+    struct Gadget *g_list, *g_volume, *g_mirror, *g_status, *g_pin, *g_a_name, *g_a_addr,
                   *g_a_port, *g_a_kind, *g_p_text, *g_b_text, *g_b_page;
     struct List items;
     struct Node nodes[MAX_ITEMS];
@@ -309,6 +309,16 @@ void bc_gui_popup(bc_gui *g)
                                      GTSL_MaxLevelLen, 3, GTSL_LevelPlace, PLACETEXT_RIGHT,
                                      GA_RelVerify, TRUE, TAG_DONE);
     top = (WORD)(top + g->fh + 8);
+    if (g->info.mirror >= 0) {          /* only when a local AHI unit is set */
+        static char label[48];
+        sprintf(label, "%s (%s)", bc_str(MSG_ALSO_HERE), g->info.mirror_mode ? g->info.mirror_mode : "");
+        ng_init(g, &ng, 4, top, 26, (WORD)(g->fh + 3), label, G_MIRROR, PLACETEXT_RIGHT);
+        g->g_mirror = gad = CreateGadget(CHECKBOX_KIND, gad, &ng, GTCB_Checked, g->info.mirror == 1,
+                                         GTCB_Scaled, TRUE, TAG_DONE);
+        top = (WORD)(top + g->fh + 8);
+    } else {
+        g->g_mirror = NULL;
+    }
     for (i = 0; i < 4; i++) {
         ng_init(g, &ng, (WORD)(4 + i * (bw + 4)), top, bw, (WORD)(g->fh + 6), b[i], (UWORD)(G_STOP + i), PLACETEXT_IN);
         gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, i == 0 && g->info.state == BC_ENG_IDLE, TAG_DONE);
@@ -319,7 +329,7 @@ void bc_gui_popup(bc_gui *g)
     if (!gad) { close_win(&g->popup); return; }
     open_win(g, &g->popup, (WORD)(g->bx + g->bw - w - 8 > 0 ? g->bx + g->bw - w - 8 : 0),
              (WORD)(g->scr->BarHeight + 1), (WORD)(w + 8), (WORD)(top + g->fh + 6),
-             bc_str(MSG_POPUP_TITLE), LISTVIEWIDCMP | SLIDERIDCMP | BUTTONIDCMP | IDCMP_INACTIVEWINDOW);
+             bc_str(MSG_POPUP_TITLE), LISTVIEWIDCMP | SLIDERIDCMP | BUTTONIDCMP | CHECKBOXIDCMP | IDCMP_INACTIVEWINDOW);
     draw_button(g, BC_TRUE);
 }
 
@@ -757,6 +767,11 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             if (code < g->info.count) { a->act = BC_ACT_CONNECT; a->index = code; got = 1; }
             break;
         case G_VOLUME: a->act = BC_ACT_VOLUME; a->value = code; got = 1; break;
+        case G_MIRROR:
+            a->act = BC_ACT_MIRROR;
+            a->value = (gad->Flags & GFLG_SELECTED) ? 1 : 0;
+            got = 1;
+            break;
         case G_STOP: a->act = BC_ACT_STOP; got = 1; break;
         case G_SEARCH: a->act = BC_ACT_SEARCH; got = 1; break;
         case G_ADDRESS: open_address(g); break;

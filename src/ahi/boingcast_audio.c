@@ -114,6 +114,7 @@ static void feed(drv *d, ULONG samples)
         if (d->double_rate) d->out[n++] = f;
         if (n >= 2046) {
             ULONG w = bc_ring_write(ap->ring, d->out, n);
+            if (ap->mirror) bc_ring_write(ap->mirror, d->out, n);
             ap->frames_in += w;
             ap->frames_dropped += n - w;
             n = 0;
@@ -121,6 +122,7 @@ static void feed(drv *d, ULONG samples)
     }
     if (n) {
         ULONG w = bc_ring_write(ap->ring, d->out, n);
+        if (ap->mirror) bc_ring_write(ap->mirror, d->out, n);
         ap->frames_in += w;
         ap->frames_dropped += n - w;
     }

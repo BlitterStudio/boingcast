@@ -36,6 +36,7 @@
 #include "../engine/bc_engine.h"
 #include "bc_cx.h"
 #include "bc_gui.h"
+#include "bc_mirror.h"
 #include "../crypto/bc_dispatch.h"
 #include "bc_strings.h"
 
@@ -64,6 +65,9 @@ typedef struct cx {
     bc_engine_state shown;
     int volume;
     unsigned long last_update;
+    int local_unit;             /* LOCALUNIT tooltype, -1 = no mirror */
+    bc_bool local_sync, mirror_on;
+    bc_mirror *mirror;
     struct MsgPort *cxport, *rexx;
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
@@ -213,8 +217,31 @@ static bc_bool engine_up(cx *x)
     return x->eng != NULL;
 }
 
+static void mirror_down(cx *x)
+{
+    if (x->mirror) {
+        bc_host_publish_mirror(x->h, NULL);
+        bc_mirror_close(x->mirror);
+        x->mirror = NULL;
+    }
+}
+
+/* the mirror runs while streaming and switched on */
+static void mirror_check(cx *x)
+{
+    bc_bool want = x->mirror_on && x->local_unit >= 0 && x->eng &&
+                   bc_engine_state_of(x->eng) == BC_ENG_STREAMING;
+    if (want && !x->mirror) {
+        x->mirror = bc_mirror_open(x->local_unit, x->local_sync);
+        if (x->mirror) bc_host_publish_mirror(x->h, bc_mirror_ring(x->mirror));
+    } else if (!want && x->mirror) {
+        mirror_down(x);
+    }
+}
+
 static void engine_down(cx *x)
 {
+    mirror_down(x);
     if (x->eng) {
         bc_engine_close(x->eng);
         x->eng = NULL;
@@ -373,6 +400,8 @@ static void gui_info(cx *x)
     if (in.state != BC_ENG_IDLE)
         for (i = 0; i < x->nrs; i++) if (!strcmp(x->rs[i].name, x->connected)) in.active = i;
     in.how = x->how;
+    in.mirror = x->local_unit < 0 ? -1 : x->mirror_on ? 1 : 0;
+    in.mirror_mode = bc_str(x->local_sync ? MSG_IN_SYNC : MSG_DIRECT);
     in.hotkey = x->hotkey;
     if (x->eng) bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
     {
@@ -425,6 +454,11 @@ static void gui_action(cx *x, const bc_gui_action *a)
             save_manual(x);
             merge_manual(x);
         }
+        break;
+    case BC_ACT_MIRROR:
+        x->mirror_on = a->value != 0;
+        save_setting(x, "mirror", x->mirror_on ? "1" : "0");
+        mirror_check(x);
         break;
     case BC_ACT_QUIT:
         x->quit = BC_TRUE;
@@ -550,6 +584,13 @@ int bc_cx_run(int argc, char **argv)
     {
         char v[16];
         if (load_setting(&x, "volume", v, sizeof v) == 0) x.volume = atoi(v);
+        if (load_setting(&x, "mirror", v, sizeof v) == 0) x.mirror_on = v[0] == '1';
+    }
+    {   /* mirror mode: LOCALUNIT=0..3 (the AHI unit set to the local card), LOCALDELAY=SYNC|DIRECT */
+        const char *u = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALUNIT", (STRPTR)"");
+        const char *d = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALDELAY", (STRPTR)"SYNC");
+        x.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : -1;
+        x.local_sync = !(d[0] == 'D' || d[0] == 'd');
     }
     {
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
@@ -570,7 +611,8 @@ int bc_cx_run(int argc, char **argv)
         bc_gui_action ga;
         bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
                                  (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0) |
-                                 (x.gui ? bc_gui_signals(x.gui) : 0));
+                                 (x.gui ? bc_gui_signals(x.gui) : 0) |
+                                 bc_mirror_signal(x.mirror));
         if (x.eng) {
             if (bc_engine_poll(x.eng, 20000)) break;
         } else if (bc_host_poll(x.h, 500000)) {
@@ -581,6 +623,8 @@ int bc_cx_run(int argc, char **argv)
         if (x.rexx) handle_rexx(&x);
         while (x.gui && bc_gui_handle(x.gui, &ga))
             gui_action(&x, &ga);
+        mirror_check(&x);
+        bc_mirror_poll(x.mirror);
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             gui_info(&x);
