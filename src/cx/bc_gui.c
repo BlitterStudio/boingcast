@@ -272,10 +272,16 @@ static void build_items(bc_gui *g)
         g->nodes[i].ln_Name = g->labels[i];
         AddTail(&g->items, &g->nodes[i]);
     }
-    if (!n) {
-        strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
+    if (!n) {                           /* say how it searched, and offer the way out */
+        if (g->info.how && g->info.how[0])
+            sprintf(g->labels[0], "%.50s (%.40s)", bc_str(MSG_NO_RECEIVERS), g->info.how);
+        else
+            strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
+        sprintf(g->labels[1], "  -> %.80s", bc_str(MSG_ADDRESS));
         g->nodes[0].ln_Name = g->labels[0];
+        g->nodes[1].ln_Name = g->labels[1];
         AddTail(&g->items, &g->nodes[0]);
+        AddTail(&g->items, &g->nodes[1]);
     }
 }
 
@@ -911,6 +917,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         switch (gad->GadgetID) {
         case G_LIST:
             if (code < g->info.count) { a->act = BC_ACT_CONNECT; a->index = code; got = 1; }
+            else if (g->info.count == 0 && code == 1) open_address(g);   /* "-> Address..." */
             break;
         case G_VOLUME: a->act = BC_ACT_VOLUME; a->value = code; got = 1; break;
         case G_MIRROR:
