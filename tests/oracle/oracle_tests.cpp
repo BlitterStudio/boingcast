@@ -905,6 +905,38 @@ void testAp1Session() {
     CHECK(r.io.takeUdp().empty() && r.io.takeTcp(RaopTcp::Control).empty(), "nothing fires after stop()");
 }
 
+// MFiSAP auth-setup (AirPort Express 2nd gen): one POST with the mode byte and
+// the fixed Curve25519 key, the reply ignored whatever it is, then OPTIONS.
+void testAuthSetup() {
+    for (int code : {200, 403}) {
+        g_test = code == 200 ? "auth-setup 200" : "auth-setup 403";
+        Rig r;
+        r.sender->setAuth(RaopDeviceInfo::Auth::AuthSetup, false, "apx", "", "");
+        r.sender->start(r.peerIp, 5000, "Express");
+        r.sender->onTcpConnected(RaopTcp::Control, {r.localIp, 50000}, {r.peerIp, 5000});
+        std::string out = r.io.takeTcp(RaopTcp::Control);
+        std::string stream = out;
+        auto reqs = parseRequests(stream);
+        REQUIRE(reqs.size() == 1 && reqs[0].method == "POST" && reqs[0].uri == "/auth-setup",
+                "auth-setup is the first request");
+        CHECK(out.rfind("POST /auth-setup HTTP/1.1\r\n", 0) == 0, "an HTTP/1.1 request line");
+        CHECK(reqs[0].h("content-type") == "application/octet-stream", "octet-stream body");
+        static const unsigned char key[33] = {
+            0x01, 0x59,0x02,0xed,0xe9,0x0d,0x4e,0xf2,0xbd, 0x4c,0xb6,0x8a,0x63,0x30,0x03,0x82,0x07,
+            0xa9,0x4d,0xbd,0x50,0xd8,0xaa,0x46,0x5b, 0x5d,0x8c,0x01,0x2a,0x0c,0x7e,0x1d,0x4e };
+        CHECK(reqs[0].body == std::string(reinterpret_cast<const char*>(key), 33), "mode byte + the fixed key, 33 bytes");
+        CHECK(reqs[0].h("x-apple-hkp") == "3", "X-Apple-HKP 3 (not transient)");
+        const std::string reply = std::string("HTTP/1.1 ") + (code == 200 ? "200 OK" : "403 Forbidden")
+                                  + "\r\nCSeq: " + reqs[0].h("cseq") + "\r\nContent-Length: 0\r\n\r\n";
+        r.sender->onTcpData(RaopTcp::Control, spanOf(std::string_view(reply)));
+        out = r.io.takeTcp(RaopTcp::Control);
+        stream = out;
+        reqs = parseRequests(stream);
+        CHECK(reqs.size() == 1 && reqs[0].method == "OPTIONS", "OPTIONS follows, whatever the reply was");
+        CHECK(!r.launchedOk.has_value() || *r.launchedOk, "no failure from the ignored reply");
+    }
+}
+
 void testAp2Transient() {
     g_test = "ap2 transient (mac / homepod)";
     Rig r;
@@ -1455,6 +1487,7 @@ int main() {
     testFormatter();
     testCredsCodec();
     testAp1Session();
+    testAuthSetup();
     testAp2Transient();
     testAp2PinPairingThenStoredCredentials();
     testStrictReceiverAuth();

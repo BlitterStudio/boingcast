@@ -98,7 +98,7 @@ public:
         switch (auth_) {
         case RaopDeviceInfo::Auth::None: r.auth = BC_AUTH_NONE; break;
         case RaopDeviceInfo::Auth::Password: r.auth = BC_AUTH_PASSWORD; break;
-        case RaopDeviceInfo::Auth::AuthSetup: r.auth = BC_AUTH_NONE; break;
+        case RaopDeviceInfo::Auth::AuthSetup: r.auth = BC_AUTH_AUTHSETUP; break;
         case RaopDeviceInfo::Auth::LegacyPin: r.auth = BC_AUTH_LEGACY; break;
         case RaopDeviceInfo::Auth::HapTransient: r.auth = BC_AUTH_TRANSIENT; break;
         case RaopDeviceInfo::Auth::HapPin: r.auth = BC_AUTH_PIN; break;

@@ -1011,9 +1011,20 @@ static void begin_auth(bc_sender *s)
 {
     s->state = BC_ST_PAIRING;
     switch (s->auth) {
-    case BC_AUTH_AUTHSETUP:
-        logf_(s, BC_LOG_INFO, "auth-setup (MFi) is not supported yet; trying without it", NULL);
-        /* fall through */
+    case BC_AUTH_AUTHSETUP: {
+        /* MFiSAP one-shot (AirPort Express 2nd gen), as pyatv: mode byte 1
+         * (unencrypted) and a fixed Curve25519 public key; the reply is
+         * ignored, then the AirPlay 1 handshake. */
+        static const uint8_t pub[33] = {
+            0x01,
+            0x59, 0x02, 0xed, 0xe9, 0x0d, 0x4e, 0xf2, 0xbd,
+            0x4c, 0xb6, 0x8a, 0x63, 0x30, 0x03, 0x82, 0x07,
+            0xa9, 0x4d, 0xbd, 0x50, 0xd8, 0xaa, 0x46, 0x5b,
+            0x5d, 0x8c, 0x01, 0x2a, 0x0c, 0x7e, 0x1d, 0x4e };
+        s->stage = ST_AUTH_SETUP;
+        http_post(s, "/auth-setup", pub, sizeof pub);
+        return;
+    }
     case BC_AUTH_NONE:
         s->state = BC_ST_HANDSHAKE;
         send_options(s);
@@ -1163,6 +1174,11 @@ static void on_pairing_response(bc_sender *s, int code, const uint8_t *body, siz
 {
     if (s->state == BC_ST_IDLE || s->state == BC_ST_STREAMING)
         return;
+    if (s->auth == BC_AUTH_AUTHSETUP && !s->ap2 && s->stage == ST_AUTH_SETUP) {
+        s->stage = ST_DONE;             /* the reply is ignored (pyatv does the same) */
+        after_auth_ok(s);
+        return;
+    }
     if (s->stage == ST_AP2_RECORD) {
         ap2_setup_stream(s);
         return;
