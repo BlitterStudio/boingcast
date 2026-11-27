@@ -10,9 +10,10 @@ pyatv. Components and credits:
   pyatv (protocol logic, ported)   MIT, (c) 2020 Pierre Ståhl and contributors
   pair_ap (SRP padding convention) MIT, (c) Espen Jürgensen and contributors
   third_party/ed25519/             zlib, (c) 2015 Orson Peters (orlp/ed25519);
-                                   its sha512.c is from LibTomCrypt (public
-                                   domain, Tom St Denis); x25519_raw.c/.h are
-                                   additions of airplay2-sender-cpp
+                                   its sha512.c/.h are replaced by wrappers
+                                   around BoingCast's own SHA-512 (marked);
+                                   x25519_raw.c/.h are additions of
+                                   airplay2-sender-cpp
   Poly1305 radix-2^26 layout       after poly1305-donna (public domain,
                                    Andrew Moon)
 

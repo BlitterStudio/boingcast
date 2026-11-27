@@ -1,20 +1,12 @@
-/* bc_hash.c - SHA-512 family and curve wrappers.
- * SHA-512 and the curves come from orlp/ed25519 (zlib; its sha512.c is from
- * LibTomCrypt, public domain), vendored under third_party/ed25519. */
+/* bc_hash.c - HMAC/HKDF-SHA512 and curve wrappers. SHA-512 itself is
+ * bc_sha512.c; the curves come from orlp/ed25519 (zlib), vendored under
+ * third_party/ed25519, whose sha512 API is routed to bc_sha512.c. */
 #include <string.h>
 #include "bc_hash.h"
 #include "bc_crypto_ref.h"
 #include "../../third_party/ed25519/src/ed25519.h"
-#include "../../third_party/ed25519/src/sha512.h"
 #include "../../third_party/ed25519/src/x25519_raw.h"
 
-void bc_sha512_init(bc_sha512_ctx *c) { sha512_init((sha512_context *)c); }
-void bc_sha512_update(bc_sha512_ctx *c, const uint8_t *m, size_t len)
-{
-    sha512_update((sha512_context *)c, m, len);
-}
-void bc_sha512_final(bc_sha512_ctx *c, uint8_t out[64]) { sha512_final((sha512_context *)c, out); }
-void bc_sha512(const uint8_t *m, size_t len, uint8_t out[64]) { sha512(m, len, out); }
 
 void bc_hmac_sha512(const uint8_t *key, size_t key_len,
                     const uint8_t *m, size_t len, uint8_t out[64])

@@ -26,9 +26,10 @@ pair_ap (ejurgensen/pair_ap)
 ed25519 (orlp/ed25519), in third_party/ed25519
   Copyright (c) 2015 Orson Peters
   License: zlib                     ·   https://github.com/orlp/ed25519
-  Ed25519 sign/verify and the field arithmetic for X25519. Its sha512.c is
-  from LibTomCrypt (Tom St Denis), released as public domain. x25519_raw.c/.h
-  are additions of airplay2-sender-cpp (Apache-2.0), not upstream files.
+  Ed25519 sign/verify and the field arithmetic for X25519. Its sha512.c
+  (from LibTomCrypt, public domain) is replaced by wrappers around BoingCast's
+  own SHA-512; x25519_raw.c/.h are additions of airplay2-sender-cpp
+  (Apache-2.0), not upstream files. Altered files are marked as such.
 
 --- REFERENCES (no code copied) ---
 

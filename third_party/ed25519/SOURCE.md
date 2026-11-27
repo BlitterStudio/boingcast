@@ -35,6 +35,11 @@ that pyatv uses: the seed is the long-term secret we persist (`ltsk`), the
   by airplay2-sender-cpp (Apache-2.0) and are carried over from there.
 - `seed.c` is left out; BoingCast supplies its own seeds and builds with
   `ED25519_NO_SEED`.
+- `sha512.c` and `sha512.h` are replaced: they now wrap BoingCast's own
+  `src/crypto/bc_sha512.c` (32-bit halves). The original 64-bit LibTomCrypt
+  code produced wrong hashes when built with vbcc for the 68k (found on a
+  real A1200); the API used by `sign.c`, `keypair.c` and `verify.c` is
+  unchanged.
 - All other files are upstream, unchanged.
 
 BoingCast took this directory from airplay2-sender-cpp, which vendored it

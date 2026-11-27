@@ -22,7 +22,7 @@ AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 
 
 CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
-            src/crypto/bc_dispatch.c src/crypto/bc_hash.c \
+            src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c

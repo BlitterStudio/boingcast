@@ -6,8 +6,9 @@
 #include "../core/bc_types.h"
 
 typedef struct bc_sha512 {
-    uint64_t length, state[8];
-    size_t curlen;
+    uint32_t st[16];            /* eight 64-bit words as (hi, lo) pairs */
+    uint32_t len_lo, len_hi;    /* message length in bytes */
+    size_t used;
     uint8_t buf[128];
 } bc_sha512_ctx;
 
