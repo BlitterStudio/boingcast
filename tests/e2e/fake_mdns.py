@@ -24,10 +24,12 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=15353)
 ap.add_argument("--rx-port", type=int, default=7000)
 ap.add_argument("--seconds", type=float, default=30)
+ap.add_argument("--bind", default="127.0.0.1")
+ap.add_argument("--host-ip", default="127.0.0.1")
 a = ap.parse_args()
 
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-s.bind(("127.0.0.1", a.port))
+s.bind((a.bind, a.port))
 s.settimeout(0.2)
 inst = "TestBox._airplay._tcp.local"
 raop = "AABBCCDDEEFF@TestBox._raop._tcp.local"
@@ -39,7 +41,7 @@ answers = [
     rr("_raop._tcp.local", 12, name(raop)),
     rr(raop, 33, struct.pack(">HHH", 0, 0, a.rx_port) + name(host)),
     rr(raop, 16, txt(["am=AudioAccessory5,1", "ft=0x4A7FCA00,0xBC354BD0", "sf=0x4", "et=0,3,5"])),
-    rr(host, 1, socket.inet_aton("127.0.0.1")),
+    rr(host, 1, socket.inet_aton(a.host_ip)),
 ]
 print("ready", flush=True)
 end = time.time() + a.seconds
