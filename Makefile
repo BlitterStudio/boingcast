@@ -16,13 +16,13 @@ SANFLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer -g
 endif
 PCFLAGS  += $(SANFLAGS)
 VC       := VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH vc +aos68k
-AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163 -dontwarn=81
+AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=167 -dontwarn=65 -dontwarn=153
 
 CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
-            src/core/bc_tlv8.c src/core/bc_bplist.c
+            src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
 TESTS    := test_basics test_crypto test_hash test_srp test_codec
@@ -59,3 +59,23 @@ test-pc: pc
 
 clean:
 	rm -rf build
+
+# Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp) run
+# against the C port through tests/oracle/raop_sender.h. Needs a checkout and
+# a CMake build of airplay2-sender-cpp (its crypto library and Mbed TLS are
+# used by the fake receiver only).
+SENDER_SRC   ?= ../airplay2-sender-cpp
+SENDER_BUILD ?= $(SENDER_SRC)/build
+ORACLE_OBJ   := $(patsubst src/%.c,$(PC_DIR)/oracle/%.o,$(CORE_SRC))
+.PHONY: oracle
+oracle: $(PC_DIR)/oracle_tests
+	./$(PC_DIR)/oracle_tests
+$(PC_DIR)/oracle/%.o: src/%.c $(wildcard src/*/*.h)
+	@mkdir -p $(dir $@)
+	$(CC) -std=c99 -O1 -g $(SANFLAGS) -c -o $@ $<
+$(PC_DIR)/oracle_tests: tests/oracle/oracle_tests.cpp tests/oracle/raop_sender.h $(ORACLE_OBJ)
+	$(CXX) -std=c++20 -O1 -g $(SANFLAGS) -Itests/oracle -I$(SENDER_SRC)/src \
+	  -I$(SENDER_SRC)/third_party/ed25519/src -I$(SENDER_BUILD)/_deps/mbedtls-src/include \
+	  -o $@ tests/oracle/oracle_tests.cpp $(ORACLE_OBJ) \
+	  $(SENDER_BUILD)/libairplay_crypto.a $(SENDER_BUILD)/libed25519.a \
+	  $(SENDER_BUILD)/_deps/mbedtls-build/library/libmbedcrypto.a

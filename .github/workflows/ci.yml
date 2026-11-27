@@ -12,3 +12,14 @@ jobs:
         run: make CC=${{ matrix.cc }} test-pc
       - name: tests with sanitizers
         run: make clean && make CC=${{ matrix.cc }} SANITIZE=1 test-pc
+  oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: airplay2-sender-cpp (reference implementation)
+        run: |
+          git clone --depth 1 https://github.com/akustikrausch/airplay2-sender-cpp.git ../airplay2-sender-cpp
+          cmake -S ../airplay2-sender-cpp -B ../airplay2-sender-cpp/build -DCMAKE_BUILD_TYPE=Release -DAIRPLAY_BUILD_EXAMPLE=OFF
+          cmake --build ../airplay2-sender-cpp/build --parallel 4 --target airplay_crypto ed25519 mbedcrypto
+      - name: the C++ sender's test suite against the C port
+        run: make oracle && make clean && make SANITIZE=1 oracle
