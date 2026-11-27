@@ -25,11 +25,12 @@ static long floordiv(long a, long b)
     return q;
 }
 
-typedef struct geo { int m, hh; long r, t, rr[3], cx, cy; } geo;
+typedef struct geo { int m, hh, ax; long r, t, rr[3], cx, cy; } geo;
 
 /* r: ball radius; rings at 1.5, 2 and 2.5 r, from 8 to 55 degrees up */
-static void geometry(int x0, int y0, int h, geo *g)
+static void geometry(int x0, int y0, int h, int ax, geo *g)
 {
+    g->ax = ax < 4 ? 4 : ax > 32 ? 32 : ax;
     g->m = h >= 12 ? h / 12 : 0;
     g->hh = h - 2 * g->m;
     g->r = (long)g->hh * 16 * 100 / 320;
@@ -38,17 +39,20 @@ static void geometry(int x0, int y0, int h, geo *g)
     g->rr[0] = g->r * 150 / 100;
     g->rr[1] = g->r * 200 / 100;
     g->rr[2] = g->r * 250 / 100;
-    g->cx = (long)x0 * 16 + g->r + 8;
+    g->cx = (long)x0 * 16 + (g->r + 8) * g->ax / 8;
     g->cy = (long)(y0 + g->m + g->hh) * 16 - g->r - 8;
 }
 
-int bc_glyph_width(int h)
+int bc_glyph_width(int h, int ax)
 {
     geo g;
-    geometry(0, 0, h, &g);
+    geometry(0, 0, h, ax, &g);
     /* the outer ring at 8 degrees: cos 8 = 0.99 */
-    return (int)((g.cx + g.rr[2] * 99 / 100 + g.t / 2 + 15) / 16) + 1;
+    return (int)((g.cx + (g.rr[2] * 99 / 100 + g.t / 2) * g.ax / 8 + 15) / 16) + 1;
 }
+
+/* a pixel column's distance from the centre, in square units */
+#define DX(x) ((((long)(x) * 16 + 8 - g.cx) * 8) / g.ax)
 
 typedef struct span { bc_glyph_fill fill; void *ctx; int x0, y0, x1, y1; } span;
 
@@ -61,14 +65,14 @@ static void run(span *s, int xa, int xb, int y, int ink)
     if (xa <= xb) s->fill(s->ctx, xa, y, xb, y, ink);
 }
 
-void bc_glyph_ball(int x0, int y0, int h, int waves, bc_glyph_fill fill, void *ctx)
+void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill, void *ctx)
 {
     geo g;
     span s;
     int x, y, xr = 0, w;
     long r2, ri2;
-    geometry(x0, y0, h, &g);
-    w = bc_glyph_width(h);
+    geometry(x0, y0, h, ax, &g);
+    w = bc_glyph_width(h, ax);
     s.fill = fill; s.ctx = ctx; s.x0 = x0; s.y0 = y0; s.x1 = x0 + w - 1; s.y1 = y0 + h - 1;
     r2 = g.r * g.r;
     ri2 = (g.r - 16) * (g.r - 16);
@@ -77,9 +81,9 @@ void bc_glyph_ball(int x0, int y0, int h, int waves, bc_glyph_fill fill, void *c
         int start = -1, cur = -1;
         /* the ball: runs of one ink along the row */
         for (x = x0; x < x0 + w; x++) {
-            long dx = (long)x * 16 + 8 - g.cx, d2 = dx * dx + dy * dy;
+            long dx = DX(x), d2 = dx * dx + dy * dy;
             int ink = -1;
-            if (d2 <= r2) {
+            if (d2 < r2) {
                 if (d2 > ri2) ink = BC_INK_BODY;
                 else {
                     long half = isqrt(r2 - dy * dy);                     /* half width of this row */
@@ -104,7 +108,7 @@ void bc_glyph_ball(int x0, int y0, int h, int waves, bc_glyph_fill fill, void *c
                 long lo = g.rr[k] - g.t / 2, hi = g.rr[k] + g.t / 2;
                 if (dy >= 0) break;
                 for (x = x0; x <= x0 + w; x++) {
-                    long dx = (long)x * 16 + 8 - g.cx, d = isqrt(dx * dx + dy * dy);
+                    long dx = DX(x), d = isqrt(dx * dx + dy * dy);
                     int in = x < x0 + w && dx > 0 && d >= lo && d <= hi &&
                              -dy * 100 >= 14 * dx && -dy * 100 <= 143 * dx;
                     if (in && a < 0) a = x;
@@ -115,12 +119,14 @@ void bc_glyph_ball(int x0, int y0, int h, int waves, bc_glyph_fill fill, void *c
     }
     (void)xr;
     if (waves < 0) {                    /* error: a cross where the rings are */
-        long cx = g.cx + g.rr[1] * 82 / 100, cy = g.cy - g.rr[1] * 57 / 100;   /* at 35 degrees */
-        int half = (int)(g.r * 7 / 10 / 16), k, tp = (int)(g.t / 16);
+        long cx = g.cx + g.rr[1] * 82 / 100 * g.ax / 8, cy = g.cy - g.rr[1] * 57 / 100;   /* at 35 degrees */
+        int half = (int)(g.r * 7 / 10 / 16), k, tp = (int)(g.t * g.ax / 8 / 16);
         int px = (int)(cx / 16), py = (int)(cy / 16);
+        if (tp < 1) tp = 1;
         for (k = -half; k <= half; k++) {
-            run(&s, px + k, px + k + tp - 1, py + k, BC_INK_CROSS);
-            run(&s, px + k, px + k + tp - 1, py - k, BC_INK_CROSS);
+            int kx = k * g.ax / 8;
+            run(&s, px + kx, px + kx + tp + g.ax / 8 - 1, py + k, BC_INK_CROSS);
+            run(&s, px + kx, px + kx + tp + g.ax / 8 - 1, py - k, BC_INK_CROSS);
         }
     }
 }

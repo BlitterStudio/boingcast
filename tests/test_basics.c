@@ -117,13 +117,14 @@ static void gfill(void *c, int x0, int y0, int x1, int y1, int ink)
 
 static void test_glyph(void)
 {
-    int h, st, bad = 0, lit_ok = 1;
+    int h, st, ax, bad = 0, lit_ok = 1;
+    for (ax = 4; ax <= 16; ax += 4)
     for (h = 8; h <= 40; h++)
         for (st = -1; st <= 3; st++) {
             gbox b;
             memset(&b, 0, sizeof b);
-            b.x0 = 3; b.y0 = 2; b.w = bc_glyph_width(h); b.h = h;
-            bc_glyph_ball(b.x0, b.y0, h, st, gfill, &b);
+            b.x0 = 3; b.y0 = 2; b.w = bc_glyph_width(h, ax); b.h = h;
+            bc_glyph_ball(b.x0, b.y0, h, ax, st, gfill, &b);
             bad += b.out;
             if (st == 0 && b.ink[BC_INK_WAVE]) lit_ok = 0;
             if (st == 3 && b.ink[BC_INK_DIM]) lit_ok = 0;

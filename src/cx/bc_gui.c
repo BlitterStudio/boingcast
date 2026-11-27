@@ -122,6 +122,7 @@ struct bc_gui {
     APTR vi;
     struct TextAttr *ta;
     UWORD fh;                       /* font height */
+    int ax;                         /* pixel aspect in eighths (16 on 640x256) */
     LONG pen_orange, pen_blue, pen_dim, pen_red;
     struct Window *button;
     WORD bx, bw, bh;
@@ -145,8 +146,9 @@ struct bc_gui {
     ULONG click_s, click_m;         /* the last click on the list, for double-clicks */
     WORD geo[4];                    /* main window: left, top, inner width, inner height */
     bc_bool have_geo;
-    struct List lines, pages;
-    struct Node line_nodes[ABOUT_LINES], page_nodes[4];
+    struct List lines;
+    struct Node line_nodes[ABOUT_LINES];
+    const char *page_labels[5];
     char line_text[ABOUT_LINES][80];
     int about_page;
     WORD about_tw;                  /* About text width; longer lines wrap at a space */
@@ -314,8 +316,8 @@ static void draw_button(bc_gui *g, bc_bool pressed)
     k.rp = rp;
     ball_inks(g, &k, bg, pens[BARDETAILPEN], lit);
     gh = g->bh - 2;
-    gw = bc_glyph_width(gh);
-    bc_glyph_ball((g->bw - gw) / 2, 1, gh, waves, glyph_fill, &k);
+    gw = bc_glyph_width(gh, g->ax);
+    bc_glyph_ball((g->bw - gw) / 2, 1, gh, g->ax, waves, glyph_fill, &k);
 }
 
 static void open_button(bc_gui *g)
@@ -327,7 +329,7 @@ static void open_button(bc_gui *g)
         if ((sg->GadgetType & GTYP_SYSTYPEMASK) == GTYP_SDEPTH)
             depth_left = (WORD)((sg->Flags & GFLG_RELRIGHT) ? g->scr->Width + sg->LeftEdge : sg->LeftEdge);
     g->bh = (WORD)(g->scr->BarHeight + 1);
-    g->bw = (WORD)(bc_glyph_width(g->bh - 2) + 6);
+    g->bw = (WORD)(bc_glyph_width(g->bh - 2, g->ax) + 6);
     g->bx = (WORD)(depth_left - g->bw);
     /* keep what the bar looks like there (theme, gradient, pattern) */
     if (!g->bar_bg) {
@@ -870,8 +872,8 @@ static void draw_pin_head(bc_gui *g)
     ball_inks(g, &k, pens[BACKGROUNDPEN], pens[TEXTPEN],
               ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN])));
     gx = (WORD)(l + 8);
-    bc_glyph_ball(gx, t + (g->pin_hh - gh) / 2, gh, 2, glyph_fill, &k);
-    tx = (WORD)(gx + bc_glyph_width(gh) + 8);
+    bc_glyph_ball(gx, t + (g->pin_hh - gh) / 2, gh, g->ax, 2, glyph_fill, &k);
+    tx = (WORD)(gx + bc_glyph_width(gh, g->ax) + 8);
     f = OpenFont(g->ta);
     if (f) SetFont(rp, f);
     SetAPen(rp, pens[TEXTPEN]);
@@ -926,7 +928,7 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     if (nl) *nl = 0;
     strncpy(g->pin_hint[0], q, sizeof g->pin_hint[0] - 1);
     strncpy(g->pin_hint[1], nl ? nl + 1 : "", sizeof g->pin_hint[1] - 1);
-    gw = (WORD)bc_glyph_width(gh);
+    gw = (WORD)bc_glyph_width(gh, g->ax);
     tw = tlen(g, g->pin_for);
     if (tlen(g, g->pin_hint[0]) > tw) tw = tlen(g, g->pin_hint[0]);
     if (tlen(g, g->pin_hint[1]) > tw) tw = tlen(g, g->pin_hint[1]);
@@ -1039,8 +1041,8 @@ static void open_address(bc_gui *g)
     ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 2), NULL, 0, 0);
     gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)bc_str(MSG_ADDR_HINT), TAG_DONE);
     top = (WORD)(top + g->fh + 12);
-    bw = (WORD)((tlen(g, bc_str(MSG_ADD)) > tlen(g, bc_str(MSG_CANCEL)) ? tlen(g, bc_str(MSG_ADD)) : tlen(g, bc_str(MSG_CANCEL))) + 28);
-    ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_ADD), G_A_SAVE, PLACETEXT_IN);
+    bw = (WORD)((tlen(g, bc_str(MSG_SAVE)) > tlen(g, bc_str(MSG_CANCEL)) ? tlen(g, bc_str(MSG_SAVE)) : tlen(g, bc_str(MSG_CANCEL))) + 28);
+    ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_SAVE), G_A_SAVE, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     ng_init(g, &ng, (WORD)(w - bw), top, bw, (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_A_CANCEL, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
@@ -1161,7 +1163,7 @@ static void draw_set_frames(bc_gui *g)
                      GTBB_FrameType, BBFT_RIDGE, TAG_DONE);
         SetAPen(rp, g->dri->dri_Pens[BACKGROUNDPEN]);
         RectFill(rp, (WORD)(l + 8), (WORD)(t - g->fh / 2), (WORD)(l + 8 + tlen(g, s) + 8), (WORD)(t + g->fh / 2));
-        SetAPen(rp, g->dri->dri_Pens[HIGHLIGHTTEXTPEN]);
+        SetAPen(rp, g->dri->dri_Pens[TEXTPEN]);     /* readable on four colours too */
         SetDrMd(rp, JAM1);
         Move(rp, (WORD)(l + 12), (WORD)(t - g->fh / 2 + rp->TxBaseline));
         Text(rp, (STRPTR)s, (UWORD)strlen(s));
@@ -1442,8 +1444,8 @@ static void draw_about_head(bc_gui *g)
     k.rp = rp;
     ball_inks(g, &k, pens[BACKGROUNDPEN], pens[TEXTPEN],
               ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN])));
-    bc_glyph_ball(l, t, gh, 3, glyph_fill, &k);
-    tx = (WORD)(l + bc_glyph_width(gh) + 10);
+    bc_glyph_ball(l, t, gh, g->ax, 3, glyph_fill, &k);
+    tx = (WORD)(l + bc_glyph_width(gh, g->ax) + 10);
     f = OpenFont(g->ta);
     if (f) SetFont(rp, f);
     SetDrMd(rp, JAM1);
@@ -1466,17 +1468,17 @@ static void open_about(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    WORD w = 40 * 8, lh = (WORD)(g->fh * 12 + 4), top, pw, i;
-    int page, keep = g->about_page;
+    WORD w = 40 * 8, lh, top, pw, i, bw;
+    int page, keep = g->about_page, most = 6;
     static const int pmsg[4] = { MSG_PAGE_ABOUT, MSG_PAGE_AMIGA, MSG_PAGE_CONNECTION, MSG_PAGE_KEYS };
-    const char *pl[4];
     if (g->about.w) { WindowToFront(g->about.w); return; }
-    for (i = 0; i < 4; i++) pl[i] = bc_str(pmsg[i]);
-    pw = (WORD)(maxlen(g, pl, 4) + 24);
+    for (i = 0; i < 4; i++) g->page_labels[i] = bc_str(pmsg[i]);
+    g->page_labels[4] = NULL;
+    pw = (WORD)(maxlen(g, g->page_labels, 4) + 17 + 16);     /* radio button, gap, text */
     /* the text column: as wide as the screen allows, lines wrap beyond that */
     g->about_tw = (WORD)(g->scr->Width - 60 - pw - 8 - 40);
     if (g->about_tw > 64 * tlen(g, "n")) g->about_tw = (WORD)(64 * tlen(g, "n"));
-    /* as wide as the longest line of any page, in the screen's font */
+    /* as wide as the longest line and as high as the longest page */
     for (page = 0; page < 4; page++) {
         int j;
         g->about_page = page;
@@ -1485,33 +1487,32 @@ static void open_about(bc_gui *g)
             WORD lw = (WORD)(tlen(g, g->line_text[j]) + 40);
             if (lw > w) w = lw;
         }
+        if (j > most) most = j;
     }
     g->about_page = keep;
-    if (pw + 8 + w > g->scr->Width - 60) w = (WORD)(g->scr->Width - 60 - pw - 8);
-    NewList(&g->pages);
-    for (i = 0; i < 4; i++) {
-        g->page_nodes[i].ln_Name = (char *)pl[i];
-        AddTail(&g->pages, &g->page_nodes[i]);
-    }
+    if (most > 16) most = 16;
+    lh = (WORD)(most * g->fh + 4);
+    if (lh > g->scr->Height - 12 * g->fh) lh = (WORD)(g->scr->Height - 12 * g->fh);
     about_lines(g);
     g->about_head = (WORD)(3 * g->fh + 18);
     gad = CreateContext(&g->about.glist);
     top = (WORD)(g->about_head + 4);
-    ng_init(g, &ng, 4, top, pw, lh, NULL, G_B_PAGES, 0);
-    g->g_b_pages = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->pages,
-                                      GTLV_ShowSelected, 0, GTLV_Selected, (ULONG)g->about_page, TAG_DONE);
+    /* the pages as radio buttons: all four in view, no scroller */
+    ng_init(g, &ng, 8, (WORD)(top + 2), 17, (WORD)(g->fh + 1), NULL, G_B_PAGES, PLACETEXT_RIGHT);
+    g->g_b_pages = gad = CreateGadget(MX_KIND, gad, &ng, GTMX_Labels, (ULONG)g->page_labels,
+                                      GTMX_Active, g->about_page, GTMX_Spacing, 4, GTMX_Scaled, TRUE, TAG_DONE);
     ng_init(g, &ng, (WORD)(4 + pw + 8), top, w, lh, NULL, G_B_TEXT, 0);
     g->g_b_text = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->lines,
                                      GTLV_ReadOnly, TRUE, TAG_DONE);
     top = (WORD)(top + lh + 6);
-    ng_init(g, &ng, 4, top, (WORD)(tlen(g, bc_str(MSG_COPY)) + 24), (WORD)(g->fh + 6), bc_str(MSG_COPY), G_B_COPY, PLACETEXT_IN);
+    bw = (WORD)((tlen(g, bc_str(MSG_COPY)) > tlen(g, bc_str(MSG_CLOSE)) ? tlen(g, bc_str(MSG_COPY)) : tlen(g, bc_str(MSG_CLOSE))) + 28);
+    ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_COPY), G_B_COPY, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
-    ng_init(g, &ng, (WORD)(pw + 8 + w - tlen(g, bc_str(MSG_CLOSE)) - 24), top, (WORD)(tlen(g, bc_str(MSG_CLOSE)) + 24),
-            (WORD)(g->fh + 6), bc_str(MSG_CLOSE), G_B_CLOSE, PLACETEXT_IN);
+    ng_init(g, &ng, (WORD)(4 + pw + 8 + w - bw), top, bw, (WORD)(g->fh + 6), bc_str(MSG_CLOSE), G_B_CLOSE, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->about); return; }
-    open_win(g, &g->about, (WORD)((g->scr->Width - pw - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(pw + 8 + w + 8),
-             (WORD)(top + g->fh + 10), bc_str(MSG_ABOUT_TITLE), LISTVIEWIDCMP | BUTTONIDCMP);
+    open_win(g, &g->about, (WORD)((g->scr->Width - pw - w) / 2), (WORD)(g->scr->Height / 8), (WORD)(pw + 8 + w + 8),
+             (WORD)(top + g->fh + 10), bc_str(MSG_ABOUT_TITLE), LISTVIEWIDCMP | BUTTONIDCMP | MXIDCMP);
     draw_about_head(g);
 }
 
@@ -1527,7 +1528,7 @@ static void about_page(bc_gui *g, int page)
 {
     g->about_page = page;
     if (g->about.w)
-        GT_SetGadgetAttrs(g->g_b_pages, g->about.w, NULL, GTLV_Selected, (ULONG)page, TAG_DONE);
+        GT_SetGadgetAttrs(g->g_b_pages, g->about.w, NULL, GTMX_Active, (ULONG)page, TAG_DONE);
     refresh_about(g);
 }
 
@@ -1623,6 +1624,14 @@ bc_gui *bc_gui_open(bc_bool button)
     g->vi = GetVisualInfo(g->scr, TAG_DONE);
     g->ta = g->scr->Font;
     g->fh = g->scr->Font ? g->scr->Font->ta_YSize : 8;
+    /* dri_Resolution: ticks per pixel; a non-interlaced hires screen has
+     * pixels twice as tall as wide, and the ball must stay round */
+    g->ax = 8;
+    if (g->dri && g->dri->dri_Resolution.X && g->dri->dri_Resolution.Y) {
+        g->ax = (int)(8L * g->dri->dri_Resolution.Y / g->dri->dri_Resolution.X);
+        if (g->ax < 4) g->ax = 4;
+        if (g->ax > 16) g->ax = 16;
+    }
     g->pen_orange = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xEEEEEEEEUL, 0x88888888UL, 0x24242424UL,
                                   OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
     g->pen_blue = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x3C3C3C3CUL, 0x76767676UL, 0xD6D6D6D6UL,
@@ -1872,6 +1881,11 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             a->index = g->sel;
             got = 1;
             break;
+        }
+        if (cls == IDCMP_GADGETDOWN && gad && gad->GadgetID == G_B_PAGES) {     /* a radio button */
+            g->about_page = code;
+            refresh_about(g);
+            continue;
         }
         if (cls != IDCMP_GADGETUP && !(cls == IDCMP_MOUSEMOVE && gad && gad->GadgetID == G_VOLUME))
             continue;

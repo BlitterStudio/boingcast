@@ -9,10 +9,12 @@ enum { BC_INK_BODY, BC_INK_BALL_A, BC_INK_BALL_B, BC_INK_WAVE, BC_INK_DIM, BC_IN
 /* Fill the span x0..x1, y0..y1 (inclusive) with an ink. */
 typedef void (*bc_glyph_fill)(void *ctx, int x0, int y0, int x1, int y1, int ink);
 
-/* Width of the glyph for a height. */
-int bc_glyph_width(int h);
+/* Width of the glyph for a height. ax is the pixel aspect in eighths: 8 for
+ * square pixels, 16 where a pixel is twice as tall as wide (640x256), so
+ * the ball stays round on every screen mode. */
+int bc_glyph_width(int h, int ax);
 /* Draw at (x0, y0), h pixels high: the ball, and up to its upper right the
  * rings. waves: 0..3 lit rings (the others dim), -1 an error cross. */
-void bc_glyph_ball(int x0, int y0, int h, int waves, bc_glyph_fill fill, void *ctx);
+void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill, void *ctx);
 
 #endif
