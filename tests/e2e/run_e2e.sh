@@ -38,7 +38,7 @@ for m in $MODES; do
     fi
     wait $RX || true
     if [ "$m" = slow ]; then
-        grep -q "too slow for the stream (about [0-9]* of [0-9]* KB/s got out)" "$DIR/$m.cli" || { echo "slow: no too-slow message"; cat "$DIR/$m.cli"; exit 1; }
+        grep -q "too slow for the stream (Only [0-9]* of [0-9]* KB/s got through.)" "$DIR/$m.cli" || { echo "slow: no too-slow message"; cat "$DIR/$m.cli"; exit 1; }
         echo "slow: ok ($(grep -o 'about [0-9]* of [0-9]* KB/s' "$DIR/$m.cli"))"
         continue
     fi

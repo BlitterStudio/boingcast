@@ -7,6 +7,9 @@
 #include <intuition/intuition.h>
 #include <intuition/screens.h>
 #include <intuition/gadgetclass.h>
+#include <intuition/sghooks.h>
+#include <devices/inputevent.h>
+#include <utility/hooks.h>
 #include <graphics/gfxmacros.h>
 #include <libraries/gadtools.h>
 #include <libraries/locale.h>
@@ -107,6 +110,7 @@ struct bc_gui {
     char line_text[ABOUT_LINES][80];
     int about_page;
     struct MsgPort *appport;
+    struct Window *err_w;          /* open error requester (not modal) */
     struct AppMenuItem *menu;
     struct AppIcon *appicon;
     struct DiskObject *icon;
@@ -431,6 +435,22 @@ static void draw_pin_head(bc_gui *g)
     if (f) CloseFont(f);
 }
 
+
+/* Esc in the code field ends the field with code 27, so it cancels at once
+ * (by default Intuition only leaves the field and a second Esc is needed). */
+static struct Hook pin_edit_hook;
+
+static ULONG pin_edit(__reg("a0") struct Hook *h, __reg("a2") struct SGWork *sgw, __reg("a1") ULONG *msg)
+{
+    (void)h;
+    if (*msg != SGH_KEY) return 0;
+    if (sgw->IEvent && sgw->IEvent->ie_Code == 0x45) {       /* raw key Esc */
+        sgw->Actions = (sgw->Actions & ~SGA_USE) | SGA_END;
+        sgw->Code = 27;
+    }
+    return ~0UL;
+}
+
 void bc_gui_ask_pin(bc_gui *g, const char *receiver)
 {
     struct NewGadget ng;
@@ -472,7 +492,8 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     fw = (WORD)(tlen(g, "0000") + 24);
     ng_init(g, &ng, (WORD)((w - fw) / 2 + 4), top, fw, (WORD)(g->fh + 6), bc_str(MSG_PIN_LABEL), G_PIN, PLACETEXT_LEFT);
     ng.ng_TopEdge = (WORD)(g->scr->WBorTop + g->fh + 1 + top);
-    g->g_pin = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 4,
+    pin_edit_hook.h_Entry = (HOOKFUNC)pin_edit;
+    g->g_pin = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 4, GTST_EditHook, (ULONG)&pin_edit_hook,
                                   STRINGA_Justification, GACT_STRINGCENTER, TAG_DONE);
     top = (WORD)(top + g->fh + 16);
     ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_PAIR), G_PAIR, PLACETEXT_IN);
@@ -576,15 +597,24 @@ static void open_address(bc_gui *g)
              (WORD)(top + g->fh + 10), bc_str(MSG_ADDR_TITLE), STRINGIDCMP | INTEGERIDCMP | CYCLEIDCMP | BUTTONIDCMP);
 }
 
+/* The error requester is not modal: the commodity keeps running while it is
+ * open; bc_gui_handle closes it when it is answered. */
+static void close_error(bc_gui *g)
+{
+    if (g->err_w) { FreeSysRequest(g->err_w); g->err_w = NULL; }
+}
+
 void bc_gui_error(bc_gui *g, int msg_id, const char *detail)
 {
     struct EasyStruct es;
+    close_error(g);
     es.es_StructSize = sizeof es;
     es.es_Flags = 0;
     es.es_Title = (STRPTR)bc_str(MSG_POPUP_TITLE);
     es.es_TextFormat = (STRPTR)"%s\n%s";
     es.es_GadgetFormat = (STRPTR)bc_str(MSG_OK);
-    EasyRequest(g->popup.w, &es, NULL, (ULONG)bc_str(msg_id), (ULONG)(detail ? detail : ""));
+    g->err_w = BuildEasyRequest(g->popup.w, &es, 0, (ULONG)bc_str(msg_id), (ULONG)(detail ? detail : ""));
+    if (g->err_w == (struct Window *)1) g->err_w = NULL;     /* no window could be opened */
 }
 
 /* ------------------------------------------------------------ about */
@@ -853,6 +883,7 @@ void bc_gui_close(bc_gui *g)
     close_win(&g->pairing);
     close_win(&g->addr);
     close_win(&g->about);
+    close_error(g);
     if (g->button) CloseWindow(g->button);
     if (g->bar_bg) FreeBitMap(g->bar_bg);
     if (g->menu) RemoveAppMenuItem(g->menu);
@@ -885,6 +916,7 @@ ULONG bc_gui_signals(bc_gui *g)
     if (g->addr.w) m |= 1UL << g->addr.w->UserPort->mp_SigBit;
     if (g->about.w) m |= 1UL << g->about.w->UserPort->mp_SigBit;
     if (g->appport) m |= 1UL << g->appport->mp_SigBit;
+    if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
     return m;
 }
 
@@ -969,7 +1001,16 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         case G_SEARCH: a->act = BC_ACT_SEARCH; got = 1; break;
         case G_ADDRESS: open_address(g); break;
         case G_ABOUT: open_about(g); break;
-        case G_PIN: case G_PAIR:
+        case G_PIN:
+            if (code == 27) {                  /* Esc in the field */
+                a->act = BC_ACT_CANCEL_PAIRING;
+                close = BC_TRUE;
+                got = 1;
+                break;
+            }
+            if (code == 9) break;              /* Tab: just left the field */
+            /* fall through: Return */
+        case G_PAIR:
             a->act = BC_ACT_PIN;
             strncpy(a->text, (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer, sizeof a->text - 1);
             close = BC_TRUE;
@@ -1041,6 +1082,7 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
             bc_gui_popup(g);
         }
     }
+    if (g->err_w && SysReqHandler(g->err_w, NULL, FALSE) != -2) close_error(g);
     if (handle_win(g, &g->popup, 0, a)) return 1;
     if (handle_win(g, &g->pin, 1, a)) return 1;
     if (handle_win(g, &g->pairing, 2, a)) return 1;

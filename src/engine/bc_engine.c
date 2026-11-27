@@ -240,7 +240,7 @@ static void watch_rate(bc_engine *e)
     got = grow < 44100UL ? 44100UL - grow : 0;              /* frames a second that went out */
     kbs = got / 352UL * PKT_BYTES / 1000UL;
     need = 44100UL / 352UL * PKT_BYTES / 1000UL;
-    sprintf(d, "about %lu of %lu KB/s got out", kbs, need);
+    sprintf(d, "Only %lu of %lu KB/s got through.", kbs, need);
     bc_sender_stop(e->s);
     for (i = 0; i < 10; i++)
         bc_host_poll(e->h, 10000);

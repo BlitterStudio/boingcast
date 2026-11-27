@@ -347,7 +347,7 @@ static int command(cx *x, char *line)
         if (!x->gui) return 10;
         if (ieq(arg, "PIN")) bc_gui_ask_pin(x->gui, "Living Room");
         else if (ieq(arg, "PAIRING")) bc_gui_pairing(x->gui, "Living Room", 40);
-        else if (ieq(arg, "ERROR")) bc_gui_error(x->gui, error_msg(BC_ERR_NET_TOO_SLOW), "about 62 of 181 KB/s got out");
+        else if (ieq(arg, "ERROR")) bc_gui_error(x->gui, error_msg(BC_ERR_NET_TOO_SLOW), "Only 62 of 181 KB/s got through.");
         else if (ieq(arg, "CLOSE")) { bc_gui_pairing(x->gui, NULL, -1); }
         else return 10;
         return 0;
