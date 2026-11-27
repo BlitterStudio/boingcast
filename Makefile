@@ -8,6 +8,7 @@
 VBCC     ?= /opt/vbcc
 NDK      ?= /opt/ndk-dl
 NDK_INC  := -I$(NDK)/SANA+RoadshowTCP-IP/netinclude -I$(NDK)/Include_H
+AHIDEV   ?= /opt/ahidev/AHI/Developer
 comma    := ,
 CC       ?= cc
 CFLAGS   ?= -O2
@@ -57,7 +58,17 @@ $(PC_DIR)/bc-bench: bench/main_bench.c bench/bc_bench.c src/host/posix/bc_host_p
 $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
-amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench
+amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST
+
+# The AHI driver: a library without C startup code (needs the AHI 4
+# developer includes, AHIDEV=...), and its mode file for DEVS:AudioModes.
+$(AM_DIR)/boingcast.audio: src/ahi/boingcast_audio.c src/ahi/bc_audio_port.h src/audio/bc_ring.c
+	@mkdir -p $(AM_DIR)
+	$(VC) $(AFLAGS) -nostdlib $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/ahi/boingcast_audio.c src/audio/bc_ring.c \
+	  -L$(VBCC)/targets/m68k-amigaos/lib -lvc -lamiga
+$(AM_DIR)/BOINGCAST: tools/make_audiomode.py
+	@mkdir -p $(AM_DIR)
+	python3 -I tools/make_audiomode.py $(AHIDEV)/include/C/devices/ahi.h $@
 
 $(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)

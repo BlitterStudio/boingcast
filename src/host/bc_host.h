@@ -28,6 +28,10 @@ int bc_host_poll(bc_host *h, long timeout_us);
 void bc_host_set_wait_signals(bc_host *h, uint32_t mask);
 uint32_t bc_host_signals(bc_host *h);
 
+/* Make the frame ring reachable for the AHI driver (AmigaOS) while a
+ * stream runs; NULL withdraws it and waits until the driver lets go. */
+void bc_host_publish_ring(bc_host *h, bc_ring *ring);
+
 /* Dotted quad or host name to an IPv4 address (host order). 0 on success. */
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr);
 

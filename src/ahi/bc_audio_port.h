@@ -1,0 +1,30 @@
+/* bc_audio_port.h - how boingcast.audio finds BoingCast's stream.
+ *
+ * While BoingCast streams, it publishes a port with this name. The driver
+ * finds it with FindPort() under Forbid(), takes the semaphore shared while
+ * it writes, and writes mixed frames (44.1 kHz, L in the high 16 bits) into
+ * the ring. BoingCast removes the port first, then takes the semaphore
+ * exclusively before it frees the ring. */
+#ifndef BC_AUDIO_PORT_H
+#define BC_AUDIO_PORT_H
+
+#define BC_AUDIO_PORT_NAME "BoingCast.audio"
+#define BC_AUDIO_PORT_MAGIC 0x42434150UL    /* 'BCAP' */
+
+#ifdef BC_AMIGA
+#include <exec/ports.h>
+#include <exec/semaphores.h>
+#include "../audio/bc_ring.h"
+
+typedef struct bc_audio_port {
+    struct MsgPort port;
+    struct SignalSemaphore lock;
+    ULONG magic;
+    bc_ring *ring;
+    ULONG rate;                 /* always 44100 */
+    volatile ULONG frames_in;   /* counters for the About window */
+    volatile ULONG frames_dropped;
+} bc_audio_port;
+#endif
+
+#endif

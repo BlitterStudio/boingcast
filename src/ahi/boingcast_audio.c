@@ -1,0 +1,381 @@
+/* boingcast_audio.c - the AHI driver "boingcast.audio" (DEVS:AHI/).
+ *
+ * Written from the AHI 4 driver documentation (ahi_sub.doc). AHI mixes
+ * (AHISF_MIXING|AHISF_TIMING, stereo); a slave process calls the player and
+ * mixer hooks on absolute E-clock deadlines and hands the frames to
+ * BoingCast through the "BoingCast.audio" port (bc_audio_port.h). Without a
+ * running stream the mix goes nowhere, so programs keep their timing.
+ *
+ * Modes: 0x0B0C0001 "BoingCast: 44.1 kHz 16 bit stereo" and 0x0B0C0002
+ * "BoingCast: 22 kHz 16 bit stereo" (AHI mixes at half the rate, the driver
+ * doubles each frame; AirPlay always gets 44.1 kHz).
+ *
+ * Built without the C startup code: the first function must return -1 when
+ * someone tries to run the file. */
+#include <exec/types.h>
+#include <exec/memory.h>
+#include <exec/libraries.h>
+#include <exec/resident.h>
+#include <exec/execbase.h>
+#include <exec/semaphores.h>
+#include <exec/tasks.h>
+#include <devices/timer.h>
+#include <dos/dos.h>
+#include <dos/dostags.h>
+#include <utility/tagitem.h>
+#include <utility/hooks.h>
+#include <devices/ahi.h>
+#include <libraries/ahi_sub.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/timer.h>
+
+#include "bc_audio_port.h"
+
+#define LIBNAME   "boingcast.audio"
+#define LIBVER    1
+#define LIBREV    0
+#define VSTRING   "boingcast.audio 1.0 (27.11.2026)\r\n"
+#define MODE_44   0x0B0C0001UL
+#define MODE_22   0x0B0C0002UL
+
+/* --- first code in the file: refuse to run --- */
+LONG bc_audio_nostart(void);
+LONG bc_audio_nostart(void) { return -1; }
+
+struct ExecBase *SysBase;
+struct DosLibrary *DOSBase;
+struct Device *TimerBase;
+
+typedef struct BCBase {
+    struct Library lib;
+    BPTR seg;
+} BCBase;
+
+/* One per AHIAudioCtrl (ahiac_DriverData). */
+typedef struct drv {
+    struct AHIAudioCtrlDrv *ac;
+    struct Process *slave;
+    struct Task *master;
+    BYTE master_sig;
+    volatile BOOL quit;
+    struct SignalSemaphore mixlock;   /* Disable()/Enable() */
+    WORD *mixbuf;
+    ULONG mixbuf_size;
+    BOOL double_rate;
+    ULONG out[2048];                  /* packed frames for the ring */
+} drv;
+
+static drv *g_starting;               /* handed to the slave at creation */
+
+static ULONG tag_data(struct TagItem *t, ULONG tag, ULONG def)
+{
+    while (t) {
+        switch (t->ti_Tag) {
+        case TAG_DONE: return def;
+        case TAG_IGNORE: t++; continue;
+        case TAG_MORE: t = (struct TagItem *)t->ti_Data; continue;
+        case TAG_SKIP: t += t->ti_Data + 1; continue;
+        default:
+            if (t->ti_Tag == tag) return t->ti_Data;
+            t++;
+        }
+    }
+    return def;
+}
+
+/* Call a hook: a0 = hook, a2 = object, a1 = message (as CallHookPkt does,
+ * without needing utility.library). */
+typedef ULONG (*hook_entry)(__reg("a0") struct Hook *, __reg("a2") APTR, __reg("a1") APTR);
+static ULONG call_hook(struct Hook *h, APTR obj, APTR msg)
+{
+    return ((hook_entry)h->h_Entry)(h, obj, msg);
+}
+
+static void feed(drv *d, ULONG samples)
+{
+    struct MsgPort *p;
+    bc_audio_port *ap = NULL;
+    WORD *src = d->mixbuf;
+    ULONG i, n = 0;
+
+    Forbid();
+    p = FindPort((STRPTR)BC_AUDIO_PORT_NAME);
+    if (p && ((bc_audio_port *)p)->magic == BC_AUDIO_PORT_MAGIC) {
+        ap = (bc_audio_port *)p;
+        ObtainSemaphoreShared(&ap->lock);
+    }
+    Permit();
+    if (!ap)
+        return;
+    for (i = 0; i < samples; i++) {
+        ULONG f = ((ULONG)(UWORD)src[2 * i] << 16) | (UWORD)src[2 * i + 1];
+        d->out[n++] = f;
+        if (d->double_rate) d->out[n++] = f;
+        if (n >= 2046) {
+            ULONG w = bc_ring_write(ap->ring, d->out, n);
+            ap->frames_in += w;
+            ap->frames_dropped += n - w;
+            n = 0;
+        }
+    }
+    if (n) {
+        ULONG w = bc_ring_write(ap->ring, d->out, n);
+        ap->frames_in += w;
+        ap->frames_dropped += n - w;
+    }
+    ReleaseSemaphore(&ap->lock);
+}
+
+static void slave(void)
+{
+    drv *d = g_starting;
+    struct MsgPort *tp = CreateMsgPort();
+    struct timerequest *tr = tp ? (struct timerequest *)CreateIORequest(tp, sizeof *tr) : NULL;
+    struct EClockVal due;
+    ULONG efreq;
+
+    if (!tr || OpenDevice((STRPTR)TIMERNAME, UNIT_WAITECLOCK, (struct IORequest *)tr, 0)) {
+        d->slave = NULL;
+        Signal(d->master, 1UL << d->master_sig);
+        if (tr) DeleteIORequest((struct IORequest *)tr);
+        if (tp) DeleteMsgPort(tp);
+        return;
+    }
+    TimerBase = (struct Device *)tr->tr_node.io_Device;
+    efreq = ReadEClock(&due);
+    Signal(d->master, 1UL << d->master_sig);       /* started */
+
+    while (!d->quit) {
+        struct AHIAudioCtrlDrv *ac = d->ac;
+        ULONG samples, ticks;
+        uint64_t t;
+
+        ObtainSemaphore(&d->mixlock);
+        call_hook(ac->ahiac_PlayerFunc, ac, NULL);
+        samples = ac->ahiac_BuffSamples;
+        if (samples * 4 > d->mixbuf_size)
+            samples = d->mixbuf_size / 4;
+        call_hook(ac->ahiac_MixerFunc, ac, d->mixbuf);
+        ReleaseSemaphore(&d->mixlock);
+        feed(d, samples);
+
+        /* next absolute deadline: samples / mix frequency later */
+        ticks = (ULONG)((uint64_t)samples * efreq / (ac->ahiac_MixFreq ? ac->ahiac_MixFreq : 44100));
+        t = ((uint64_t)due.ev_hi << 32 | due.ev_lo) + ticks;
+        due.ev_hi = (ULONG)(t >> 32);
+        due.ev_lo = (ULONG)t;
+        tr->tr_node.io_Command = TR_ADDREQUEST;
+        tr->tr_time.tv_secs = due.ev_hi;            /* UNIT_WAITECLOCK: E-clock value */
+        tr->tr_time.tv_micro = due.ev_lo;
+        DoIO((struct IORequest *)tr);
+    }
+    CloseDevice((struct IORequest *)tr);
+    DeleteIORequest((struct IORequest *)tr);
+    DeleteMsgPort(tp);
+    Forbid();                                       /* no switch until we are gone */
+    d->slave = NULL;
+    Signal(d->master, 1UL << d->master_sig);
+}
+
+/* ---- AHIsub functions ---- */
+
+static ULONG AllocAudio(__reg("a1") struct TagItem *tags, __reg("a2") struct AHIAudioCtrlDrv *ac,
+                        __reg("a6") BCBase *base)
+{
+    drv *d;
+    ULONG id = tag_data(tags, AHIDB_AudioID, MODE_44);
+    (void)base;
+    d = (drv *)AllocVec(sizeof *d, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!d) return AHISF_ERROR;
+    d->ac = ac;
+    d->double_rate = id == MODE_22;
+    InitSemaphore(&d->mixlock);
+    ac->ahiac_DriverData = d;
+    ac->ahiac_MixFreq = d->double_rate ? 22050 : 44100;
+    return AHISF_MIXING | AHISF_TIMING | AHISF_KNOWSTEREO;
+}
+
+static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base);
+
+static void FreeAudio(__reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
+{
+    drv *d = (drv *)ac->ahiac_DriverData;
+    if (!d) return;
+    Stop(AHISF_PLAY | AHISF_RECORD, ac, base);
+    FreeVec(d);
+    ac->ahiac_DriverData = NULL;
+}
+
+static void DisableF(__reg("a2") struct AHIAudioCtrlDrv *ac)
+{
+    drv *d = (drv *)ac->ahiac_DriverData;
+    if (d) ObtainSemaphore(&d->mixlock);
+}
+
+static void EnableF(__reg("a2") struct AHIAudioCtrlDrv *ac)
+{
+    drv *d = (drv *)ac->ahiac_DriverData;
+    if (d) ReleaseSemaphore(&d->mixlock);
+}
+
+static ULONG Start(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
+{
+    drv *d = (drv *)ac->ahiac_DriverData;
+    (void)base;
+    if (!(flags & AHISF_PLAY))
+        return AHIE_UNKNOWN;          /* no recording */
+    if (!d || d->slave)
+        return AHIE_OK;
+    d->mixbuf_size = ac->ahiac_BuffSize;
+    d->mixbuf = (WORD *)AllocVec(d->mixbuf_size + 16, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!d->mixbuf) return AHIE_NOMEM;
+    d->master = FindTask(NULL);
+    d->master_sig = AllocSignal(-1);
+    if (d->master_sig < 0) return AHIE_NOMEM;
+    d->quit = FALSE;
+    Forbid();
+    g_starting = d;
+    d->slave = CreateNewProcTags(NP_Entry, (ULONG)slave, NP_Name, (ULONG)"BoingCast AHI",
+                                 NP_Priority, 10, TAG_DONE);
+    Permit();
+    if (d->slave)
+        Wait(1UL << d->master_sig);   /* until it has its timer */
+    FreeSignal(d->master_sig);
+    d->master_sig = -1;
+    if (!d->slave) {
+        FreeVec(d->mixbuf);
+        d->mixbuf = NULL;
+        return AHIE_UNKNOWN;
+    }
+    return AHIE_OK;
+}
+
+static void Update(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac)
+{
+    (void)flags; (void)ac;            /* the slave reads the hooks every pass */
+}
+
+static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
+{
+    drv *d = (drv *)ac->ahiac_DriverData;
+    (void)base;
+    if (!d || !(flags & AHISF_PLAY) || !d->slave)
+        return;
+    d->master = FindTask(NULL);
+    d->master_sig = AllocSignal(-1);
+    d->quit = TRUE;
+    if (d->master_sig >= 0) {
+        while (d->slave)
+            Wait(1UL << d->master_sig);
+        FreeSignal(d->master_sig);
+    } else {
+        while (d->slave) Delay(1);
+    }
+    FreeVec(d->mixbuf);
+    d->mixbuf = NULL;
+}
+
+static ULONG Unknown(void) { return AHIS_UNKNOWN; }
+
+static LONG GetAttr(__reg("d0") ULONG attr, __reg("d1") LONG arg, __reg("d2") LONG def,
+                    __reg("a1") struct TagItem *tags, __reg("a2") struct AHIAudioCtrlDrv *ac)
+{
+    ULONG id = tag_data(tags, AHIDB_AudioID, MODE_44);
+    LONG freq = id == MODE_22 ? 22050 : 44100;
+    (void)ac;
+    switch (attr) {
+    case AHIDB_Bits: return 16;
+    case AHIDB_Frequencies: return 1;
+    case AHIDB_Frequency: return freq;
+    case AHIDB_Index: return 0;
+    case AHIDB_Author: return (LONG)"Andreas Wendorf";
+    case AHIDB_Copyright: return (LONG)"\xa9 2026 Andreas Wendorf, Apache-2.0";
+    case AHIDB_Version: return (LONG)VSTRING;
+    case AHIDB_Annotation: return (LONG)"Sends the sound to an AirPlay receiver\n"
+                                        "through the BoingCast commodity.";
+    case AHIDB_Record: return FALSE;
+    case AHIDB_FullDuplex: return FALSE;
+    case AHIDB_Realtime: return TRUE;
+    case AHIDB_Inputs: return 0;
+    case AHIDB_Outputs: return 1;
+    case AHIDB_Output: return (LONG)"BoingCast";
+    default: (void)arg; return def;
+    }
+}
+
+static ULONG HardwareControl(void) { return 0; }
+
+/* ---- library plumbing ---- */
+
+static BPTR LibExpunge(__reg("a6") BCBase *base);
+
+static struct Library *LibOpen(__reg("a6") BCBase *base)
+{
+    base->lib.lib_OpenCnt++;
+    base->lib.lib_Flags &= ~LIBF_DELEXP;
+    return &base->lib;
+}
+
+static BPTR LibClose(__reg("a6") BCBase *base)
+{
+    if (--base->lib.lib_OpenCnt == 0 && (base->lib.lib_Flags & LIBF_DELEXP))
+        return LibExpunge(base);
+    return 0;
+}
+
+static BPTR LibExpunge(__reg("a6") BCBase *base)
+{
+    BPTR seg;
+    if (base->lib.lib_OpenCnt) {
+        base->lib.lib_Flags |= LIBF_DELEXP;
+        return 0;
+    }
+    seg = base->seg;
+    Remove(&base->lib.lib_Node);
+    if (DOSBase) CloseLibrary((struct Library *)DOSBase);
+    FreeMem((UBYTE *)base - base->lib.lib_NegSize, base->lib.lib_NegSize + base->lib.lib_PosSize);
+    return seg;
+}
+
+static ULONG Reserved(void) { return 0; }
+
+static struct Library *Init(__reg("d0") BCBase *base, __reg("a0") BPTR seg, __reg("a6") struct ExecBase *sb)
+{
+    SysBase = sb;
+    base->seg = seg;
+    base->lib.lib_Node.ln_Type = NT_LIBRARY;
+    base->lib.lib_Node.ln_Name = (char *)LIBNAME;
+    base->lib.lib_Flags = LIBF_SUMUSED | LIBF_CHANGED;
+    base->lib.lib_Version = LIBVER;
+    base->lib.lib_Revision = LIBREV;
+    base->lib.lib_IdString = (APTR)VSTRING;
+    DOSBase = (struct DosLibrary *)OpenLibrary((STRPTR)"dos.library", 37);
+    if (!DOSBase) {
+        FreeMem((UBYTE *)base - base->lib.lib_NegSize, base->lib.lib_NegSize + base->lib.lib_PosSize);
+        return NULL;
+    }
+    return &base->lib;
+}
+
+static const APTR functions[] = {
+    (APTR)LibOpen, (APTR)LibClose, (APTR)LibExpunge, (APTR)Reserved,
+    (APTR)AllocAudio, (APTR)FreeAudio, (APTR)DisableF, (APTR)EnableF,
+    (APTR)Start, (APTR)Update, (APTR)Stop,
+    (APTR)Unknown, (APTR)Unknown, (APTR)Unknown, (APTR)Unknown,   /* SetVol, SetFreq, SetSound, SetEffect */
+    (APTR)Unknown, (APTR)Unknown,                                 /* LoadSound, UnloadSound */
+    (APTR)GetAttr, (APTR)HardwareControl,
+    (APTR)-1
+};
+
+static const ULONG init_table[4] = {
+    sizeof(BCBase), (ULONG)functions, 0, (ULONG)Init
+};
+
+static const char idstring[] = VSTRING;
+
+const struct Resident romtag = {
+    RTC_MATCHWORD, (struct Resident *)&romtag, (APTR)(&romtag + 1),
+    RTF_AUTOINIT, LIBVER, NT_LIBRARY, 0,
+    (char *)LIBNAME, (char *)idstring, (APTR)init_table
+};

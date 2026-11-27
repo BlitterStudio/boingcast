@@ -23,6 +23,7 @@
 #include "../../core/bc_rng.h"
 #include "../../crypto/bc_hash.h"
 #include "../../net/bc_mdns.h"
+#include "../../ahi/bc_audio_port.h"
 
 #define QMAX (64 * 1024)
 #define RXMAX 16384
@@ -49,6 +50,7 @@ struct bc_host {
     struct timerequest *treq;
     ULONG efreq;
     ULONG wait_mask, got_sigs;
+    bc_audio_port *aport;
     uint8_t rx[RXMAX];
 };
 
@@ -356,6 +358,7 @@ void bc_host_close(bc_host *h)
     int i;
     if (!h)
         return;
+    bc_host_publish_ring(h, NULL);
     if (SocketBase) {
         for (i = 0; i < BC_TCP_COUNT; i++)
             tcp_close_now(h, (bc_tcp)i);
@@ -381,6 +384,42 @@ const bc_kernels *bc_host_kernels(bc_host *h) { return &h->k; }
 void bc_host_attach(bc_host *h, bc_sender *s) { h->s = s; }
 void bc_host_set_wait_signals(bc_host *h, uint32_t mask) { h->wait_mask = mask; }
 uint32_t bc_host_signals(bc_host *h) { uint32_t m = h->got_sigs; h->got_sigs = 0; return m; }
+
+void bc_host_publish_ring(bc_host *h, bc_ring *ring)
+{
+    if (h->aport) {                  /* withdraw: no new writer can find it */
+        Forbid();
+        RemPort(&h->aport->port);
+        Permit();
+        ObtainSemaphore(&h->aport->lock);   /* wait for a writer in progress */
+        ReleaseSemaphore(&h->aport->lock);
+        FreeVec(h->aport);
+        h->aport = NULL;
+    }
+    if (!ring)
+        return;
+    h->aport = (bc_audio_port *)AllocVec(sizeof *h->aport, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!h->aport)
+        return;
+    h->aport->port.mp_Node.ln_Type = NT_MSGPORT;
+    h->aport->port.mp_Node.ln_Name = (char *)BC_AUDIO_PORT_NAME;
+    h->aport->port.mp_Flags = PA_IGNORE;
+    NewList(&h->aport->port.mp_MsgList);
+    InitSemaphore(&h->aport->lock);
+    h->aport->magic = BC_AUDIO_PORT_MAGIC;
+    h->aport->ring = ring;
+    h->aport->rate = 44100;
+    Forbid();
+    if (!FindPort((STRPTR)BC_AUDIO_PORT_NAME))
+        AddPort(&h->aport->port);
+    else {
+        Permit();
+        FreeVec(h->aport);
+        h->aport = NULL;
+        return;
+    }
+    Permit();
+}
 
 static bc_endpoint ep_of(const struct sockaddr_in *a)
 {

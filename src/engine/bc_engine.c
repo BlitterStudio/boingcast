@@ -96,6 +96,7 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     e->s = bc_sender_init(e->smem, bc_host_io(h), env, &se, bc_host_kernels(h));
     bc_ring_init(&e->ring, e->ring_store, RING_FRAMES);
     bc_sender_attach_ring(e->s, &e->ring);
+    bc_host_publish_ring(h, &e->ring);      /* the AHI driver may feed it */
     e->volume = -1;
     bc_host_attach(h, e->s);
     return e;
@@ -107,6 +108,7 @@ void bc_engine_close(bc_engine *e)
     if (!e) return;
     env = e->env;
     if (e->s) {
+        bc_host_publish_ring(e->h, NULL);
         bc_engine_stop(e);
         bc_host_attach(e->h, NULL);
     }

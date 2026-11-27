@@ -319,6 +319,7 @@ const bc_env *bc_host_env(bc_host *h) { return &h->env; }
 void bc_host_attach(bc_host *h, bc_sender *s) { h->s = s; }
 void bc_host_set_wait_signals(bc_host *h, uint32_t mask) { (void)h; (void)mask; }
 uint32_t bc_host_signals(bc_host *h) { (void)h; return 0; }
+void bc_host_publish_ring(bc_host *h, bc_ring *ring) { (void)h; (void)ring; }
 
 const bc_kernels *bc_host_kernels(bc_host *h) { return &h->k; }
 
