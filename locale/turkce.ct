@@ -235,3 +235,7 @@ MSG_DIRECT
 doğrudan
 ; direct
 ;
+MSG_ERR_FILE
+Bu dosya çalınamıyor.
+; This file cannot be played.
+;

@@ -63,6 +63,7 @@ typedef struct cx {
     manual man[MAX_MANUAL];
     int nman;
     char how[48], connected[64], hotkey[40], playing[160];
+    char pending_play[256];             /* a dropped file, played once streaming */
     bc_engine_state shown;
     int volume;
     unsigned long last_update;
@@ -495,6 +496,21 @@ static void gui_action(cx *x, const bc_gui_action *a)
         save_setting(x, "mirror", x->mirror_on ? "1" : "0");
         mirror_check(x);
         break;
+    case BC_ACT_PLAY: {                 /* a file dropped on the AppIcon */
+        const char *err = NULL;
+        if (x->eng && bc_engine_state_of(x->eng) == BC_ENG_STREAMING) {
+            if (bc_engine_play_wav(x->eng, a->path, &err)) bc_gui_error(x->gui, MSG_ERR_FILE, err);
+        } else {
+            char last[64];
+            strncpy(x->pending_play, a->path, sizeof x->pending_play - 1);
+            if ((!x->eng || bc_engine_state_of(x->eng) == BC_ENG_IDLE) &&
+                load_setting(x, "last", last, sizeof last) == 0)
+                do_connect(x, last);            /* to the last receiver, then play */
+            else if (!x->eng || bc_engine_state_of(x->eng) == BC_ENG_IDLE)
+                bc_gui_popup(x->gui);           /* pick one; it plays once connected */
+        }
+        break;
+    }
     case BC_ACT_QUIT:
         x->quit = BC_TRUE;
         break;
@@ -631,6 +647,10 @@ int bc_cx_run(int argc, char **argv)
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
         x.gui = bc_gui_open(!(b[0] == 'N' || b[0] == 'n'));
     }
+    {   /* tooltype APPICON=YES: an icon to drop sound files on */
+        const char *ai = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"APPICON", (STRPTR)"NO");
+        if (x.gui && (ai[0] == 'Y' || ai[0] == 'y')) bc_gui_appicon(x.gui, BC_TRUE);
+    }
     gui_info(&x);
     {   /* tooltype RECEIVER=name connects at start (LAST: the last one) */
         const char *rcv = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
@@ -663,6 +683,12 @@ int bc_cx_run(int argc, char **argv)
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             gui_info(&x);
+        }
+        if (x.pending_play[0] && x.eng && bc_engine_state_of(x.eng) == BC_ENG_STREAMING) {
+            const char *err = NULL;
+            if (bc_engine_play_wav(x.eng, x.pending_play, &err) && x.gui)
+                bc_gui_error(x.gui, MSG_ERR_FILE, err);
+            x.pending_play[0] = 0;
         }
         if (x.gui && x.eng) {               /* file playback: the time moves */
             char st[160];

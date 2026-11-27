@@ -3,6 +3,6 @@
 #define BC_VERSION_H
 #define BC_VERSION "0.1"
 #define BC_DATE "27.11.2026"
-#define BC_COMMIT "ac712af"
+#define BC_COMMIT "58b4185"
 #define BC_VSTRING(name) "$VER: " name " " BC_VERSION " (" BC_DATE ")"
 #endif

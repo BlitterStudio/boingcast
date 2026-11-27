@@ -235,3 +235,7 @@ MSG_DIRECT
 přímo
 ; direct
 ;
+MSG_ERR_FILE
+Tento soubor nelze přehrát.
+; This file cannot be played.
+;

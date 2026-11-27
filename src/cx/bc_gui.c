@@ -11,6 +11,9 @@
 #include <libraries/gadtools.h>
 #include <libraries/locale.h>
 #include <workbench/workbench.h>
+#include <workbench/icon.h>
+#include <workbench/startup.h>
+#include <dos/dos.h>
 #include <devices/clipboard.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
@@ -18,6 +21,8 @@
 #include <proto/gadtools.h>
 #include <proto/locale.h>
 #include <proto/wb.h>
+#include <proto/icon.h>
+#include <proto/dos.h>
 #include <clib/alib_protos.h>
 #include <string.h>
 #include <stdio.h>
@@ -34,6 +39,7 @@ struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
 struct LocaleBase *LocaleBase;
 struct Library *WorkbenchBase;
+struct Library *IconBase;
 
 /* ------------------------------------------------------------ locale */
 
@@ -102,6 +108,8 @@ struct bc_gui {
     int about_page;
     struct MsgPort *appport;
     struct AppMenuItem *menu;
+    struct AppIcon *appicon;
+    struct DiskObject *icon;
     bc_gui_info info;
     char status[120], pin_for[64], pair_text[120], pin_hint[2][100];
     WORD pin_hw, pin_hh;
@@ -806,6 +814,28 @@ bc_gui *bc_gui_open(bc_bool button)
     return g;
 }
 
+void bc_gui_appicon(bc_gui *g, bc_bool on)
+{
+    if (!on) {
+        if (g->appicon) RemoveAppIcon(g->appicon);
+        if (g->icon) FreeDiskObject(g->icon);
+        if (IconBase) CloseLibrary(IconBase);
+        g->appicon = NULL;
+        g->icon = NULL;
+        IconBase = NULL;
+        return;
+    }
+    if (g->appicon || !WorkbenchBase || !g->appport) return;
+    IconBase = OpenLibrary((STRPTR)"icon.library", 37);
+    if (!IconBase) return;
+    g->icon = GetDiskObject((STRPTR)"PROGDIR:BoingCast");
+    if (!g->icon) g->icon = GetDefDiskObject(WBTOOL);
+    if (!g->icon) return;
+    g->icon->do_CurrentX = (LONG)NO_ICON_POSITION;
+    g->icon->do_CurrentY = (LONG)NO_ICON_POSITION;
+    g->appicon = AddAppIcon(1, 0, (STRPTR)"BoingCast", g->appport, 0, g->icon, TAG_DONE);
+}
+
 void bc_gui_close(bc_gui *g)
 {
     if (!g) return;
@@ -817,6 +847,7 @@ void bc_gui_close(bc_gui *g)
     if (g->button) CloseWindow(g->button);
     if (g->bar_bg) FreeBitMap(g->bar_bg);
     if (g->menu) RemoveAppMenuItem(g->menu);
+    bc_gui_appicon(g, BC_FALSE);
     if (g->appport) {
         struct Message *m;
         while ((m = GetMsg(g->appport)) != NULL) ReplyMsg(m);
@@ -987,9 +1018,17 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
         }
     }
     if (g->appport) {
-        struct Message *m;
-        while ((m = GetMsg(g->appport)) != NULL) {
-            ReplyMsg(m);
+        struct AppMessage *m;
+        while ((m = (struct AppMessage *)GetMsg(g->appport)) != NULL) {
+            bc_bool play = BC_FALSE;
+            if (m->am_Type == AMTYPE_APPICON && m->am_NumArgs > 0 && m->am_ArgList[0].wa_Lock) {
+                a->path[0] = 0;
+                if (NameFromLock(m->am_ArgList[0].wa_Lock, (STRPTR)a->path, sizeof a->path) &&
+                    AddPart((STRPTR)a->path, m->am_ArgList[0].wa_Name, sizeof a->path))
+                    play = BC_TRUE;
+            }
+            ReplyMsg((struct Message *)m);
+            if (play) { a->act = BC_ACT_PLAY; return 1; }
             bc_gui_popup(g);
         }
     }

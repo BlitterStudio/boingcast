@@ -60,7 +60,8 @@
 #define MSG_ALSO_HERE 56
 #define MSG_IN_SYNC 57
 #define MSG_DIRECT 58
-#define BC_MSG_COUNT 59
+#define MSG_ERR_FILE 59
+#define BC_MSG_COUNT 60
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -123,6 +124,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Also play here",
     "in sync",
     "direct",
+    "This file cannot be played.",
 };
 #endif
 

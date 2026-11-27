@@ -94,6 +94,7 @@ the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
 | `LOCALUNIT` | | AHI unit for mirror mode |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
+| `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
 ### ARexx
 

@@ -74,6 +74,7 @@ Sound that a card mixes in its own hardware (for example AmiGUS wavetable playba
 @{b}RECEIVER=name@{ub}          connect at start (RECEIVER=LAST: the last one)
 @{b}LOCALUNIT=1@{ub}            AHI unit for mirror mode
 @{b}LOCALDELAY=SYNC@{ub}        SYNC or DIRECT
+@{b}APPICON=YES@{ub}            an icon on the Workbench: drop a WAV on it to play it, double-click for the popup
 @{b}DONOTWAIT@{ub}              needed in SYS:WBStartup
 @endnode
 

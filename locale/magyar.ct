@@ -235,3 +235,7 @@ MSG_DIRECT
 közvetlenül
 ; direct
 ;
+MSG_ERR_FILE
+Ez a fájl nem játszható le.
+; This file cannot be played.
+;

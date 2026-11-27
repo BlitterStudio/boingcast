@@ -174,3 +174,6 @@ in sync
 ;
 MSG_DIRECT (58//24)
 direct
+;
+MSG_ERR_FILE (59//80)
+This file cannot be played.

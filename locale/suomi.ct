@@ -235,3 +235,7 @@ MSG_DIRECT
 suoraan
 ; direct
 ;
+MSG_ERR_FILE
+Tätä tiedostoa ei voi toistaa.
+; This file cannot be played.
+;

@@ -235,3 +235,7 @@ MSG_DIRECT
 άμεσα
 ; direct
 ;
+MSG_ERR_FILE
+Αυτό το αρχείο δεν μπορεί να αναπαραχθεί.
+; This file cannot be played.
+;

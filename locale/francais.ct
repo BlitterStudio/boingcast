@@ -235,3 +235,7 @@ MSG_DIRECT
 direct
 ; direct
 ;
+MSG_ERR_FILE
+Ce fichier ne peut pas être lu.
+; This file cannot be played.
+;

@@ -20,7 +20,7 @@ T["deutsch"] = ("ISO-8859-1", [
  "Der Code war falsch.", "Dieser Empfänger nutzt eine nicht unterstützte Kopplung.",
  "Die Verschlüsselungsprüfung ist fehlgeschlagen.", "Das Netz ist zu langsam für den Stream.",
  "Dieser Amiga ist zu langsam für diesen Empfänger.", "Nicht genug Speicher.",
- "Auch hier abspielen", "synchron", "direkt"])
+ "Auch hier abspielen", "synchron", "direkt", "Diese Datei kann nicht abgespielt werden."])
 T["polski"] = ("ISO-8859-2", [
  "BoingCast...", "BoingCast", "Głośność", "Stop", "Szukaj", "Adres...", "O programie...", "Gotowy",
  "Szukam...", "Łączę z %s...", "Paruję z %s...", "Strumień do %s", "Błąd: %s",
@@ -35,7 +35,7 @@ T["polski"] = ("ISO-8859-2", [
  "Kod był błędny.", "Ten odbiornik używa nieobsługiwanego parowania.",
  "Kontrola szyfrowania nie powiodła się.", "Sieć jest za wolna dla strumienia.",
  "Ta Amiga jest za wolna dla tego odbiornika.", "Za mało pamięci.",
- "Graj też tutaj", "synchronicznie", "bezpośrednio"])
+ "Graj też tutaj", "synchronicznie", "bezpośrednio", "Tego pliku nie można odtworzyć."])
 T["français"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Volume", "Arrêt", "Chercher", "Adresse...", "À propos...", "Prêt",
  "Recherche...", "Connexion à %s...", "Appairage avec %s...", "Diffusion vers %s", "Erreur : %s",
@@ -50,7 +50,7 @@ T["français"] = ("ISO-8859-1", [
  "Le code était faux.", "Ce récepteur utilise un appairage non pris en charge.",
  "Le contrôle du chiffrement a échoué.", "Le réseau est trop lent pour le flux.",
  "Cet Amiga est trop lent pour ce récepteur.", "Mémoire insuffisante.",
- "Jouer aussi ici", "synchrone", "direct"])
+ "Jouer aussi ici", "synchrone", "direct", "Ce fichier ne peut pas être lu."])
 T["español"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Volumen", "Parar", "Buscar", "Dirección...", "Acerca de...", "Listo",
  "Buscando...", "Conectando con %s...", "Emparejando con %s...", "Emitiendo a %s", "Error: %s",
@@ -65,7 +65,7 @@ T["español"] = ("ISO-8859-1", [
  "El código era incorrecto.", "Este receptor usa un emparejamiento no soportado.",
  "Falló la comprobación del cifrado.", "La red es demasiado lenta para el flujo.",
  "Este Amiga es demasiado lento para este receptor.", "Memoria insuficiente.",
- "Sonar también aquí", "sincronizado", "directo"])
+ "Sonar también aquí", "sincronizado", "directo", "Este archivo no se puede reproducir."])
 T["italiano"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Volume", "Stop", "Cerca", "Indirizzo...", "Info...", "Pronto",
  "Ricerca...", "Connessione a %s...", "Abbinamento con %s...", "Trasmette a %s", "Errore: %s",
@@ -80,7 +80,7 @@ T["italiano"] = ("ISO-8859-1", [
  "Il codice era sbagliato.", "Questo ricevitore usa un abbinamento non supportato.",
  "Controllo della cifratura fallito.", "La rete è troppo lenta per il flusso.",
  "Questo Amiga è troppo lento per questo ricevitore.", "Memoria insufficiente.",
- "Suona anche qui", "sincrono", "diretto"])
+ "Suona anche qui", "sincrono", "diretto", "Questo file non può essere riprodotto."])
 T["suomi"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Äänenvoim.", "Pysäytä", "Etsi", "Osoite...", "Tietoja...", "Valmis",
  "Etsitään...", "Yhdistetään: %s...", "Paritetaan: %s...", "Suoratoisto: %s", "Virhe: %s",
@@ -95,7 +95,7 @@ T["suomi"] = ("ISO-8859-1", [
  "Koodi oli väärä.", "Tämä vastaanotin käyttää tukematonta paritusta.",
  "Salauksen tarkistus epäonnistui.", "Verkko on liian hidas suoratoistolle.",
  "Tämä Amiga on liian hidas tälle vastaanottimelle.", "Muisti ei riitä.",
- "Soita myös tässä", "tahdissa", "suoraan"])
+ "Soita myös tässä", "tahdissa", "suoraan", "Tätä tiedostoa ei voi toistaa."])
 T["svenska"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Volym", "Stopp", "Sök", "Adress...", "Om...", "Klar",
  "Söker...", "Ansluter till %s...", "Parkopplar med %s...", "Strömmar till %s", "Fel: %s",
@@ -110,7 +110,7 @@ T["svenska"] = ("ISO-8859-1", [
  "Koden var fel.", "Mottagaren använder en parkoppling som inte stöds.",
  "Krypteringskontrollen misslyckades.", "Nätverket är för långsamt för strömmen.",
  "Denna Amiga är för långsam för mottagaren.", "Inte tillräckligt med minne.",
- "Spela även här", "synkront", "direkt"])
+ "Spela även här", "synkront", "direkt", "Filen kan inte spelas upp."])
 T["dansk"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Lydstyrke", "Stop", "Søg", "Adresse...", "Om...", "Klar",
  "Søger...", "Forbinder til %s...", "Parrer med %s...", "Streamer til %s", "Fejl: %s",
@@ -125,7 +125,7 @@ T["dansk"] = ("ISO-8859-1", [
  "Koden var forkert.", "Modtageren bruger en parring, der ikke understøttes.",
  "Krypteringskontrollen mislykkedes.", "Netværket er for langsomt til streamen.",
  "Denne Amiga er for langsom til modtageren.", "Ikke nok hukommelse.",
- "Afspil også her", "synkront", "direkte"])
+ "Afspil også her", "synkront", "direkte", "Filen kan ikke afspilles."])
 T["czech"] = ("ISO-8859-2", [
  "BoingCast...", "BoingCast", "Hlasitost", "Stop", "Hledat", "Adresa...", "O programu...", "Připraveno",
  "Hledám...", "Připojuji k %s...", "Páruji s %s...", "Vysílám do %s", "Chyba: %s",
@@ -140,7 +140,7 @@ T["czech"] = ("ISO-8859-2", [
  "Kód byl chybný.", "Tento přijímač používá nepodporované párování.",
  "Kontrola šifrování selhala.", "Síť je pro přenos příliš pomalá.",
  "Tato Amiga je pro tento přijímač příliš pomalá.", "Nedostatek paměti.",
- "Hrát i zde", "synchronně", "přímo"])
+ "Hrát i zde", "synchronně", "přímo", "Tento soubor nelze přehrát."])
 T["slovak"] = ("ISO-8859-2", [
  "BoingCast...", "BoingCast", "Hlasitosť", "Stop", "Hľadať", "Adresa...", "O programe...", "Pripravené",
  "Hľadám...", "Pripájam k %s...", "Párujem s %s...", "Vysielam do %s", "Chyba: %s",
@@ -155,7 +155,7 @@ T["slovak"] = ("ISO-8859-2", [
  "Kód bol chybný.", "Tento prijímač používa nepodporované párovanie.",
  "Kontrola šifrovania zlyhala.", "Sieť je na prenos príliš pomalá.",
  "Táto Amiga je pre tento prijímač príliš pomalá.", "Nedostatok pamäte.",
- "Hrať aj tu", "synchrónne", "priamo"])
+ "Hrať aj tu", "synchrónne", "priamo", "Tento súbor nie je možné prehrať."])
 T["magyar"] = ("ISO-8859-2", [
  "BoingCast...", "BoingCast", "Hangerő", "Állj", "Keresés", "Cím...", "Névjegy...", "Kész",
  "Keresés...", "Kapcsolódás: %s...", "Párosítás: %s...", "Közvetítés: %s", "Hiba: %s",
@@ -170,7 +170,7 @@ T["magyar"] = ("ISO-8859-2", [
  "A kód hibás volt.", "Ez a vevő nem támogatott párosítást használ.",
  "A titkosítás ellenőrzése sikertelen.", "A hálózat túl lassú a közvetítéshez.",
  "Ez az Amiga túl lassú ehhez a vevőhöz.", "Nincs elég memória.",
- "Itt is szóljon", "szinkronban", "közvetlenül"])
+ "Itt is szóljon", "szinkronban", "közvetlenül", "Ez a fájl nem játszható le."])
 T["russian"] = ("Amiga-1251", [
  "BoingCast...", "BoingCast", "Громкость", "Стоп", "Поиск", "Адрес...", "О программе...", "Готов",
  "Поиск...", "Подключение к %s...", "Сопряжение с %s...", "Трансляция на %s", "Ошибка: %s",
@@ -185,7 +185,7 @@ T["russian"] = ("Amiga-1251", [
  "Неверный код.", "Приёмник использует неподдерживаемое сопряжение.",
  "Проверка шифрования не удалась.", "Сеть слишком медленная для потока.",
  "Эта Amiga слишком медленная для приёмника.", "Недостаточно памяти.",
- "Играть и здесь", "синхронно", "напрямую"])
+ "Играть и здесь", "синхронно", "напрямую", "Этот файл нельзя воспроизвести."])
 T["greek"] = ("ISO-8859-7", [
  "BoingCast...", "BoingCast", "Ένταση", "Διακοπή", "Αναζήτηση", "Διεύθυνση...", "Σχετικά...", "Έτοιμο",
  "Αναζήτηση...", "Σύνδεση με %s...", "Σύζευξη με %s...", "Ροή προς %s", "Σφάλμα: %s",
@@ -200,7 +200,7 @@ T["greek"] = ("ISO-8859-7", [
  "Ο κωδικός ήταν λάθος.", "Ο δέκτης χρησιμοποιεί μη υποστηριζόμενη σύζευξη.",
  "Ο έλεγχος κρυπτογράφησης απέτυχε.", "Το δίκτυο είναι πολύ αργό για τη ροή.",
  "Αυτή η Amiga είναι πολύ αργή για τον δέκτη.", "Δεν υπάρχει αρκετή μνήμη.",
- "Παίξε και εδώ", "συγχρονισμένα", "άμεσα"])
+ "Παίξε και εδώ", "συγχρονισμένα", "άμεσα", "Αυτό το αρχείο δεν μπορεί να αναπαραχθεί."])
 T["türkçe"] = ("ISO-8859-9", [
  "BoingCast...", "BoingCast", "Ses", "Dur", "Ara", "Adres...", "Hakkında...", "Hazır",
  "Aranıyor...", "%s ile bağlanılıyor...", "%s ile eşleniyor...", "%s cihazına yayın", "Hata: %s",
@@ -215,7 +215,7 @@ T["türkçe"] = ("ISO-8859-9", [
  "Kod yanlıştı.", "Bu alıcı desteklenmeyen bir eşleme kullanıyor.",
  "Şifreleme denetimi başarısız oldu.", "Ağ, yayın için çok yavaş.",
  "Bu Amiga bu alıcı için çok yavaş.", "Yeterli bellek yok.",
- "Burada da çal", "eşzamanlı", "doğrudan"])
+ "Burada da çal", "eşzamanlı", "doğrudan", "Bu dosya çalınamıyor."])
 
 here = os.path.dirname(__file__)
 msgs = read_cd(os.path.join(here, "..", "locale", "BoingCast.cd"))
