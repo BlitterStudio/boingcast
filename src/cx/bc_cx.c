@@ -871,6 +871,7 @@ int bc_cx_run(int argc, char **argv)
     }
 
     while (!x.quit) {
+        static unsigned tick;
         bc_gui_action ga;
         bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
                                  (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0) |
@@ -899,7 +900,7 @@ int bc_cx_run(int argc, char **argv)
                 bc_gui_error(x.gui, MSG_ERR_FILE, err);
             x.pending_play[0] = 0;
         }
-        if (x.gui && x.eng) {               /* file playback: the time moves */
+        if (x.gui && x.eng && ++tick % 10 == 0) {   /* file playback: the time moves (checked every ~200 ms) */
             char st[160];
             bc_engine_status(x.eng, st, sizeof st);
             if (!strncmp(st, "playing ", 8) ? strcmp(st, x.playing) != 0 : x.playing[0] != 0) {
