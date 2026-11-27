@@ -131,9 +131,10 @@ AirPlay 2 realtime audio follows a fixed recipe:
 - ALAC packets of 352 frames, about 125 a second, each sealed with
   ChaCha20-Poly1305.
 
-BoingCast carries this recipe in C99 to the Amiga. It comes from
+BoingCast carries this recipe in C99 to the Amiga. It is a port of
 [airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp),
-a sender tested against real Apple TV 4K, HomePod and macOS receivers. The
+the author's own AirPlay 2 sender, tested against real Apple TV 4K, HomePod
+and macOS receivers. The
 loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305
 and ALAC packing, with a separate path for the 68060, which has no 64-bit
 multiply. Every assembler routine has a C twin checked against the same test
@@ -141,9 +142,9 @@ vectors.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). The protocol logic carries the
-credits of airplay2-sender-cpp: pyatv (MIT), pair_ap (MIT), orlp/ed25519
-(zlib).
+Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf.
+Third-party parts, with their licences in [NOTICE](NOTICE): pyatv (MIT),
+pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain).
 
 BoingCast contains no Apple code, keys, FairPlay or MFi material. It is made
 for interoperability with your own devices.

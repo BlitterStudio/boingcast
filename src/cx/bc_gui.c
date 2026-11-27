@@ -660,9 +660,11 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "(c) 2026 Andreas Wendorf. Apache License 2.0.");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
         add_line(g, &n, "");
-        add_line(g, &n, "Built on airplay2-sender-cpp; credits:");
-        add_line(g, &n, "  pyatv (MIT, Pierre Stahl), pair_ap (MIT, E. Jurgensen)");
-        add_line(g, &n, "  ed25519 (zlib, Orson Peters), poly1305-donna (PD)");
+        add_line(g, &n, "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf");
+        add_line(g, &n, "  github.com/akustikrausch/airplay2-sender-cpp");
+        add_line(g, &n, "");
+        add_line(g, &n, "Third-party parts (details in NOTICE):");
+        add_line(g, &n, "  pyatv, pair_ap (MIT), ed25519 (zlib), poly1305-donna");
         add_line(g, &n, "");
         add_line(g, &n, "Not affiliated with or endorsed by Apple Inc.");
         add_line(g, &n, "AirPlay, Apple TV, HomePod, HomeKit, macOS are");
