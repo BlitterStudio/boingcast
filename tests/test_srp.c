@@ -14,6 +14,24 @@ static void progress(void *ctx, size_t done, size_t total)
     if (done) calls++;
 }
 
+#ifdef BC_AMIGA
+void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+#endif
+
+static int mont_variant_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
+{
+    static uint32_t out[96], alias[96];
+    int i, ok = 1;
+    for (i = 0; i < N(mm_cases); i++) {
+        f(out, mm_cases[i].x, mm_cases[i].y, bc_srp_N, BC_SRP_M0INV, 96);
+        if (memcmp(out, mm_cases[i].z, sizeof out)) ok = 0;
+        memcpy(alias, mm_cases[i].x, sizeof alias);              /* out == a */
+        f(alias, alias, mm_cases[i].y, bc_srp_N, BC_SRP_M0INV, 96);
+        if (memcmp(alias, mm_cases[i].z, sizeof alias)) ok = 0;
+    }
+    return ok;
+}
+
 int main(void)
 {
     static bc_kernels k;
@@ -30,6 +48,10 @@ int main(void)
         if (memcmp(out, mm_cases[i].z, sizeof out)) ok = 0;
     }
     BC_CHECK(ok);
+    BC_CHECK(mont_variant_ok(bc_mont_mul_c));
+#ifdef BC_AMIGA
+    BC_CHECK(mont_variant_ok(bc_mont_mul_020));
+#endif
 
     for (i = 0; i < N(sr_cases); i++) {
         memset(s, 0, sizeof *s);

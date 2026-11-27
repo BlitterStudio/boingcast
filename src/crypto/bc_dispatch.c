@@ -79,7 +79,30 @@ static const cand_poly polys[] = {
 #endif
 };
 typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
-static const cand_mont monts[] = { { BC_T_C, bc_mont_mul_c } };
+#ifdef BC_AMIGA
+void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+#endif
+static const cand_mont monts[] = {
+    { BC_T_C, bc_mont_mul_c },
+#ifdef BC_AMIGA
+    { BC_T_020, bc_mont_mul_020 },           /* mulu.l 64: never on a 68060 */
+#endif
+};
+
+static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
+{
+    static uint32_t out[BC_SRP_NW];
+    uint64_t t0, best = ~(uint64_t)0;
+    int i;
+    if (!clk) return best;
+    for (i = 0; i < 3; i++) {
+        t0 = clk(clk_ctx);
+        f(out, bc_srp_R2, bc_srp_RmodN, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+        t0 = clk(clk_ctx) - t0;
+        if (t0 < best) best = t0;
+    }
+    return best;
+}
 
 /* R2 * 1 / R = R mod N */
 static int mont_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
@@ -174,12 +197,23 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
             }
         }
     }
-    for (i = 0; i < sizeof monts / sizeof monts[0]; i++)
-        if ((force == BC_T_COUNT || force == monts[i].t || monts[i].t == BC_T_C)
-            && mont_ok(monts[i].f)) {
-            k->mont_mul = monts[i].f;
-            k->chosen[2] = monts[i].t;
+    {
+        bc_target cpu = bc_cpu_detect();
+        uint64_t best = ~(uint64_t)0;
+        for (i = 0; i < sizeof monts / sizeof monts[0]; i++) {
+            uint64_t t;
+            if (force != BC_T_COUNT && force != monts[i].t && monts[i].t != BC_T_C) continue;
+            if (monts[i].t == BC_T_020 && (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
+            if (!mont_ok(monts[i].f)) continue;
+            t = time_mont(monts[i].f);
+            if (force == monts[i].t) t = 0;
+            if (!k->mont_mul || t < best) {
+                best = t;
+                k->mont_mul = monts[i].f;
+                k->chosen[2] = monts[i].t;
+            }
         }
+    }
     k->alac_pack = bc_alac_pack_fast;
     k->chosen[3] = BC_T_C;
     return (k->chacha20_blocks && k->poly1305_blocks && k->mont_mul) ? 0 : -1;
