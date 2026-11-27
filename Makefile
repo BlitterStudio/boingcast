@@ -47,8 +47,14 @@ $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(VC) -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
 
-.PHONY: all pc amiga test-pc clean
+.PHONY: all pc amiga test-pc clean version
 all: pc
+
+# src/bc_version.h from VERSION and git (rewritten only when it changes)
+version:
+	python3 -I tools/make_version.py src/bc_version.h
+src/bc_version.h: VERSION
+	python3 -I tools/make_version.py $@
 
 pc: $(addprefix $(PC_DIR)/,$(TESTS)) $(PC_DIR)/boingcast-pc $(PC_DIR)/bc-bench
 
@@ -59,7 +65,7 @@ $(PC_DIR)/bc-bench: bench/main_bench.c bench/bc_bench.c src/host/posix/bc_host_p
 $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
-amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST
+amiga: version $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST
 
 # The AHI driver: a library without C startup code (needs the AHI 4
 # developer includes, AHIDEV=...), and its mode file for DEVS:AudioModes.

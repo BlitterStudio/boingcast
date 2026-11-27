@@ -10,7 +10,8 @@ int bc_bench_run(bc_host *h, int quick);
 #include <exec/memory.h>
 #include <exec/tasks.h>
 #include <proto/exec.h>
-static const char version[] = "$VER: BoingCastBench 0.1 (27.11.2026)";
+#include "../src/bc_version.h"
+static const char version[] = BC_VSTRING("BoingCastBench");
 #endif
 
 static int quick;

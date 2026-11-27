@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 #include "bc_gui.h"
+#include "../bc_version.h"
 #define BC_STRINGS_DEFAULTS
 #include "bc_strings.h"
 
@@ -479,7 +480,7 @@ static void about_lines(bc_gui *g)
     NewList(&g->lines);
     switch (g->about_page) {
     case 0:
-        add_line(g, &n, "BoingCast 0.1 (27.11.2026)");
+        add_line(g, &n, "BoingCast " BC_VERSION " (" BC_DATE ", " BC_COMMIT ")");
         add_line(g, &n, "Sends the Amiga's sound to AirPlay 2 receivers.");
         add_line(g, &n, "(c) 2026 Andreas Wendorf. Apache License 2.0.");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
