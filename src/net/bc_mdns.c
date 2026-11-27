@@ -325,6 +325,17 @@ static bc_mdns_service *svc_get(bc_mdns_service *t, const char *key)
     return &t[free_i];
 }
 
+/* a host some receiver's SRV record names */
+static bc_bool is_target(const bc_mdns_catalog *c, const char *host)
+{
+    int i;
+    for (i = 0; i < BC_MDNS_SERVICES; i++)
+        if ((c->raop[i].used && c->raop[i].have_srv && !strcmp(c->raop[i].target, host)) ||
+            (c->airplay[i].used && c->airplay[i].have_srv && !strcmp(c->airplay[i].target, host)))
+            return BC_TRUE;
+    return BC_FALSE;
+}
+
 static bc_mdns_service *svc_for(bc_mdns_catalog *c, const char *name)
 {
     if (ends_with(name, "." BC_MDNS_RAOP)) return c->raop;
@@ -341,6 +352,11 @@ void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
         t = strcmp(rr->name, BC_MDNS_RAOP) == 0 ? c->raop :
             strcmp(rr->name, BC_MDNS_AIRPLAY) == 0 ? c->airplay : NULL;
         if (!t || rr->ntarget == 0) break;
+        if (rr->ttl == 0) {             /* a goodbye: the receiver is leaving */
+            for (i = 0; i < BC_MDNS_SERVICES; i++)
+                if (t[i].used && strcmp(t[i].key, rr->target) == 0) t[i].used = BC_FALSE;
+            break;
+        }
         s = svc_get(t, rr->target);
         if (s && !s->display[0]) cpy(s->display, BC_MDNS_LABEL_MAX, rr->target0);
         break;
@@ -367,8 +383,15 @@ void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
         for (i = 0; i < c->nhosts; i++)
             if (strcmp(c->hosts[i].name, rr->name) == 0) break;
         if (i == c->nhosts) {
-            if (c->nhosts == BC_MDNS_HOSTS) break;
-            c->nhosts++;
+            if (c->nhosts == BC_MDNS_HOSTS) {
+                /* full (a busy network: printers, phones, ...): give up the
+                 * slot of a host no receiver points at */
+                for (i = 0; i < c->nhosts; i++)
+                    if (!is_target(c, c->hosts[i].name)) break;
+                if (i == c->nhosts) break;
+            } else {
+                c->nhosts++;
+            }
             cpy(c->hosts[i].name, BC_MDNS_NAME_MAX, rr->name);
         }
         c->hosts[i].ip = rr->ipv4;

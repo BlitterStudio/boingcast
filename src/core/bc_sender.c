@@ -90,6 +90,8 @@ struct bc_sender {
 
     /* stream */
     uint64_t clock_start, frames_sent, start_ts;
+    uint64_t pace_due;          /* when the next packet's last frame is due */
+    uint32_t pace_rem;          /* its remainder, in 1/44100 us */
     uint16_t seq;
     bc_bool first_audio;
     int volume_tenths;          /* dB * 10 */
@@ -1425,13 +1427,23 @@ static void send_sync(bc_sender *s, bc_bool first)
     s->io->udp_send(s->io->ctx, BC_UDP_CONTROL, &to, p, 20);
 }
 
+/* dst is long-aligned (the caller's uint32_t buffer) */
 static void fill_frames(bc_sender *s, int16_t *dst)
 {
+    static const union { uint16_t u; uint8_t b[2]; } endian = { 1 };
     uint32_t *tmp = s->frames_tmp;
-    uint32_t got = s->ring ? bc_ring_read(s->ring, tmp, FRAMES) : 0, i;
-    for (i = 0; i < got; i++) {
-        dst[2 * i] = (int16_t)(tmp[i] >> 16);
-        dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);
+    uint32_t got, i;
+    if (endian.b[0] == 0) {
+        /* big-endian: a ring frame (left in the high word) already is the
+         * two samples in order, so read straight into the frame buffer */
+        got = s->ring ? bc_ring_read(s->ring, (uint32_t *)(void *)dst, FRAMES) : 0;
+        i = got;
+    } else {
+        got = s->ring ? bc_ring_read(s->ring, tmp, FRAMES) : 0;
+        for (i = 0; i < got; i++) {
+            dst[2 * i] = (int16_t)(tmp[i] >> 16);
+            dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);
+        }
     }
     /* An underrun is a gap in a running source: count the packet that ran
      * short after a full one, not the silence of a stream nobody feeds. */
@@ -1466,10 +1478,12 @@ unsigned long bc_sender_frames_behind(const bc_sender *s)
 
 static void send_audio_packet(bc_sender *s)
 {
-    int16_t frames[FRAMES * 2];
-    uint8_t *p = s->pkt;
+    uint32_t fbuf[FRAMES];
+    int16_t *frames = (int16_t *)(void *)fbuf;
+    /* built in its backlog slot: no copy afterwards for retransmits */
+    int slot = s->seq & (BACKLOG - 1), i;
+    uint8_t *p = s->backlog[slot];
     size_t len;
-    int slot, i;
     bc_endpoint to;
 
     fill_frames(s, frames);
@@ -1499,8 +1513,6 @@ static void send_audio_packet(bc_sender *s)
     to.addr = s->host_addr;
     to.port = s->server_port;
     s->io->udp_send(s->io->ctx, BC_UDP_AUDIO, &to, p, len);
-    slot = s->seq & (BACKLOG - 1);
-    memcpy(s->backlog[slot], p, len);
     s->bl_len[slot] = (uint16_t)len;
     s->bl_seq[slot] = s->seq;
     s->first_audio = BC_FALSE;
@@ -1511,10 +1523,17 @@ static void send_audio_packet(bc_sender *s)
 
 static void on_pacer(bc_sender *s)
 {
-    uint64_t target = (now_us(s) - s->clock_start) * RATE / 1000000UL;
+    /* A packet goes out when its last frame is due. The due time advances
+     * by 352/44100 s = 7981 us and 37900/44100 per packet, with adds only:
+     * no 64-bit multiply or divide per tick (slow on a 68020, a trap on a
+     * 68060). */
+    uint64_t now = now_us(s);
     int n = 0;
-    while (s->frames_sent + FRAMES <= target && n < s->max_per_tick) {
+    while (now >= s->pace_due && n < s->max_per_tick) {
         send_audio_packet(s);
+        s->pace_due += 7981;
+        s->pace_rem += 37900;
+        if (s->pace_rem >= 44100) { s->pace_rem -= 44100; s->pace_due++; }
         n++;
     }
 }
@@ -1550,6 +1569,8 @@ static void start_streaming(bc_sender *s)
     s->frames_sent = 0;
     s->first_audio = BC_TRUE;
     s->clock_start = now_us(s);
+    s->pace_due = s->clock_start + 7981;
+    s->pace_rem = 37900;
     send_sync(s, BC_TRUE);
     arm(s, T_SYNC);
     if (s->ap2 && !s->volume_pending) {

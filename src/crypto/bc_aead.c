@@ -24,9 +24,23 @@ int bc_ct_compare(const uint8_t *a, const uint8_t *b, size_t n)
     return d != 0;
 }
 
+/* A 68020 reads longs at any even address (and vbcc aligns to 2 only);
+ * elsewhere longs need an address divisible by 4. */
+#ifdef BC_AMIGA
+#define BC_LONG_MASK 1
+#else
+#define BC_LONG_MASK 3
+#endif
+
 void bc_wipe(void *p, size_t n)
 {
     volatile uint8_t *v = (volatile uint8_t *)p;
+    /* by longs where the buffer allows it: this runs for every packet */
+    if ((((size_t)p) & BC_LONG_MASK) == 0) {
+        volatile uint32_t *w = (volatile uint32_t *)p;
+        for (; n >= 4; n -= 4) *w++ = 0;
+        v = (volatile uint8_t *)w;
+    }
     while (n--)
         *v++ = 0;
 }
@@ -42,21 +56,34 @@ static void key_words(uint32_t w[8], const uint8_t key[32])
 static void crypt(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce[12],
                   const uint8_t *in, uint8_t *out, size_t len)
 {
-    uint8_t ks[256];
+    /* room for a whole audio packet (1412 bytes, 23 blocks): one call into
+     * the kernel instead of one per 256 bytes; xor by longs when aligned */
+    uint32_t ksw[384];
+    uint8_t *ks = (uint8_t *)ksw;
     uint32_t ctr = 1;
-    size_t i, chunk;
+    size_t i, chunk, used = 0;
 
     while (len) {
-        chunk = len < sizeof ks ? len : sizeof ks;
+        chunk = len < sizeof ksw ? len : sizeof ksw;
         k->chacha20_blocks(ks, kw, nonce, ctr, (chunk + 63) >> 6);
         ctr += (uint32_t)((chunk + 63) >> 6);
-        for (i = 0; i < chunk; i++)
+        if (chunk > used) used = chunk;
+        i = 0;
+        if (((((size_t)in) | ((size_t)out)) & BC_LONG_MASK) == 0) {
+            const uint32_t *iw = (const uint32_t *)(const void *)in;
+            uint32_t *ow = (uint32_t *)(void *)out;
+            size_t n = chunk >> 2, j;
+            for (j = 0; j < n; j++)
+                ow[j] = iw[j] ^ ksw[j];
+            i = n << 2;
+        }
+        for (; i < chunk; i++)
             out[i] = (uint8_t)(in[i] ^ ks[i]);
         in += chunk;
         out += chunk;
         len -= chunk;
     }
-    bc_wipe(ks, sizeof ks);
+    bc_wipe(ksw, (used + 63) & ~(size_t)63);
 }
 
 static void mac(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce[12],

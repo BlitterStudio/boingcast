@@ -45,6 +45,9 @@ struct bc_host {
     bc_sender *s;
     tcpslot tcp[BC_TCP_COUNT];
     LONG udp[BC_UDP_COUNT];
+    /* opened during this poll's callbacks: bsdsocket reuses fd numbers, so
+     * the select result for the old socket must not be read for the new one */
+    bc_bool tcp_fresh[BC_TCP_COUNT], udp_fresh[BC_UDP_COUNT];
     bc_kernels k;
     bc_rng rng;
     struct MsgPort *tport;
@@ -109,6 +112,7 @@ static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
         return;
     }
     t->connecting = BC_TRUE;
+    h->tcp_fresh[ch] = BC_TRUE;
 }
 
 static void flush_tcp(bc_host *h, bc_tcp ch)
@@ -157,6 +161,7 @@ static uint16_t io_udp_bind(void *c, bc_udp s)
     if (h->udp[s] >= 0)
         CloseSocket(h->udp[s]);
     h->udp[s] = socket(AF_INET, SOCK_DGRAM, 0);
+    h->udp_fresh[s] = BC_TRUE;
     if (h->udp[s] < 0)
         return 0;
     if (bind(h->udp[s], (struct sockaddr *)&a, sizeof a) < 0 ||
@@ -507,6 +512,8 @@ int bc_host_poll(bc_host *h, long timeout_us)
 
     FD_ZERO(&rf);
     FD_ZERO(&wf);
+    for (i = 0; i < BC_TCP_COUNT; i++) h->tcp_fresh[i] = BC_FALSE;
+    for (i = 0; i < BC_UDP_COUNT; i++) h->udp_fresh[i] = BC_FALSE;
     for (i = 0; i < BC_TCP_COUNT; i++) {
         tcpslot *t = &h->tcp[i];
         if (t->fd < 0) continue;
@@ -532,7 +539,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
         bc_tcp ch = (bc_tcp)i;
         tcpslot *t = &h->tcp[i];
         LONG fd = t->fd;
-        if (fd < 0) continue;
+        if (fd < 0 || h->tcp_fresh[i]) continue;
         if (t->connecting && FD_ISSET(fd, &wf)) {
             LONG e = 0;
             socklen_t el = sizeof e;
@@ -568,7 +575,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
     }
     for (i = 0; i < BC_UDP_COUNT; i++) {
         bc_udp us = (bc_udp)i;
-        if (h->udp[i] < 0 || !FD_ISSET(h->udp[i], &rf)) continue;
+        if (h->udp[i] < 0 || h->udp_fresh[i] || !FD_ISSET(h->udp[i], &rf)) continue;
         for (;;) {
             struct sockaddr_in from;
             socklen_t fl = sizeof from;
