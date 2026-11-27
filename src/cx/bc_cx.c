@@ -81,6 +81,8 @@ typedef struct cx {
     char status[160], last_error[200];
     bc_mdns_receiver rs[16];
     int nrs;
+    bc_bool paired[16];         /* a stored pairing per rs[], read when the list changes */
+    bc_bool paired_dirty;
     char result[1024];
 } cx;
 
@@ -216,6 +218,14 @@ static void forget_all_creds(void)
     }
 }
 
+/* which receivers have a stored pairing: only when the list or a pairing
+ * changes, not on every GUI update (that would touch the disk each second) */
+static void refresh_paired(cx *x)
+{
+    int i;
+    for (i = 0; i < x->nrs && i < 16; i++) x->paired[i] = has_creds(x->rs[i].ip);
+}
+
 static void save_manual(cx *x)
 {
     const bc_env *env = bc_host_env(x->h);
@@ -315,6 +325,7 @@ static int do_list(cx *x)
     if (x->nrs < 0) { x->nrs = 0; return 20; }
     strcpy(x->how, how);
     merge_manual(x);
+    x->paired_dirty = BC_TRUE;
     x->result[0] = 0;
     for (i = 0; i < x->nrs; i++) {
         size_t l = strlen(x->rs[i].name);
@@ -342,6 +353,7 @@ static int do_connect(cx *x, const char *who)
         if (x->nrs < 0) x->nrs = 0;
         strcpy(x->how, how);
         merge_manual(x);
+        x->paired_dirty = BC_TRUE;
         for (i = 0; i < x->nrs; i++)
             if (ieq(x->rs[i].name, who)) break;
     }
@@ -507,7 +519,8 @@ static void gui_info(cx *x)
     in.mirror = x->local_unit < 0 ? -1 : x->mirror_on ? 1 : 0;
     in.mirror_mode = bc_str(x->local_sync ? MSG_IN_SYNC : MSG_DIRECT);
     in.hotkey = x->hotkey;
-    for (i = 0; i < x->nrs && i < BC_GUI_MAX; i++) in.paired[i] = has_creds(x->rs[i].ip);
+    if (x->paired_dirty) { refresh_paired(x); x->paired_dirty = BC_FALSE; }
+    for (i = 0; i < x->nrs && i < BC_GUI_MAX; i++) in.paired[i] = x->paired[i];
     in.settings = &x->set;
     in.window = x->window[0] ? x->window : NULL;
     if (x->eng) {
@@ -595,6 +608,7 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
 
 static void gui_action(cx *x, const bc_gui_action *a)
 {
+    x->paired_dirty = BC_TRUE;
     switch (a->act) {
     case BC_ACT_CONNECT:
         if (a->index >= 0 && a->index < x->nrs) {
@@ -873,6 +887,7 @@ int bc_cx_run(int argc, char **argv)
         bc_mirror_poll(x.mirror);
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
+            x.paired_dirty = BC_TRUE;   /* a new pairing may have been stored */
             gui_info(&x);
         }
         if (x.pending_play[0] && x.eng && bc_engine_state_of(x.eng) == BC_ENG_STREAMING) {

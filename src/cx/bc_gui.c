@@ -161,6 +161,7 @@ struct bc_gui {
     int pair_pct, mute_from;
     bc_gui_action pending;
     bc_bool have_pending;
+    ULONG list_hash;                /* of the names shown, to redraw the list only when it changed */
 };
 
 /* ------------------------------------------------------------ helpers */
@@ -765,16 +766,18 @@ static void close_main(bc_gui *g)
     draw_button(g, BC_FALSE);
 }
 
-static void refresh_main(bc_gui *g, bc_bool layout)
+static void refresh_main(bc_gui *g, bc_bool layout, bc_bool list_changed)
 {
     if (!g->main.w) return;
     if (layout) {                       /* buttons or the mirror box changed */
         relayout_main(g);
     } else {                            /* the list, the volume and the status in place */
-        GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, ~0UL, TAG_DONE);
-        build_items(g);
-        GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, (ULONG)&g->items,
-                          GTLV_Selected, (ULONG)(LONG)g->sel, TAG_DONE);
+        if (list_changed) {             /* redraw the list only when it changed (no flicker each second) */
+            GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, ~0UL, TAG_DONE);
+            build_items(g);
+            GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, (ULONG)&g->items,
+                              GTLV_Selected, (ULONG)(LONG)g->sel, TAG_DONE);
+        }
         GT_SetGadgetAttrs(g->g_volume, g->main.w, NULL, GTSL_Level, g->info.volume, TAG_DONE);
         status_text(g);
         GT_SetGadgetAttrs(g->g_status, g->main.w, NULL, GTTX_Text, (ULONG)g->status, TAG_DONE);
@@ -1648,9 +1651,20 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
     /* the buttons depend on idle or not, the box on the local unit */
     bc_bool layout = (old.state == BC_ENG_IDLE) != (info->state == BC_ENG_IDLE) ||
                      (old.mirror < 0) != (info->mirror < 0) || old.mirror != info->mirror;
+    ULONG hash = 0;
+    bc_bool list_changed;
+    int i;
+    for (i = 0; i < info->count && i < MAX_ITEMS; i++) {    /* names and addresses, cheaply */
+        const char *c = info->list[i].name;
+        hash = hash * 31 + info->list[i].ip;
+        while (*c) hash = hash * 31 + (UBYTE)*c++;
+    }
+    list_changed = old.count != info->count || old.active != info->active || hash != g->list_hash ||
+                   memcmp(old.paired, info->paired, sizeof old.paired) != 0 || old.state != info->state;
+    g->list_hash = hash;
     g->info = *info;
     if (old.state != info->state || !g->button) draw_button(g, g->main.w != NULL);
-    refresh_main(g, layout);
+    refresh_main(g, layout, list_changed);
     refresh_about(g);
 }
 
