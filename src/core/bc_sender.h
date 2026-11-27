@@ -90,6 +90,11 @@ bc_state bc_sender_state(const bc_sender *s);
 void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *artist,
                                const char *album, const uint8_t *cover,
                                size_t cover_len, const char *mime);
+/* Pacing: how often the audio timer runs and how many packets one run may
+ * send to catch up (default 8 ms / 16, as the C++ sender). Larger intervals
+ * mean fewer wake-ups on slow machines; the receiver buffers 2 s. */
+void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_tick);
+
 /* Counters since start: audio packets sent, packets resent on request,
  * packets filled (partly) with silence because the ring ran dry. */
 void bc_sender_stats(const bc_sender *s, unsigned long *packets,

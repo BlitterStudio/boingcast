@@ -131,6 +131,7 @@ struct bc_sender {
     uint8_t copy[RX_MAX];       /* response handed to a handler */
     uint32_t frames_tmp[FRAMES];
     unsigned long st_packets, st_resent, st_underruns;
+    int max_per_tick;
 
     /* now playing (AirPlay 1 and 2 SET_PARAMETER) */
     char np_title[128], np_artist[128], np_album[128], np_mime[40];
@@ -282,6 +283,7 @@ bc_sender *bc_sender_init(void *mem, const bc_io *io, const bc_env *env,
     s->t[T_SYNC].repeating = BC_TRUE;
     s->t[T_PACER].interval = PACER_US;
     s->t[T_PACER].repeating = BC_TRUE;
+    s->max_per_tick = MAX_PKT_TICK;
     return s;
 }
 
@@ -1410,6 +1412,12 @@ static void fill_frames(bc_sender *s, int16_t *dst)
         dst[2 * i] = dst[2 * i + 1] = 0;
 }
 
+void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_tick)
+{
+    s->t[T_PACER].interval = interval_us ? interval_us : PACER_US;
+    s->max_per_tick = max_per_tick > 0 ? max_per_tick : MAX_PKT_TICK;
+}
+
 void bc_sender_stats(const bc_sender *s, unsigned long *packets,
                      unsigned long *retransmits, unsigned long *underruns)
 {
@@ -1467,7 +1475,7 @@ static void on_pacer(bc_sender *s)
 {
     uint64_t target = (now_us(s) - s->clock_start) * RATE / 1000000UL;
     int n = 0;
-    while (s->frames_sent + FRAMES <= target && n < MAX_PKT_TICK) {
+    while (s->frames_sent + FRAMES <= target && n < s->max_per_tick) {
         send_audio_packet(s);
         n++;
     }

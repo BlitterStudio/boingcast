@@ -97,6 +97,9 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     bc_ring_init(&e->ring, e->ring_store, RING_FRAMES);
     bc_sender_attach_ring(e->s, &e->ring);
     bc_host_publish_ring(h, &e->ring);      /* the AHI driver may feed it */
+#ifdef BC_AMIGA
+    bc_sender_set_pacing(e->s, 20000UL, 24); /* fewer wake-ups, same rate */
+#endif
     e->volume = -1;
     bc_host_attach(h, e->s);
     return e;
