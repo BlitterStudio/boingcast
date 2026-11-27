@@ -30,6 +30,8 @@ receiver, and whatever is playing on the Amiga plays there.
   - The popup lists the receivers, with a volume slider and Stop.
   - The same commands are in the Tools menu and on a hotkey.
   - There is an ARexx port for scripts.
+  - If you like, an icon on the Workbench: drop a WAV file on it and it
+    plays on the receiver.
 - **Finds receivers by itself** over mDNS. On TCP/IP stacks without
   multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
