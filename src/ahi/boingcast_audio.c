@@ -160,7 +160,8 @@ static void slave(void)
             samples = d->mixbuf_size / 4;
         call_hook(ac->ahiac_MixerFunc, ac, d->mixbuf);
         ReleaseSemaphore(&d->mixlock);
-        feed(d, samples);
+        if (ac->ahiac_BuffType == AHIST_S16S)        /* the only format we claim (no HiFi) */
+            feed(d, samples);
 
         /* next absolute deadline: samples / mix frequency later */
         ticks = (ULONG)((uint64_t)samples * efreq / (ac->ahiac_MixFreq ? ac->ahiac_MixFreq : 44100));
