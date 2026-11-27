@@ -25,11 +25,11 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
-            src/core/bc_rng.c
+            src/core/bc_rng.c src/net/bc_mdns.c
 APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
-TESTS    := test_basics test_crypto test_hash test_srp test_codec
+TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga
@@ -39,9 +39,11 @@ ED_OBJ_AM := $(patsubst third_party/%.c,$(AM_DIR)/tp/%.o,$(ED_SRC))
 $(PC_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(CC) -std=c99 -O2 -DED25519_NO_SEED $(subst undefined,,$(subst address$(comma),address,$(SANFLAGS))) -c -o $@ $<
+# vbcc 0.9h -O2 miscompiles orlp's ge/fe code (Ed25519 base-point multiply
+# wrong on a real A1200; -O0 verified right): build it without optimisation.
 $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
-	$(VC) -c99 -O2 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
+	$(VC) -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
 
 .PHONY: all pc amiga test-pc clean
 all: pc
@@ -52,6 +54,7 @@ $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(AP
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
 amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast
+
 
 # The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
 # kept outside the repository (NDK=...).
@@ -82,8 +85,12 @@ SENDER_SRC   ?= ../airplay2-sender-cpp
 SENDER_BUILD ?= $(SENDER_SRC)/build
 ORACLE_OBJ   := $(patsubst src/%.c,$(PC_DIR)/oracle/%.o,$(CORE_SRC))
 .PHONY: oracle
-oracle: $(PC_DIR)/oracle_tests
+oracle: $(PC_DIR)/oracle_tests $(PC_DIR)/oracle_mdns_tests
 	./$(PC_DIR)/oracle_tests
+	./$(PC_DIR)/oracle_mdns_tests
+$(PC_DIR)/oracle_mdns_tests: tests/oracle/oracle_mdns_tests.cpp tests/oracle/raop_mdns.h $(ORACLE_OBJ)
+	$(CXX) -std=c++20 -O1 -g $(SANFLAGS) -Itests/oracle -I$(SENDER_SRC)/src -o $@ \
+	  tests/oracle/oracle_mdns_tests.cpp $(ORACLE_OBJ) $(ED_OBJ_PC)
 $(PC_DIR)/oracle/%.o: src/%.c $(wildcard src/*/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) -std=c99 -O1 -g $(SANFLAGS) -c -o $@ $<

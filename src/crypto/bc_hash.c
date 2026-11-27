@@ -101,3 +101,20 @@ int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
 {
     return ed25519_verify(sig, m, len, pub) ? 0 : -1;
 }
+
+#include "bc_selftest_curves.h"
+
+/* Known-answer test of SHA-512, X25519 and Ed25519, run once at start: a
+ * miscompiled build (seen with vbcc -O2 on the 68k) must not produce keys. */
+int bc_hash_selftest(void)
+{
+    uint8_t out[64], priv[32];
+    bc_sha512((const uint8_t *)"abc", 3, out);
+    if (memcmp(out, st_sha_abc, 64)) return -1;
+    memcpy(priv, st_ed_seed, 32);
+    bc_x25519_public(out, priv);
+    if (memcmp(out, st_x_pub, 32)) return -2;
+    bc_ed25519_public(out, st_ed_seed);
+    if (memcmp(out, st_ed_pub, 32)) return -3;
+    return 0;
+}

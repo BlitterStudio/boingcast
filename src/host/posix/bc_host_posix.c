@@ -19,6 +19,7 @@
 
 #include "../bc_host.h"
 #include "../../core/bc_rng.h"
+#include "../../crypto/bc_hash.h"
 
 #define QMAX (256 * 1024)
 
@@ -265,7 +266,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         h->udp[i] = -1;
-    if (bc_kernels_select(&h->k, BC_T_COUNT)) {
+    if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         snprintf(err, errcap, "crypto self-test failed");
         free(h);
         return NULL;

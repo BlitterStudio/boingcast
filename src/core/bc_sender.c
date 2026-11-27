@@ -1005,6 +1005,9 @@ static void begin_auth(bc_sender *s)
 {
     s->state = BC_ST_PAIRING;
     switch (s->auth) {
+    case BC_AUTH_AUTHSETUP:
+        logf_(s, BC_LOG_INFO, "auth-setup (MFi) is not supported yet; trying without it", NULL);
+        /* fall through */
     case BC_AUTH_NONE:
         s->state = BC_ST_HANDSHAKE;
         send_options(s);

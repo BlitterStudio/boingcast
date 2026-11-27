@@ -21,6 +21,7 @@
 
 #include "../bc_host.h"
 #include "../../core/bc_rng.h"
+#include "../../crypto/bc_hash.h"
 
 #define QMAX (64 * 1024)
 #define RXMAX 16384
@@ -319,7 +320,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     TimerBase = (struct Device *)h->treq->tr_node.io_Device;
     h->efreq = ReadEClock(&ev);
-    if (bc_kernels_select(&h->k, BC_T_COUNT)) {
+    if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         strncpy(err, "crypto self-test failed", errcap);
         bc_host_close(h);
         return NULL;

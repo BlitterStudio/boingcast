@@ -23,7 +23,8 @@ typedef enum bc_auth {
     BC_AUTH_PIN,         /* Apple TV: on-screen PIN once, then pair-verify */
     BC_AUTH_TRANSIENT,   /* HomePod, Mac: SRP with the fixed PIN each time */
     BC_AUTH_LEGACY,      /* old Apple TV pairing: refused with an error */
-    BC_AUTH_PASSWORD     /* AirPlay 1 with RTSP digest auth (password) */
+    BC_AUTH_PASSWORD,    /* AirPlay 1 with RTSP digest auth (password) */
+    BC_AUTH_AUTHSETUP    /* AirPort Express 2 MFi auth-setup: not ported, tried as NONE (#54) */
 } bc_auth;
 
 typedef enum bc_state {

@@ -38,4 +38,7 @@ void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
 int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
                       const uint8_t *m, size_t len);
 
+/* 0 if SHA-512, X25519 and Ed25519 give the known answers. */
+int bc_hash_selftest(void);
+
 #endif

@@ -1,0 +1,560 @@
+/* bc_mdns.c - mDNS / DNS-SD codec, catalog and classification (see
+ * bc_mdns.h). Behaviour follows airplay2-sender-cpp's raop_mdns.cpp. */
+#include <string.h>
+#include "bc_mdns.h"
+
+/* truncating copy that always terminates */
+static void cpy(char *dst, size_t cap, const char *src)
+{
+    size_t n = 0;
+    while (src[n] && n + 1 < cap) { dst[n] = src[n]; n++; }
+    dst[n] = 0;
+}
+
+static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
+
+static void lower_copy(char *dst, const char *src, size_t cap)
+{
+    size_t n = 0;
+    while (*src && n + 1 < cap) dst[n++] = lc(*src++);
+    dst[n] = 0;
+}
+
+static int ieq(const char *a, const char *b)
+{
+    while (*a && *b) if (lc(*a++) != lc(*b++)) return 0;
+    return *a == *b;
+}
+
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
+
+/* ------------------------------------------------------------ query */
+
+size_t bc_mdns_build_query(uint8_t *out, size_t cap, const bc_mdns_question *q,
+                           int n, bc_bool unicast)
+{
+    size_t len = 12;
+    int i;
+    if (cap < 12) return 0;
+    memset(out, 0, 12);
+    out[4] = (uint8_t)(n >> 8);
+    out[5] = (uint8_t)n;
+    for (i = 0; i < n; i++) {
+        const char *s = q[i].name;
+        while (*s) {
+            const char *dot = strchr(s, '.');
+            size_t l = dot ? (size_t)(dot - s) : strlen(s);
+            size_t take = l > 63 ? 63 : l;
+            if (take) {
+                if (len + 1 + take > cap) return 0;
+                out[len++] = (uint8_t)take;
+                memcpy(out + len, s, take);
+                len += take;
+            }
+            s += l;
+            if (*s == '.') s++;
+        }
+        if (len + 5 > cap) return 0;
+        out[len++] = 0;
+        out[len++] = (uint8_t)(q[i].type >> 8);
+        out[len++] = (uint8_t)q[i].type;
+        out[len++] = unicast ? 0x80 : 0;
+        out[len++] = 1;
+    }
+    return len;
+}
+
+bc_bool bc_mdns_is_response(const uint8_t *m, size_t len)
+{
+    return len >= 12 && (m[2] & 0x80) != 0;
+}
+
+/* ------------------------------------------------------------ parse */
+
+/* Read a (possibly compressed) name at *pos into joined lowercase text and
+ * the first label (case kept). Returns 0, or -1 when malformed. */
+static int read_name(const uint8_t *d, size_t n, size_t *pos, char *joined,
+                     char *first, int *nlabels)
+{
+    size_t p = *pos, end = 0, jl = 0;
+    int jumped = 0, jumps = 0, labels = 0;
+    joined[0] = 0;
+    if (first) first[0] = 0;
+    for (;;) {
+        uint8_t len;
+        if (p >= n) return -1;
+        len = d[p];
+        if ((len & 0xC0) == 0xC0) {
+            size_t ptr;
+            if (p + 1 >= n) return -1;
+            ptr = ((size_t)(len & 0x3F) << 8) | d[p + 1];
+            if (!jumped) end = p + 2;
+            jumped = 1;
+            if (++jumps > 32 || ptr >= n) return -1;
+            p = ptr;
+            continue;
+        }
+        if (len & 0xC0) return -1;
+        p++;
+        if (len == 0) {
+            if (!jumped) end = p;
+            break;
+        }
+        if (p + len > n) return -1;
+        if (++labels > 64) return -1;
+        if (jl + (labels > 1) + len + 1 > BC_MDNS_NAME_MAX) return -1;
+        if (labels > 1) joined[jl++] = '.';
+        {
+            size_t i;
+            for (i = 0; i < len; i++) joined[jl++] = lc((char)d[p + i]);
+            joined[jl] = 0;
+            if (labels == 1 && first) {
+                size_t fl = len < BC_MDNS_LABEL_MAX - 1 ? len : BC_MDNS_LABEL_MAX - 1;
+                memcpy(first, d + p, fl);
+                first[fl] = 0;
+            }
+        }
+        p += len;
+    }
+    *pos = end;
+    if (nlabels) *nlabels = labels;
+    return 0;
+}
+
+static int parse_pass(const uint8_t *m, size_t len,
+                      void (*cb)(void *, const bc_mdns_rr *), void *ctx)
+{
+    bc_mdns_rr rr;
+    char scratch[BC_MDNS_NAME_MAX];
+    size_t pos = 12;
+    uint16_t qd, i;
+    uint32_t count, r;
+
+    if (len < 12) return -1;
+    qd = rd16(m + 4);
+    count = (uint32_t)rd16(m + 6) + rd16(m + 8) + rd16(m + 10);
+    for (i = 0; i < qd; i++) {
+        if (read_name(m, len, &pos, scratch, NULL, NULL)) return -1;
+        if (pos + 4 > len) return -1;
+        pos += 4;
+    }
+    for (r = 0; r < count; r++) {
+        size_t rdlen, rdata, rd_end;
+        memset(&rr, 0, sizeof rr);
+        if (read_name(m, len, &pos, rr.name, rr.label0, &rr.nlabels)) return -1;
+        if (pos + 10 > len) return -1;
+        rr.type = rd16(m + pos);
+        rr.ttl = bc_get_be32(m + pos + 4);
+        rdlen = rd16(m + pos + 8);
+        pos += 10;
+        if (pos + rdlen > len) return -1;
+        rdata = pos;
+        rd_end = pos + rdlen;
+        switch (rr.type) {
+        case BC_MDNS_PTR: {
+            size_t p = rdata;
+            if (read_name(m, len, &p, rr.target, rr.target0, &rr.ntarget) || p > rd_end) return -1;
+            break;
+        }
+        case BC_MDNS_SRV: {
+            size_t p = rdata + 6;
+            if (rdlen < 7) return -1;
+            rr.port = rd16(m + rdata + 4);
+            if (read_name(m, len, &p, rr.target, rr.target0, &rr.ntarget) || p > rd_end) return -1;
+            break;
+        }
+        case BC_MDNS_TXT: {
+            size_t p = rdata;
+            while (p < rd_end) {
+                size_t l = m[p++];
+                if (p + l > rd_end) return -1;
+                p += l;
+            }
+            rr.txt = m + rdata;
+            rr.txt_len = rdlen;
+            break;
+        }
+        case BC_MDNS_A:
+            if (rdlen != 4) return -1;
+            rr.ipv4 = bc_get_be32(m + rdata);
+            break;
+        default:
+            break;
+        }
+        pos = rd_end;
+        if (cb) cb(ctx, &rr);
+    }
+    return 0;
+}
+
+int bc_mdns_parse(const uint8_t *m, size_t len,
+                  void (*cb)(void *ctx, const bc_mdns_rr *rr), void *ctx)
+{
+    if (parse_pass(m, len, NULL, NULL)) return -1;      /* all or nothing */
+    return parse_pass(m, len, cb, ctx);
+}
+
+long bc_mdns_txt_get(const uint8_t *txt, size_t len, const char *key, char *out, size_t cap)
+{
+    size_t p = 0, kl = strlen(key);
+    while (p < len) {
+        size_t l = txt[p++], i, eq;
+        const char *item = (const char *)txt + p;
+        if (p + l > len) return -1;
+        p += l;
+        if (!l) continue;
+        for (eq = 0; eq < l && item[eq] != '='; eq++) ;
+        if (eq == 0 || eq != kl) continue;
+        for (i = 0; i < kl; i++) if (lc(item[i]) != lc(key[i])) break;
+        if (i != kl) continue;
+        {
+            size_t vl = eq < l ? l - eq - 1 : 0, c = vl < cap - 1 ? vl : cap - 1;
+            if (cap) {
+                memcpy(out, item + eq + 1, eq < l ? c : 0);
+                out[eq < l ? c : 0] = 0;
+            }
+            return (long)vl;
+        }
+    }
+    return -1;
+}
+
+/* ------------------------------------------------------------ classify */
+
+static bc_bool hexval(const char *s, uint32_t *lo, uint32_t *hi)
+{
+    uint32_t l = 0, h = 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+    if (!*s) return BC_FALSE;
+    for (; *s; s++) {
+        int d;
+        if (*s >= '0' && *s <= '9') d = *s - '0';
+        else if (*s >= 'a' && *s <= 'f') d = *s - 'a' + 10;
+        else if (*s >= 'A' && *s <= 'F') d = *s - 'A' + 10;
+        else return BC_FALSE;
+        h = (h << 4) | (l >> 28);
+        l = (l << 4) | (uint32_t)d;
+    }
+    *lo = l;
+    *hi = h;
+    return BC_TRUE;
+}
+
+void bc_mdns_parse_features(const char *v, uint32_t *lo, uint32_t *hi)
+{
+    char s[64], *comma;
+    size_t n = 0;
+    uint32_t a, b, c, d;
+    *lo = *hi = 0;
+    for (; *v && n + 1 < sizeof s; v++) if (*v != ' ') s[n++] = *v;
+    s[n] = 0;
+    comma = strchr(s, ',');
+    if (!comma) {
+        if (hexval(s, &a, &b)) { *lo = a; *hi = b; }
+        return;
+    }
+    *comma = 0;
+    if (!hexval(s, &a, &b)) return;
+    *lo = a;
+    if (!hexval(comma + 1, &c, &d)) { *hi = b; return; }   /* junk high half: the low value only */
+    *hi = c;
+}
+
+uint32_t bc_mdns_parse_hex(const char *v)
+{
+    uint32_t lo, hi;
+    return hexval(v, &lo, &hi) ? lo : 0;
+}
+
+void bc_mdns_classify(bc_mdns_receiver *r)
+{
+    /* features 38, 40, 41, 46, 48, 51 (all in the high word) */
+    const uint32_t ft_ap2_hi = (1UL << 6) | (1UL << 8) | (1UL << 9) | (1UL << 14) | (1UL << 16) | (1UL << 19);
+    char model[BC_MDNS_LABEL_MAX], et[64];
+    bc_bool password, is_mac, wants_pin;
+    r->airplay2 = (r->features_hi & ft_ap2_hi) != 0;
+    password = r->password || (r->status_flags & (1UL << 7));
+    lower_copy(model, r->model, sizeof model);
+    is_mac = strncmp(model, "mac", 3) == 0 || strncmp(model, "imac", 4) == 0;
+    wants_pin = (r->status_flags & (1UL << 9)) && !is_mac;
+    if (password) r->auth = BC_AUTH_PASSWORD;
+    else if (r->airplay2) r->auth = wants_pin ? BC_AUTH_PIN : BC_AUTH_TRANSIENT;
+    else if (r->status_flags & (1UL << 3)) r->auth = BC_AUTH_LEGACY;
+    else {
+        bc_bool et4 = BC_FALSE;
+        if (bc_mdns_txt_get(r->raop_txt, r->raop_txt_len, "et", et, sizeof et) >= 0) {
+            char *p = et;
+            while (*p) {
+                char *c = strchr(p, ',');
+                size_t l = c ? (size_t)(c - p) : strlen(p);
+                if (l == 1 && p[0] == '4') et4 = BC_TRUE;
+                if (!c) break;
+                p = c + 1;
+            }
+        }
+        r->auth = et4 ? BC_AUTH_AUTHSETUP : BC_AUTH_NONE;
+    }
+}
+
+uint16_t bc_mdns_receiver_port(const bc_mdns_receiver *r)
+{
+    return r->raop_port ? r->raop_port : r->airplay_port;
+}
+
+/* ------------------------------------------------------------ catalog */
+
+void bc_mdns_catalog_init(bc_mdns_catalog *c) { memset(c, 0, sizeof *c); }
+
+static bc_bool ends_with(const char *s, const char *suffix)
+{
+    size_t a = strlen(s), b = strlen(suffix);
+    return a >= b && strcmp(s + a - b, suffix) == 0;
+}
+
+static bc_mdns_service *svc_get(bc_mdns_service *t, const char *key)
+{
+    int i, free_i = -1;
+    for (i = 0; i < BC_MDNS_SERVICES; i++) {
+        if (t[i].used && strcmp(t[i].key, key) == 0) return &t[i];
+        if (!t[i].used && free_i < 0) free_i = i;
+    }
+    if (free_i < 0) return NULL;
+    memset(&t[free_i], 0, sizeof t[free_i]);
+    t[free_i].used = BC_TRUE;
+    cpy(t[free_i].key, BC_MDNS_NAME_MAX, key);
+    return &t[free_i];
+}
+
+static bc_mdns_service *svc_for(bc_mdns_catalog *c, const char *name)
+{
+    if (ends_with(name, "." BC_MDNS_RAOP)) return c->raop;
+    if (ends_with(name, "." BC_MDNS_AIRPLAY)) return c->airplay;
+    return NULL;
+}
+
+void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
+{
+    bc_mdns_service *t, *s;
+    int i;
+    switch (rr->type) {
+    case BC_MDNS_PTR:
+        t = strcmp(rr->name, BC_MDNS_RAOP) == 0 ? c->raop :
+            strcmp(rr->name, BC_MDNS_AIRPLAY) == 0 ? c->airplay : NULL;
+        if (!t || rr->ntarget == 0) break;
+        s = svc_get(t, rr->target);
+        if (s && !s->display[0]) cpy(s->display, BC_MDNS_LABEL_MAX, rr->target0);
+        break;
+    case BC_MDNS_SRV:
+        t = svc_for(c, rr->name);
+        if (!t || rr->nlabels == 0 || rr->port == 0) break;
+        s = svc_get(t, rr->name);
+        if (!s) break;
+        cpy(s->display, BC_MDNS_LABEL_MAX, rr->label0);
+        cpy(s->target, BC_MDNS_NAME_MAX, rr->target);
+        s->port = rr->port;
+        s->have_srv = BC_TRUE;
+        break;
+    case BC_MDNS_TXT:
+        t = svc_for(c, rr->name);
+        if (!t || rr->nlabels == 0) break;
+        s = svc_get(t, rr->name);
+        if (!s) break;
+        if (!s->display[0]) cpy(s->display, BC_MDNS_LABEL_MAX, rr->label0);
+        s->txt_len = rr->txt_len < BC_MDNS_TXT_MAX ? rr->txt_len : 0;
+        memcpy(s->txt, rr->txt, s->txt_len);
+        break;
+    case BC_MDNS_A:
+        for (i = 0; i < c->nhosts; i++)
+            if (strcmp(c->hosts[i].name, rr->name) == 0) break;
+        if (i == c->nhosts) {
+            if (c->nhosts == BC_MDNS_HOSTS) break;
+            c->nhosts++;
+            cpy(c->hosts[i].name, BC_MDNS_NAME_MAX, rr->name);
+        }
+        c->hosts[i].ip = rr->ipv4;
+        break;
+    default:
+        break;
+    }
+}
+
+static void add_cb(void *ctx, const bc_mdns_rr *rr) { bc_mdns_catalog_add((bc_mdns_catalog *)ctx, rr); }
+
+int bc_mdns_catalog_add_message(bc_mdns_catalog *c, const uint8_t *m, size_t len)
+{
+    return bc_mdns_parse(m, len, add_cb, c);
+}
+
+static int host_ip(const bc_mdns_catalog *c, const char *host, uint32_t *ip)
+{
+    int i;
+    for (i = 0; i < c->nhosts; i++)
+        if (strcmp(c->hosts[i].name, host) == 0) { *ip = c->hosts[i].ip; return 1; }
+    return 0;
+}
+
+/* indices of used services, sorted by key (std::map order) */
+static int sorted(const bc_mdns_service *t, int *idx)
+{
+    int n = 0, i, j;
+    for (i = 0; i < BC_MDNS_SERVICES; i++)
+        if (t[i].used) idx[n++] = i;
+    for (i = 1; i < n; i++)
+        for (j = i; j > 0 && strcmp(t[idx[j - 1]].key, t[idx[j]].key) > 0; j--) {
+            int x = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = x;
+        }
+    return n;
+}
+
+static void colonize(char *out, const char *s, size_t l)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    size_t i;
+    if (l == 12) {
+        for (i = 0; i < 12; i++) {
+            char ch = s[i];
+            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'))) break;
+        }
+        if (i == 12) {
+            size_t n = 0;
+            for (i = 0; i < 12; i += 2) {
+                if (i) out[n++] = ':';
+                out[n++] = (char)(s[i] >= 'a' ? s[i] - 32 : s[i]);
+                out[n++] = (char)(s[i + 1] >= 'a' ? s[i + 1] - 32 : s[i + 1]);
+            }
+            out[n] = 0;
+            (void)hx;
+            return;
+        }
+    }
+    if (l >= BC_MDNS_LABEL_MAX) l = BC_MDNS_LABEL_MAX - 1;
+    memcpy(out, s, l);
+    out[l] = 0;
+}
+
+static bc_bool txt_true(const uint8_t *t, size_t n, const char *key)
+{
+    char v[16], low[16];
+    if (bc_mdns_txt_get(t, n, key, v, sizeof v) < 0) return BC_FALSE;
+    lower_copy(low, v, sizeof low);
+    return !strcmp(low, "true") || !strcmp(low, "1") || !strcmp(low, "yes");
+}
+
+static void finish(bc_mdns_receiver *r)
+{
+    char v[96];
+    if (bc_mdns_txt_get(r->raop_txt, r->raop_txt_len, "am", v, sizeof v) > 0 ||
+        bc_mdns_txt_get(r->airplay_txt, r->airplay_txt_len, "model", v, sizeof v) >= 0)
+        cpy(r->model, BC_MDNS_LABEL_MAX, v);
+    if (!(bc_mdns_txt_get(r->raop_txt, r->raop_txt_len, "ft", v, sizeof v) > 0) &&
+        bc_mdns_txt_get(r->airplay_txt, r->airplay_txt_len, "features", v, sizeof v) < 0)
+        v[0] = 0;
+    bc_mdns_parse_features(v, &r->features_lo, &r->features_hi);
+    if (!(bc_mdns_txt_get(r->raop_txt, r->raop_txt_len, "sf", v, sizeof v) > 0) &&
+        bc_mdns_txt_get(r->airplay_txt, r->airplay_txt_len, "flags", v, sizeof v) < 0)
+        v[0] = 0;
+    r->status_flags = bc_mdns_parse_hex(v);
+    r->password = txt_true(r->raop_txt, r->raop_txt_len, "pw") ||
+                  txt_true(r->airplay_txt, r->airplay_txt_len, "pw");
+    if (bc_mdns_txt_get(r->airplay_txt, r->airplay_txt_len, "deviceid", v, sizeof v) > 0)
+        cpy(r->device_id, BC_MDNS_LABEL_MAX, v);
+    bc_mdns_classify(r);
+}
+
+int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
+{
+    int ri[BC_MDNS_SERVICES], ai[BC_MDNS_SERVICES], nr, na, i, j, n = 0;
+    bc_bool used_ap[BC_MDNS_SERVICES];
+    memset(used_ap, 0, sizeof used_ap);
+    nr = sorted(c->raop, ri);
+    na = sorted(c->airplay, ai);
+    for (i = 0; i < nr && n < max; i++) {
+        const bc_mdns_service *s = &c->raop[ri[i]];
+        bc_mdns_receiver *r = &out[n];
+        const char *at;
+        const bc_mdns_service *match = NULL;
+        int mi = -1;
+        if (!s->have_srv) continue;
+        memset(r, 0, sizeof *r);
+        at = strchr(s->display, '@');
+        if (at) {
+            colonize(r->device_id, s->display, (size_t)(at - s->display));
+            cpy(r->name, BC_MDNS_LABEL_MAX, at + 1);
+        } else {
+            cpy(r->name, BC_MDNS_LABEL_MAX, s->display);
+        }
+        cpy(r->host, BC_MDNS_NAME_MAX, s->target);
+        r->raop_port = s->port;
+        memcpy(r->raop_txt, s->txt, s->txt_len);
+        r->raop_txt_len = s->txt_len;
+        host_ip(c, s->target, &r->ip);
+        for (j = 0; j < na; j++) {
+            const bc_mdns_service *a = &c->airplay[ai[j]];
+            bc_bool same;
+            if (!a->have_srv || used_ap[ai[j]] || strcmp(a->target, s->target)) continue;
+            same = ieq(a->display, r->name);
+            if (!match || same) { match = a; mi = ai[j]; }
+            if (same) break;
+        }
+        if (match) {
+            used_ap[mi] = BC_TRUE;
+            r->airplay_port = match->port;
+            memcpy(r->airplay_txt, match->txt, match->txt_len);
+            r->airplay_txt_len = match->txt_len;
+            if (match->display[0]) cpy(r->name, BC_MDNS_LABEL_MAX, match->display);
+        }
+        finish(r);
+        n++;
+    }
+    for (j = 0; j < na && n < max; j++) {
+        const bc_mdns_service *a = &c->airplay[ai[j]];
+        bc_mdns_receiver *r = &out[n];
+        if (!a->have_srv || used_ap[ai[j]]) continue;
+        memset(r, 0, sizeof *r);
+        cpy(r->name, BC_MDNS_LABEL_MAX, a->display);
+        cpy(r->host, BC_MDNS_NAME_MAX, a->target);
+        r->airplay_port = a->port;
+        memcpy(r->airplay_txt, a->txt, a->txt_len);
+        r->airplay_txt_len = a->txt_len;
+        host_ip(c, a->target, &r->ip);
+        finish(r);
+        n++;
+    }
+    /* stable sort by name, case-insensitive */
+    for (i = 1; i < n; i++) {
+        for (j = i; j > 0; j--) {
+            char x[BC_MDNS_LABEL_MAX], y[BC_MDNS_LABEL_MAX];
+            lower_copy(x, out[j - 1].name, sizeof x);
+            lower_copy(y, out[j].name, sizeof y);
+            if (strcmp(x, y) <= 0) break;
+            {
+                static bc_mdns_receiver tmp;
+                tmp = out[j]; out[j] = out[j - 1]; out[j - 1] = tmp;
+            }
+        }
+    }
+    return n;
+}
+
+int bc_mdns_unresolved(const bc_mdns_catalog *c, const char **out, int max)
+{
+    const bc_mdns_service *tabs[2];
+    int n = 0, t, i, k;
+    tabs[0] = c->raop;
+    tabs[1] = c->airplay;
+    for (t = 0; t < 2; t++)
+        for (i = 0; i < BC_MDNS_SERVICES; i++) {
+            const bc_mdns_service *s = &tabs[t][i];
+            uint32_t ip;
+            int dup = 0;
+            if (!s->used || !s->have_srv || !s->target[0] || host_ip(c, s->target, &ip)) continue;
+            for (k = 0; k < n; k++) if (!strcmp(out[k], s->target)) dup = 1;
+            if (!dup && n < max) out[n++] = s->target;
+        }
+    /* sorted, as a std::set */
+    for (i = 1; i < n; i++)
+        for (k = i; k > 0 && strcmp(out[k - 1], out[k]) > 0; k--) {
+            const char *x = out[k]; out[k] = out[k - 1]; out[k - 1] = x;
+        }
+    return n;
+}
