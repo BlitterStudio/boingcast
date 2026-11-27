@@ -350,6 +350,12 @@ void bc_gui_set_button(bc_gui *g, bc_bool on)
     }
 }
 
+/* a stream is up or on its way (a failed one counts as idle) */
+static bc_bool busy(bc_engine_state st)
+{
+    return st != BC_ENG_IDLE && st != BC_ENG_FAILED;
+}
+
 /* ------------------------------------------------------------ list texts */
 
 static int lower_starts(const char *s, const char *p)
@@ -568,7 +574,7 @@ static void set_item(bc_gui *g, ULONG id, bc_bool enabled, int checked)
 /* menu items that depend on the state and the selection */
 static void update_menus(bc_gui *g)
 {
-    bc_bool streaming = g->info.state != BC_ENG_IDLE && g->info.state != BC_ENG_FAILED;
+    bc_bool streaming = busy(g->info.state);
     bc_bool have = g->sel >= 0 && g->sel < g->info.count;
     bc_bool manual = have && (!strcmp(g->info.list[g->sel].model, "manual"));
     if (!g->menus) return;
@@ -604,7 +610,7 @@ static void main_min(bc_gui *g, WORD *iw, WORD *ih)
     WORD bw = button_w(g);
     *iw = (WORD)(2 * bw + 6 + 8);
     if (*iw < 26 * 8) *iw = 26 * 8;
-    *ih = (WORD)(4 + 3 * (g->fh + 2) + 6 + (g->fh + 6) + 6 + (g->fh + 4) + 6 +
+    *ih = (WORD)(4 + 3 * (g->fh + 2) + 4 + 6 + (g->fh + 6) + 6 + (g->fh + 4) + 6 +
                  (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) + (g->fh + 6) + 4);
 }
 
@@ -613,7 +619,7 @@ static void layout_main(bc_gui *g, WORD iw, WORD ih)
     struct NewGadget ng;
     struct Gadget *gad;
     WORD bw = button_w(g), y, lh, x, vlw, nb, i, slot;
-    WORD rows_below = (WORD)((g->fh + 6) + 6 + (g->fh + 4) + 6 + (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) +
+    WORD rows_below = (WORD)(6 + (g->fh + 6) + 6 + (g->fh + 4) + 6 + (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) +
                              (g->fh + 6) + 4);
     static char level_fmt[12];
     gad = CreateContext(&g->main.glist);
@@ -632,8 +638,8 @@ static void layout_main(bc_gui *g, WORD iw, WORD ih)
     nb = (WORD)((iw - 8 + 6) / (bw + 6) >= 4 ? 4 : 2);
     slot = (WORD)((iw - 8 - (nb - 1) * 6) / nb);
     for (i = 0; i < nb; i++) {
-        int which = nb == 4 ? i : (i == 0 ? (g->info.state == BC_ENG_IDLE ? 0 : 1) : 2);
-        bc_bool off = (which == 0 && g->sel < 0) || (which == 1 && g->info.state == BC_ENG_IDLE);
+        int which = nb == 4 ? i : (i == 0 ? (busy(g->info.state) ? 1 : 0) : 2);
+        bc_bool off = (which == 0 && g->sel < 0) || (which == 1 && !busy(g->info.state));
         ng_init(g, &ng, (WORD)(4 + i * (slot + 6)), y, slot, (WORD)(g->fh + 6), button_text(which),
                 (UWORD)(G_CONNECT + which), PLACETEXT_IN);
         gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, off, TAG_DONE);
@@ -738,7 +744,7 @@ void bc_gui_popup(bc_gui *g)
         WA_Title, (ULONG)bc_str(MSG_POPUP_TITLE),
         WA_Gadgets, (ULONG)g->main.glist,
         WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,
-        WA_SizeBBottom, TRUE, WA_Activate, TRUE, WA_NewLookMenus, TRUE, WA_SimpleRefresh, TRUE,
+        WA_SizeBBottom, TRUE, WA_Activate, TRUE, WA_NewLookMenus, TRUE, WA_SmartRefresh, TRUE,
         WA_MinWidth, mw + g->scr->WBorLeft + g->scr->WBorRight + 18,
         WA_MinHeight, mh + g->scr->WBorTop + g->fh + 1 + 12,
         WA_MaxWidth, ~0UL, WA_MaxHeight, ~0UL,
@@ -1054,7 +1060,12 @@ static void unit_names(bc_gui *g)
             t[2].ti_Tag = TAG_DONE;
             if (mode[u]) bc_ahi_attrs(ahi, mode[u], NULL, t);
             sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
-            if (name[0]) { strcat(g->unit_names[u + 1], ": "); strncat(g->unit_names[u + 1], name, 30); }
+            if (name[0]) {                      /* "AmiGUS: Fast 16 bit stereo" is enough */
+                char *cut = strstr(name, " - ");
+                if (cut) *cut = 0;
+                strcat(g->unit_names[u + 1], ": ");
+                strncat(g->unit_names[u + 1], name, 28);
+            }
         }
         CloseDevice((struct IORequest *)io);
     } else {
@@ -1365,7 +1376,7 @@ static void draw_about_head(bc_gui *g)
     struct TextFont *f;
     glyph_ctx k;
     UWORD *pens = g->dri->dri_Pens;
-    WORD l, t, gh = (WORD)(g->about_head - 8), tx;
+    WORD l, t, gh = (WORD)(g->about_head - 12), tx;
     char title[80];
     if (!g->about.w) return;
     rp = g->about.w->RPort;
@@ -1382,14 +1393,14 @@ static void draw_about_head(bc_gui *g)
     SetAPen(rp, pens[TEXTPEN]);
     sprintf(title, "BoingCast %s", BC_VERSION);
     SetSoftStyle(rp, FSF_BOLD, AskSoftStyle(rp));
-    Move(rp, tx, (WORD)(t + gh / 2 - g->fh + rp->TxBaseline));
+    Move(rp, tx, (WORD)(t + 1 + rp->TxBaseline));
     Text(rp, (STRPTR)title, (UWORD)strlen(title));
     SetSoftStyle(rp, FS_NORMAL, AskSoftStyle(rp));
-    Move(rp, tx, (WORD)(t + gh / 2 + 2 + rp->TxBaseline));
+    Move(rp, tx, (WORD)(t + 1 + g->fh + 3 + rp->TxBaseline));
     Text(rp, (STRPTR)bc_str(MSG_AE_TAGLINE), (UWORD)strlen(bc_str(MSG_AE_TAGLINE)));
     sprintf(title, "%s, %s", BC_DATE, BC_COMMIT);
     SetAPen(rp, pens[SHADOWPEN] != pens[BACKGROUNDPEN] ? pens[SHADOWPEN] : pens[TEXTPEN]);
-    Move(rp, tx, (WORD)(t + gh / 2 + 4 + g->fh + rp->TxBaseline));
+    Move(rp, tx, (WORD)(t + 1 + 2 * (g->fh + 3) + rp->TxBaseline));
     Text(rp, (STRPTR)title, (UWORD)strlen(title));
     if (f) CloseFont(f);
 }
@@ -1426,7 +1437,7 @@ static void open_about(bc_gui *g)
         AddTail(&g->pages, &g->page_nodes[i]);
     }
     about_lines(g);
-    g->about_head = (WORD)(3 * g->fh + 12);
+    g->about_head = (WORD)(3 * g->fh + 18);
     gad = CreateContext(&g->about.glist);
     top = (WORD)(g->about_head + 4);
     ng_init(g, &ng, 4, top, pw, lh, NULL, G_B_PAGES, 0);
@@ -1485,6 +1496,10 @@ static void asl_proc(void)
     if (AslBase) {
         fr = (struct FileRequester *)AllocAslRequestTags(ASL_FileRequest,
                  ASLFR_TitleText, (ULONG)bc_str(MSG_PLAY_TITLE), ASLFR_Screen, (ULONG)g->scr,
+                 ASLFR_InitialWidth, g->scr->Width / 3 < 320 ? 320 : g->scr->Width / 3,
+                 ASLFR_InitialHeight, g->scr->Height / 2,
+                 ASLFR_InitialLeftEdge, (g->scr->Width - (g->scr->Width / 3 < 320 ? 320 : g->scr->Width / 3)) / 2,
+                 ASLFR_InitialTopEdge, g->scr->Height / 4,
                  ASLFR_InitialPattern, (ULONG)"#?.wav", ASLFR_DoPatterns, TRUE, ASLFR_RejectIcons, TRUE, TAG_DONE);
         if (fr) {
             if (AslRequestTags(fr, TAG_DONE) && fr->fr_File[0]) {
@@ -1649,7 +1664,7 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
 {
     bc_gui_info old = g->info;
     /* the buttons depend on idle or not, the box on the local unit */
-    bc_bool layout = (old.state == BC_ENG_IDLE) != (info->state == BC_ENG_IDLE) ||
+    bc_bool layout = busy(old.state) != busy(info->state) ||
                      (old.mirror < 0) != (info->mirror < 0) || old.mirror != info->mirror;
     ULONG hash = 0;
     bc_bool list_changed;
