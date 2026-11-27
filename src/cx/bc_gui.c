@@ -39,7 +39,7 @@ struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
 struct LocaleBase *LocaleBase;
 struct Library *WorkbenchBase;
-struct Library *IconBase;
+extern struct Library *IconBase;     /* opened by bc_cx.c for the tooltypes */
 
 /* ------------------------------------------------------------ locale */
 
@@ -828,15 +828,11 @@ void bc_gui_appicon(bc_gui *g, bc_bool on)
     if (!on) {
         if (g->appicon) RemoveAppIcon(g->appicon);
         if (g->icon) FreeDiskObject(g->icon);
-        if (IconBase) CloseLibrary(IconBase);
         g->appicon = NULL;
         g->icon = NULL;
-        IconBase = NULL;
         return;
     }
-    if (g->appicon || !WorkbenchBase || !g->appport) return;
-    IconBase = OpenLibrary((STRPTR)"icon.library", 37);
-    if (!IconBase) return;
+    if (g->appicon || !WorkbenchBase || !g->appport || !IconBase) return;
     g->icon = GetDiskObject((STRPTR)"PROGDIR:BoingCast");
     if (!g->icon) g->icon = GetDefDiskObject(WBTOOL);
     if (!g->icon) return;
