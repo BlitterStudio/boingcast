@@ -1,6 +1,6 @@
 @database BoingCast.guide
 @author "Andreas Wendorf"
-@$VER: BoingCast.guide 0.1 (27.11.2026)
+@$VER: BoingCast.guide 1.0.0 (27.11.2026)
 @wordwrap
 
 @node Main "BoingCast"

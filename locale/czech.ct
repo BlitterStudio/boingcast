@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Kód platí jen krátce.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Projekt
+; Project
+;
+MSG_MENU_ABOUT
+O BoingCast...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Návod...
+; Manual...
+;
+MSG_MENU_CLOSE
+Zavřít okno
+; Close window
+;
+MSG_MENU_QUIT
+Ukončit
+; Quit
+;
+MSG_MENU_RECEIVERS
+Přijímače
+; Receivers
+;
+MSG_MENU_CONNECT
+Připojit
+; Connect
+;
+MSG_MENU_DISCONNECT
+Odpojit
+; Disconnect
+;
+MSG_MENU_SEARCH
+Hledat znovu
+; Search again
+;
+MSG_MENU_ADD
+Přidat...
+; Add...
+;
+MSG_MENU_REMOVE
+Odstranit položku
+; Remove entry
+;
+MSG_MENU_FORGET
+Zapomenout párování
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Přehrávání
+; Playback
+;
+MSG_MENU_PLAYFILE
+Přehrát soubor...
+; Play file...
+;
+MSG_MENU_STOP
+Stop
+; Stop
+;
+MSG_MENU_VOLUME
+Hlasitost
+; Volume
+;
+MSG_MENU_LOUDER
+Hlasitěji
+; Louder
+;
+MSG_MENU_SOFTER
+Tišeji
+; Softer
+;
+MSG_MENU_MUTE
+Ztlumit
+; Mute
+;
+MSG_MENU_ALSO_HERE
+I na této Amize
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Nastavení
+; Settings
+;
+MSG_MENU_PREFS
+Nastavení...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Zapamatovat okno
+; Remember window
+;
+MSG_RECEIVERS
+Přijímače
+; Receivers
+;
+MSG_CONNECT
+Připojit
+; Connect
+;
+MSG_DISCONNECT
+Odpojit
+; Disconnect
+;
+MSG_ADD
+Přidat...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: nastavení
+; BoingCast: Settings
+;
+MSG_SET_START
+Při spuštění
+; At start
+;
+MSG_SET_AUTOCONNECT
+Připojit k poslednímu přijímači
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Zobrazit tlačítko v titulku okna
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Ikona na Workbenchi (přetáhněte na ni soubory)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Klávesová zkratka
+; Hotkey
+;
+MSG_SET_LOCAL
+Přehrávat i na této Amize
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Zvuková karta (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Časování
+; Timing
+;
+MSG_SET_OFF
+Vypnuto
+; Off
+;
+MSG_SET_UNIT
+Jednotka %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Synchronně s přijímačem
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Hned (sluchátka)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Zapomenout všechna párování...
+; Forget all pairings...
+;
+MSG_USE
+Použít
+; Use
+;
+MSG_KIND_AUTO
+Automaticky
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+přidán ručně
+; added by hand
+;
+MSG_KIND_PAIRED
+spárováno
+; paired
+;
+MSG_ADDR_HINT
+Port a párování zjistí BoingCast sám.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Je zapnutý? Na Macu vypněte a znovu zapněte přijímač AirPlay.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Zapomenout všechna uložená párování?\nApple TV se pak znovu zeptají na kód.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Zapomenout|Zrušit
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+Přehrát soubor WAV
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+O programu
+; About
+;
+MSG_AE_TAGLINE
+Přehrává zvuk Amigy na zařízeních AirPlay 2.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+Jádro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Cizí součásti (podrobnosti v NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Bez vztahu k Apple Inc. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+a macOS jsou ochranné známky Apple Inc.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Hlavní okno: dvojklik na přijímač jej připojí.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Vysílám do %s (%s)
+; Streaming to %s (%s)
+;

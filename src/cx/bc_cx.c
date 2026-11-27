@@ -69,8 +69,11 @@ typedef struct cx {
     bc_engine_state shown;
     int volume;
     unsigned long last_update;
-    int local_unit;             /* LOCALUNIT tooltype, -1 = no mirror */
+    int local_unit;             /* settings: AHI unit for mirror mode, -1 = none */
     bc_bool local_sync, mirror_on;
+    bc_settings set;            /* the settings window's values */
+    CxObj *hk;                  /* the hotkey */
+    char window[40];            /* saved main window geometry */
     bc_mirror *mirror;
     struct MsgPort *cxport, *rexx;
     CxObj *broker;
@@ -116,7 +119,10 @@ static void on_failed(void *c, bc_error e, const char *d)
     strncpy(x->last_error, d ? d : "", sizeof x->last_error - 1);
     if (x->gui) {
         bc_gui_pairing(x->gui, NULL, -1);
-        bc_gui_error(x->gui, error_msg(e), d);
+        if (e == BC_ERR_TIMEOUT || e == BC_ERR_CONNECT || e == BC_ERR_CLOSED)
+            bc_gui_error_retry(x->gui, error_msg(e), d);
+        else
+            bc_gui_error(x->gui, error_msg(e), d);
     }
 }
 
@@ -161,6 +167,53 @@ static int load_setting(cx *x, const char *name, char *out, size_t cap)
     out[n] = 0;
     while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) out[--n] = 0;
     return 0;
+}
+
+/* the stored pairing for a receiver: ENV(ARC):BoingCast/creds-a.b.c.d */
+static void creds_name(char *out, const char *dir, uint32_t ip)
+{
+    sprintf(out, "%s/creds-%lu.%lu.%lu.%lu", dir, (unsigned long)(ip >> 24), (unsigned long)((ip >> 16) & 255),
+            (unsigned long)((ip >> 8) & 255), (unsigned long)(ip & 255));
+}
+
+static bc_bool has_creds(uint32_t ip)
+{
+    char p[80];
+    BPTR l;
+    if (!ip) return BC_FALSE;
+    creds_name(p, "ENVARC:BoingCast", ip);
+    l = Lock((STRPTR)p, ACCESS_READ);
+    if (l) { UnLock(l); return BC_TRUE; }
+    return BC_FALSE;
+}
+
+static void forget_creds(uint32_t ip)
+{
+    char p[80];
+    creds_name(p, "ENV:BoingCast", ip);
+    DeleteFile((STRPTR)p);
+    creds_name(p, "ENVARC:BoingCast", ip);
+    DeleteFile((STRPTR)p);
+}
+
+static void forget_all_creds(void)
+{
+    static const char *dirs[2] = { "ENV:BoingCast/creds-#?", "ENVARC:BoingCast/creds-#?" };
+    int i;
+    for (i = 0; i < 2; i++) {
+        struct AnchorPath *ap = (struct AnchorPath *)AllocVec(sizeof *ap + 256, MEMF_CLEAR);
+        LONG e;
+        char path[300];
+        if (!ap) return;
+        ap->ap_Strlen = 256;
+        for (e = MatchFirst((STRPTR)dirs[i], ap); e == 0; e = MatchNext(ap)) {
+            strncpy(path, (const char *)ap->ap_Buf, sizeof path - 1);
+            path[sizeof path - 1] = 0;
+            DeleteFile((STRPTR)path);
+        }
+        MatchEnd(ap);
+        FreeVec(ap);
+    }
 }
 
 static void save_manual(cx *x)
@@ -357,7 +410,13 @@ static int command(cx *x, char *line)
         else return 10;
         return 0;
     }
-    if (ieq(line, "SHOW")) {            /* open the popup */
+    if (ieq(line, "SETTINGS")) {        /* the settings window */
+        if (!x->gui) return 10;
+        gui_info(x);
+        bc_gui_settings(x->gui);
+        return 0;
+    }
+    if (ieq(line, "SHOW")) {            /* open the main window */
         if (!x->gui) return 10;
         gui_info(x);
         bc_gui_popup(x->gui);
@@ -448,6 +507,9 @@ static void gui_info(cx *x)
     in.mirror = x->local_unit < 0 ? -1 : x->mirror_on ? 1 : 0;
     in.mirror_mode = bc_str(x->local_sync ? MSG_IN_SYNC : MSG_DIRECT);
     in.hotkey = x->hotkey;
+    for (i = 0; i < x->nrs && i < BC_GUI_MAX; i++) in.paired[i] = has_creds(x->rs[i].ip);
+    in.settings = &x->set;
+    in.window = x->window[0] ? x->window : NULL;
     if (x->eng) {
         bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
         in.not_sent = bc_engine_send_failures(x->eng);
@@ -462,9 +524,73 @@ static void gui_info(cx *x)
         static char st[160];
         if (x->eng) bc_engine_status(x->eng, st, sizeof st);
         in.playing = x->eng && !strncmp(st, "playing ", 8) ? st : NULL;
+        in.airplay2 = x->eng && strstr(st, "AirPlay 1") == NULL;
     }
     x->shown = in.state;
     bc_gui_update(x->gui, &in);
+}
+
+/* settings: "key=value" lines in ENVARC:BoingCast/settings */
+static void settings_text(const bc_settings *st, char *out)
+{
+    sprintf(out, "autoconnect=%d\nbutton=%d\nappicon=%d\nhotkey=%s\nlocalunit=%d\nlocalsync=%d\n",
+            st->autoconnect ? 1 : 0, st->button ? 1 : 0, st->appicon ? 1 : 0, st->hotkey, st->local_unit,
+            st->local_sync ? 1 : 0);
+}
+
+static void settings_parse(bc_settings *st, char *text)
+{
+    char *line, *p;
+    for (line = text; line && *line; line = p) {
+        char *eq;
+        p = strchr(line, '\n');
+        if (p) *p++ = 0;
+        eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq++ = 0;
+        if (!strcmp(line, "autoconnect")) st->autoconnect = atoi(eq) != 0;
+        else if (!strcmp(line, "button")) st->button = atoi(eq) != 0;
+        else if (!strcmp(line, "appicon")) st->appicon = atoi(eq) != 0;
+        else if (!strcmp(line, "hotkey") && *eq) { strncpy(st->hotkey, eq, sizeof st->hotkey - 1); st->hotkey[sizeof st->hotkey - 1] = 0; }
+        else if (!strcmp(line, "localunit")) st->local_unit = atoi(eq) >= 0 && atoi(eq) <= 3 ? atoi(eq) : -1;
+        else if (!strcmp(line, "localsync")) st->local_sync = atoi(eq) != 0;
+    }
+}
+
+static void set_hotkey(cx *x, const char *key)
+{
+    CxObj *hk;
+    if (!key[0]) return;
+    hk = HotKey((STRPTR)key, x->cxport, EVT_POPKEY);
+    if (!hk) return;                    /* not a valid key description: keep the old one */
+    if (x->hk) DeleteCxObj(x->hk);
+    x->hk = hk;
+    AttachCxObj(x->broker, hk);
+    strncpy(x->hotkey, key, sizeof x->hotkey - 1);
+    x->hotkey[sizeof x->hotkey - 1] = 0;
+}
+
+static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
+{
+    bc_settings old = x->set;
+    x->set = *st;
+    if (x->gui) {
+        if (st->button != old.button) bc_gui_set_button(x->gui, st->button);
+        if (st->appicon != old.appicon) bc_gui_appicon(x->gui, st->appicon);
+    }
+    if (strcmp(st->hotkey, x->hotkey)) set_hotkey(x, st->hotkey);
+    strcpy(x->set.hotkey, x->hotkey);
+    if (st->local_unit != x->local_unit || st->local_sync != x->local_sync) {
+        mirror_down(x);
+        x->local_unit = st->local_unit;
+        x->local_sync = st->local_sync;
+        mirror_check(x);
+    }
+    if (save) {
+        char text[200];
+        settings_text(&x->set, text);
+        save_setting(x, "settings", text);
+    }
 }
 
 static void gui_action(cx *x, const bc_gui_action *a)
@@ -530,6 +656,39 @@ static void gui_action(cx *x, const bc_gui_action *a)
     }
     case BC_ACT_QUIT:
         x->quit = BC_TRUE;
+        break;
+    case BC_ACT_REMOVE:                 /* a receiver added by hand */
+        if (a->index >= 0 && a->index < x->nrs) {
+            int i, j;
+            for (i = 0; i < x->nman; i++)
+                if (!strcmp(x->man[i].name, x->rs[a->index].name)) {
+                    for (j = i + 1; j < x->nman; j++) x->man[j - 1] = x->man[j];
+                    x->nman--;
+                    save_manual(x);
+                    break;
+                }
+            for (j = a->index + 1; j < x->nrs; j++) x->rs[j - 1] = x->rs[j];
+            x->nrs--;
+        }
+        break;
+    case BC_ACT_FORGET:
+        if (a->index >= 0 && a->index < x->nrs) forget_creds(x->rs[a->index].ip);
+        break;
+    case BC_ACT_FORGET_ALL:
+        forget_all_creds();
+        break;
+    case BC_ACT_SETTINGS:
+        apply_settings(x, &a->settings, a->value != 0);
+        break;
+    case BC_ACT_SAVE_WINDOW:
+        strncpy(x->window, a->text, sizeof x->window - 1);
+        save_setting(x, "window", x->window);
+        break;
+    case BC_ACT_RETRY:
+        if (x->connected[0]) {
+            if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) bc_engine_stop(x->eng);
+            do_connect(x, x->connected);
+        }
         break;
     default:
         break;
@@ -627,6 +786,7 @@ int bc_cx_run(int argc, char **argv)
     }
     hk = HotKey((STRPTR)popkey, x.cxport, EVT_POPKEY);
     if (hk) AttachCxObj(x.broker, hk);
+    x.hk = hk;
     ActivateCxObj(x.broker, 1);
     x.enabled = BC_TRUE;
 
@@ -659,25 +819,34 @@ int bc_cx_run(int argc, char **argv)
         if (load_setting(&x, "volume", v, sizeof v) == 0) x.volume = atoi(v);
         if (load_setting(&x, "mirror", v, sizeof v) == 0) x.mirror_on = v[0] == '1';
     }
-    {   /* mirror mode: LOCALUNIT=0..3 (the AHI unit set to the local card), LOCALDELAY=SYNC|DIRECT */
+    {   /* the settings: tooltypes first (LOCALUNIT=0..3, LOCALDELAY=SYNC|DIRECT,
+         * BUTTON, APPICON, RECEIVER=LAST, CX_POPKEY), then what was saved */
         const char *u = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALUNIT", (STRPTR)"");
         const char *d = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALDELAY", (STRPTR)"SYNC");
-        x.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : -1;
-        x.local_sync = !(d[0] == 'D' || d[0] == 'd');
-    }
-    {
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
-        x.gui = bc_gui_open(!(b[0] == 'N' || b[0] == 'n'));
-    }
-    {   /* tooltype APPICON=YES: an icon to drop sound files on */
         const char *ai = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"APPICON", (STRPTR)"NO");
-        if (x.gui && (ai[0] == 'Y' || ai[0] == 'y')) bc_gui_appicon(x.gui, BC_TRUE);
+        const char *rcv0 = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
+        char text[200];
+        x.set.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : -1;
+        x.set.local_sync = !(d[0] == 'D' || d[0] == 'd');
+        x.set.button = !(b[0] == 'N' || b[0] == 'n');
+        x.set.appicon = ai[0] == 'Y' || ai[0] == 'y';
+        x.set.autoconnect = ieq(rcv0, "LAST");
+        strncpy(x.set.hotkey, x.hotkey, sizeof x.set.hotkey - 1);
+        if (load_setting(&x, "settings", text, sizeof text) == 0) settings_parse(&x.set, text);
+        load_setting(&x, "window", x.window, sizeof x.window);
+        x.local_unit = x.set.local_unit;
+        x.local_sync = x.set.local_sync;
+        if (strcmp(x.set.hotkey, x.hotkey)) set_hotkey(&x, x.set.hotkey);
+        strcpy(x.set.hotkey, x.hotkey);
     }
+    x.gui = bc_gui_open(x.set.button);
+    if (x.gui && x.set.appicon) bc_gui_appicon(x.gui, BC_TRUE);
     gui_info(&x);
-    {   /* tooltype RECEIVER=name connects at start (LAST: the last one) */
+    {   /* tooltype RECEIVER=name connects at start; the setting: the last one */
         const char *rcv = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
         char last[64];
-        if (rcv[0] && ieq(rcv, "LAST") && load_setting(&x, "last", last, sizeof last) == 0)
+        if ((x.set.autoconnect || ieq(rcv, "LAST")) && load_setting(&x, "last", last, sizeof last) == 0)
             do_connect(&x, last);
         else if (rcv[0] && !ieq(rcv, "LAST"))
             do_connect(&x, rcv);

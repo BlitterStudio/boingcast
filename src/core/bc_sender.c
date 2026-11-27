@@ -124,6 +124,7 @@ struct bc_sender {
     uint8_t body[2048];
     uint8_t tlv_tmp[1024], tlv_tmp2[1024];
 
+    int fb_missing;             /* feedback requests without an answer: the receiver went away */
     uint8_t backlog[BACKLOG][PKT_MAX];
     uint16_t bl_len[BACKLOG];
     int32_t bl_seq[BACKLOG];
@@ -1317,10 +1318,11 @@ static void handle_response(bc_sender *s, const char *method, int code,
                             const char *head, size_t hl)
 {
     char v[200];
-    if (strcmp(method, "SET_PARAMETER") == 0 || strcmp(method, "FEEDBACK") == 0 ||
-        strcmp(method, "TEARDOWN") == 0)
+    if (strcmp(method, "FEEDBACK") == 0) { s->fb_missing = 0; return; }
+    if (strcmp(method, "SET_PARAMETER") == 0 || strcmp(method, "TEARDOWN") == 0)
         return;
     if (strcmp(method, "POST") == 0) {           /* AP1 /feedback probe */
+        s->fb_missing = 0;
         if (code == 200) { if (!s->t[T_FEEDBACK].active) arm(s, T_FEEDBACK); }
         else disarm(s, T_FEEDBACK);
         return;
@@ -1514,6 +1516,13 @@ static void send_feedback(bc_sender *s)
 {
     if (s->state != BC_ST_STREAMING)
         return;
+    /* a receiver that sleeps or was switched off answers no more: after
+     * about 10 s (AirPlay 2) or two probes (AirPlay 1) the stream ends */
+    if (s->fb_missing >= (s->ap2 ? 5 : 2)) {
+        fail(s, BC_ERR_TIMEOUT, "The receiver stopped answering");
+        return;
+    }
+    s->fb_missing++;
     if (s->ap2) {
         sb b;
         begin_req(s, &b, "POST", "/feedback", "RTSP/1.0");
@@ -1528,6 +1537,7 @@ static void send_feedback(bc_sender *s)
 static void start_streaming(bc_sender *s)
 {
     s->state = BC_ST_STREAMING;
+    s->fb_missing = 0;
     disarm(s, T_TIMEOUT);
     s->start_ts = ntp2ts(s->env->ntp_now(s->env->ctx));
     s->frames_sent = 0;

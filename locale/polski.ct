@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Kod jest ważny tylko przez krótki czas.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Projekt
+; Project
+;
+MSG_MENU_ABOUT
+O BoingCast...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Instrukcja...
+; Manual...
+;
+MSG_MENU_CLOSE
+Zamknij okno
+; Close window
+;
+MSG_MENU_QUIT
+Zakończ
+; Quit
+;
+MSG_MENU_RECEIVERS
+Odbiorniki
+; Receivers
+;
+MSG_MENU_CONNECT
+Połącz
+; Connect
+;
+MSG_MENU_DISCONNECT
+Rozłącz
+; Disconnect
+;
+MSG_MENU_SEARCH
+Szukaj ponownie
+; Search again
+;
+MSG_MENU_ADD
+Dodaj...
+; Add...
+;
+MSG_MENU_REMOVE
+Usuń wpis
+; Remove entry
+;
+MSG_MENU_FORGET
+Zapomnij parowanie
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Odtwarzanie
+; Playback
+;
+MSG_MENU_PLAYFILE
+Odtwórz plik...
+; Play file...
+;
+MSG_MENU_STOP
+Stop
+; Stop
+;
+MSG_MENU_VOLUME
+Głośność
+; Volume
+;
+MSG_MENU_LOUDER
+Głośniej
+; Louder
+;
+MSG_MENU_SOFTER
+Ciszej
+; Softer
+;
+MSG_MENU_MUTE
+Wycisz
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Także na tej Amidze
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Ustawienia
+; Settings
+;
+MSG_MENU_PREFS
+Ustawienia...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Zapamiętaj okno
+; Remember window
+;
+MSG_RECEIVERS
+Odbiorniki
+; Receivers
+;
+MSG_CONNECT
+Połącz
+; Connect
+;
+MSG_DISCONNECT
+Rozłącz
+; Disconnect
+;
+MSG_ADD
+Dodaj...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: ustawienia
+; BoingCast: Settings
+;
+MSG_SET_START
+Przy starcie
+; At start
+;
+MSG_SET_AUTOCONNECT
+Połącz z ostatnim odbiornikiem
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Pokaż przycisk na pasku tytułu
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Ikona na Workbenchu (upuść tu pliki)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Skrót klawiszowy
+; Hotkey
+;
+MSG_SET_LOCAL
+Odtwarzaj też na tej Amidze
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Karta dźwiękowa (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Synchronizacja
+; Timing
+;
+MSG_SET_OFF
+Wył.
+; Off
+;
+MSG_SET_UNIT
+Jednostka %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Zgodnie z odbiornikiem
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Od razu (słuchawki)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Zapomnij wszystkie parowania...
+; Forget all pairings...
+;
+MSG_USE
+Użyj
+; Use
+;
+MSG_KIND_AUTO
+Automatycznie
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+dodany ręcznie
+; added by hand
+;
+MSG_KIND_PAIRED
+sparowany
+; paired
+;
+MSG_ADDR_HINT
+Port i parowanie BoingCast ustali sam.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Czy jest włączony? Na Macu wyłącz i włącz odbiornik AirPlay.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Zapomnieć wszystkie zapisane parowania?\nApple TV znów zapytają o kod.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Zapomnij|Anuluj
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+Odtwórz plik WAV
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+O programie
+; About
+;
+MSG_AE_TAGLINE
+Przesyła dźwięk Amigi do urządzeń AirPlay 2.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+Rdzeń AirPlay: airplay2-sender-cpp, autor Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Części zewnętrzne (szczegóły w NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Brak powiązań z Apple Inc. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+i macOS są znakami towarowymi Apple Inc.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Okno główne: dwuklik na odbiorniku łączy z nim.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Strumień do %s (%s)
+; Streaming to %s (%s)
+;

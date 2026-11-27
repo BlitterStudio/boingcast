@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Koodi on voimassa vain hetken.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Projekti
+; Project
+;
+MSG_MENU_ABOUT
+Tietoja BoingCastista...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Ohje...
+; Manual...
+;
+MSG_MENU_CLOSE
+Sulje ikkuna
+; Close window
+;
+MSG_MENU_QUIT
+Lopeta
+; Quit
+;
+MSG_MENU_RECEIVERS
+Vastaanottimet
+; Receivers
+;
+MSG_MENU_CONNECT
+Yhdistä
+; Connect
+;
+MSG_MENU_DISCONNECT
+Katkaise
+; Disconnect
+;
+MSG_MENU_SEARCH
+Etsi uudelleen
+; Search again
+;
+MSG_MENU_ADD
+Lisää...
+; Add...
+;
+MSG_MENU_REMOVE
+Poista merkintä
+; Remove entry
+;
+MSG_MENU_FORGET
+Unohda paritus
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Toisto
+; Playback
+;
+MSG_MENU_PLAYFILE
+Toista tiedosto...
+; Play file...
+;
+MSG_MENU_STOP
+Pysäytä
+; Stop
+;
+MSG_MENU_VOLUME
+Äänenvoimakkuus
+; Volume
+;
+MSG_MENU_LOUDER
+Kovempaa
+; Louder
+;
+MSG_MENU_SOFTER
+Hiljempaa
+; Softer
+;
+MSG_MENU_MUTE
+Mykistä
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Myös tässä Amigassa
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Asetukset
+; Settings
+;
+MSG_MENU_PREFS
+Asetukset...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Muista ikkuna
+; Remember window
+;
+MSG_RECEIVERS
+Vastaanottimet
+; Receivers
+;
+MSG_CONNECT
+Yhdistä
+; Connect
+;
+MSG_DISCONNECT
+Katkaise
+; Disconnect
+;
+MSG_ADD
+Lisää...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: asetukset
+; BoingCast: Settings
+;
+MSG_SET_START
+Käynnistettäessä
+; At start
+;
+MSG_SET_AUTOCONNECT
+Yhdistä viimeiseen vastaanottimeen
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Näytä painike otsikkopalkissa
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Kuvake Workbenchillä (pudota tiedostot siihen)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Pikanäppäin
+; Hotkey
+;
+MSG_SET_LOCAL
+Soita myös tässä Amigassa
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Äänikortti (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Ajoitus
+; Timing
+;
+MSG_SET_OFF
+Pois
+; Off
+;
+MSG_SET_UNIT
+Yksikkö %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Tahdissa vastaanottimen kanssa
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Heti (kuulokkeet)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Unohda kaikki paritukset...
+; Forget all pairings...
+;
+MSG_USE
+Käytä
+; Use
+;
+MSG_KIND_AUTO
+Automaattinen
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+lisätty käsin
+; added by hand
+;
+MSG_KIND_PAIRED
+paritettu
+; paired
+;
+MSG_ADDR_HINT
+BoingCast selvittää portin ja parituksen itse.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Onko se päällä? Kytke Macissa AirPlay-vastaanotin pois ja takaisin päälle.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Unohdetaanko kaikki tallennetut paritukset?\nApple TV:t kysyvät koodia uudelleen.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Unohda|Peruuta
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+Toista WAV-tiedosto
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+Tietoja
+; About
+;
+MSG_AE_TAGLINE
+Soittaa Amigan äänen AirPlay 2 -laitteissa.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+AirPlay-ydin: airplay2-sender-cpp, tekijä Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Kolmansien osapuolten osat (ks. NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Ei yhteydessä Apple Inc:iin. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+ja macOS ovat Apple Inc:n tavaramerkkejä.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Pääikkuna: kaksoisnapsautus vastaanottimeen yhdistää.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Suoratoisto: %s (%s)
+; Streaming to %s (%s)
+;

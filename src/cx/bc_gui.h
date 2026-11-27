@@ -1,7 +1,8 @@
 /* bc_gui.h - BoingCast's Workbench frontend (GadTools only, OS 3.0+):
- * title-bar button, receiver popup, PIN / pairing / address requesters,
- * error requesters, Tools menu item and the About window. The GUI only
- * reports what the user did (bc_gui_action); bc_cx.c carries it out. */
+ * title-bar button, the main window (resizable, with menus), settings,
+ * PIN / pairing / add-receiver requesters, error requesters, Tools menu
+ * item, AppIcon and the About window. The GUI only reports what the user
+ * did (bc_gui_action); bc_cx.c carries it out. */
 #ifndef BC_GUI_H
 #define BC_GUI_H
 
@@ -10,17 +11,34 @@
 
 typedef enum bc_gui_act {
     BC_ACT_NONE, BC_ACT_CONNECT, BC_ACT_STOP, BC_ACT_SEARCH, BC_ACT_VOLUME,
-    BC_ACT_PIN, BC_ACT_CANCEL_PAIRING, BC_ACT_ADD_RECEIVER, BC_ACT_MIRROR, BC_ACT_PLAY, BC_ACT_QUIT
+    BC_ACT_PIN, BC_ACT_CANCEL_PAIRING, BC_ACT_ADD_RECEIVER, BC_ACT_MIRROR, BC_ACT_PLAY, BC_ACT_QUIT,
+    BC_ACT_REMOVE,              /* index: a receiver added by hand */
+    BC_ACT_FORGET,              /* index: forget its pairing */
+    BC_ACT_FORGET_ALL,          /* forget every pairing */
+    BC_ACT_SETTINGS,            /* settings: new values; value 1 = also save */
+    BC_ACT_SAVE_WINDOW,         /* text: "left top width height" */
+    BC_ACT_RETRY                /* connect again to the last receiver */
 } bc_gui_act;
+
+/* What the settings window edits (tooltypes give the defaults). */
+typedef struct bc_settings {
+    bc_bool autoconnect;        /* connect to the last receiver at start */
+    bc_bool button;             /* the title-bar button */
+    bc_bool appicon;            /* an icon on the Workbench */
+    char hotkey[40];
+    int local_unit;             /* AHI unit for "also play here", -1 off */
+    bc_bool local_sync;         /* in step with the receiver, else at once */
+} bc_settings;
 
 typedef struct bc_gui_action {
     bc_gui_act act;
-    int index;                  /* CONNECT: entry of the list */
-    int value;                  /* VOLUME */
-    char text[64];              /* PIN code; ADD_RECEIVER: name */
+    int index;                  /* CONNECT, REMOVE, FORGET: entry of the list */
+    int value;                  /* VOLUME; MIRROR; SETTINGS: 1 = save */
+    char text[64];              /* PIN code; ADD_RECEIVER: name; SAVE_WINDOW */
     char addr[64];              /* ADD_RECEIVER */
-    int port, kind;             /* ADD_RECEIVER: kind 0 ATV, 1 HomePod/Mac, 2 AP1, 3 AP1 pw */
-    char path[256];             /* PLAY: a file dropped on the AppIcon */
+    int port, kind;             /* ADD_RECEIVER: kind 0 ATV, 1 auto/HomePod/Mac, 2 AP1, 3 AP1 pw */
+    char path[256];             /* PLAY: a file dropped on the AppIcon or chosen */
+    bc_settings settings;       /* SETTINGS */
 } bc_gui_action;
 
 typedef struct bc_gui bc_gui;
@@ -37,7 +55,9 @@ ULONG bc_gui_signals(bc_gui *g);
 /* Handle what arrived; returns 1 and fills a with one action, 0 if none. */
 int bc_gui_handle(bc_gui *g, bc_gui_action *a);
 
-/* State shown by the button, the popup and the About window. */
+#define BC_GUI_MAX 16
+
+/* State shown by the button, the main window and the About window. */
 typedef struct bc_gui_info {
     bc_engine_state state;
     const char *receiver;       /* connected receiver, or NULL */
@@ -45,26 +65,34 @@ typedef struct bc_gui_info {
     int volume;
     const bc_mdns_receiver *list;
     int count, active;          /* active: index of the connected one, -1 */
+    bc_bool paired[BC_GUI_MAX]; /* a stored pairing for list[i] */
     const char *how;            /* how the last search worked */
     const char *hotkey;
     unsigned long packets, retransmits, underruns;
     unsigned long not_sent;     /* refused by the network stack */
     const char *kernels;        /* "chacha=C poly=C mont=C" */
-    int mirror;                 /* -1: no LOCALUNIT set, 0 off, 1 on */
+    int mirror;                 /* -1: no local unit set, 0 off, 1 on */
     const char *mirror_mode;    /* "in sync" / "direct" */
     const char *playing;        /* "playing file m:ss / m:ss to X", or NULL */
+    bc_bool airplay2;           /* the stream is AirPlay 2 */
+    const bc_settings *settings;
+    const char *window;         /* saved "left top width height", or NULL */
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);
 
 void bc_gui_about(bc_gui *g, int page);    /* page 0..3, -1: keep */
-void bc_gui_popup(bc_gui *g);              /* open (or bring to front) */
-/* An icon on the Workbench (tooltype APPICON=YES): a double-click opens the
- * popup, a sound file dropped on it plays (BC_ACT_PLAY). */
+void bc_gui_popup(bc_gui *g);              /* the main window: open (or to front) */
+void bc_gui_set_button(bc_gui *g, bc_bool on);
+/* An icon on the Workbench: a double-click opens the main window, a sound
+ * file dropped on it plays (BC_ACT_PLAY). */
 void bc_gui_appicon(bc_gui *g, bc_bool on);
 void bc_gui_ask_pin(bc_gui *g, const char *receiver);
 void bc_gui_pairing(bc_gui *g, const char *receiver, int percent);   /* percent < 0 closes */
 void bc_gui_error(bc_gui *g, int msg_id, const char *detail);
-void bc_gui_close_windows(bc_gui *g);
-void bc_gui_address(bc_gui *g);            /* the Add receiver window */      /* all but the button (look tests) */
+/* An error after which connecting again may help: Retry | OK. */
+void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail);
+void bc_gui_settings(bc_gui *g);           /* the settings window */
+void bc_gui_close_windows(bc_gui *g);      /* all but the button (look tests) */
+void bc_gui_address(bc_gui *g);            /* the Add receiver window */
 
 #endif

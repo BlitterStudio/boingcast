@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Ο κωδικός ισχύει για λίγο.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Έργο
+; Project
+;
+MSG_MENU_ABOUT
+Σχετικά με BoingCast...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Εγχειρίδιο...
+; Manual...
+;
+MSG_MENU_CLOSE
+Κλείσιμο παραθύρου
+; Close window
+;
+MSG_MENU_QUIT
+Έξοδος
+; Quit
+;
+MSG_MENU_RECEIVERS
+Δέκτες
+; Receivers
+;
+MSG_MENU_CONNECT
+Σύνδεση
+; Connect
+;
+MSG_MENU_DISCONNECT
+Αποσύνδεση
+; Disconnect
+;
+MSG_MENU_SEARCH
+Νέα αναζήτηση
+; Search again
+;
+MSG_MENU_ADD
+Προσθήκη...
+; Add...
+;
+MSG_MENU_REMOVE
+Αφαίρεση εγγραφής
+; Remove entry
+;
+MSG_MENU_FORGET
+Διαγραφή σύζευξης
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Αναπαραγωγή
+; Playback
+;
+MSG_MENU_PLAYFILE
+Αναπαραγωγή αρχείου...
+; Play file...
+;
+MSG_MENU_STOP
+Διακοπή
+; Stop
+;
+MSG_MENU_VOLUME
+Ένταση
+; Volume
+;
+MSG_MENU_LOUDER
+Δυνατότερα
+; Louder
+;
+MSG_MENU_SOFTER
+Χαμηλότερα
+; Softer
+;
+MSG_MENU_MUTE
+Σίγαση
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Και σε αυτή την Amiga
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Ρυθμίσεις
+; Settings
+;
+MSG_MENU_PREFS
+Ρυθμίσεις...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Απομνημόνευση παραθύρου
+; Remember window
+;
+MSG_RECEIVERS
+Δέκτες
+; Receivers
+;
+MSG_CONNECT
+Σύνδεση
+; Connect
+;
+MSG_DISCONNECT
+Αποσύνδεση
+; Disconnect
+;
+MSG_ADD
+Προσθήκη...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: Ρυθμίσεις
+; BoingCast: Settings
+;
+MSG_SET_START
+Κατά την εκκίνηση
+; At start
+;
+MSG_SET_AUTOCONNECT
+Σύνδεση στον τελευταίο δέκτη
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Εμφάνιση κουμπιού στη γραμμή τίτλου
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Εικονίδιο στο Workbench (ρίξτε αρχεία εκεί)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Συντόμευση
+; Hotkey
+;
+MSG_SET_LOCAL
+Αναπαραγωγή και σε αυτή την Amiga
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Κάρτα ήχου (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Χρονισμός
+; Timing
+;
+MSG_SET_OFF
+Ανενεργό
+; Off
+;
+MSG_SET_UNIT
+Μονάδα %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Συγχρονισμένα με τον δέκτη
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Άμεσα (ακουστικά)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Διαγραφή όλων των συζεύξεων...
+; Forget all pairings...
+;
+MSG_USE
+Χρήση
+; Use
+;
+MSG_KIND_AUTO
+Αυτόματα
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+χειροκίνητη προσθήκη
+; added by hand
+;
+MSG_KIND_PAIRED
+συζευγμένο
+; paired
+;
+MSG_ADDR_HINT
+Τη θύρα και τη σύζευξη τις βρίσκει μόνο του το BoingCast.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Είναι αναμμένο; Σε Mac απενεργοποιήστε και ενεργοποιήστε τον δέκτη AirPlay.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Διαγραφή όλων των αποθηκευμένων συζεύξεων;\nΤα Apple TV θα ζητήσουν ξανά κωδικό.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Διαγραφή|Άκυρο
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+Αναπαραγωγή αρχείου WAV
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+Σχετικά
+; About
+;
+MSG_AE_TAGLINE
+Στέλνει τον ήχο της Amiga σε συσκευές AirPlay 2.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+Πυρήνας AirPlay: airplay2-sender-cpp, Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Τρίτα μέρη (λεπτομέρειες στο NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Χωρίς σχέση με την Apple Inc. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+και macOS είναι εμπορικά σήματα της Apple Inc.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Κύριο παράθυρο: διπλό κλικ σε δέκτη για σύνδεση.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Ροή προς %s (%s)
+; Streaming to %s (%s)
+;

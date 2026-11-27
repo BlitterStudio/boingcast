@@ -180,3 +180,187 @@ This file cannot be played.
 ;
 MSG_PIN_SOON (60//60)
 The code is only valid for a short time.
+;
+MSG_MENU_PROJECT (61//24)
+Project
+;
+MSG_MENU_ABOUT (62//32)
+About BoingCast...
+;
+MSG_MENU_GUIDE (63//32)
+Manual...
+;
+MSG_MENU_CLOSE (64//32)
+Close window
+;
+MSG_MENU_QUIT (65//32)
+Quit
+;
+MSG_MENU_RECEIVERS (66//24)
+Receivers
+;
+MSG_MENU_CONNECT (67//32)
+Connect
+;
+MSG_MENU_DISCONNECT (68//32)
+Disconnect
+;
+MSG_MENU_SEARCH (69//32)
+Search again
+;
+MSG_MENU_ADD (70//32)
+Add...
+;
+MSG_MENU_REMOVE (71//32)
+Remove entry
+;
+MSG_MENU_FORGET (72//32)
+Forget pairing
+;
+MSG_MENU_PLAYBACK (73//24)
+Playback
+;
+MSG_MENU_PLAYFILE (74//32)
+Play file...
+;
+MSG_MENU_STOP (75//32)
+Stop
+;
+MSG_MENU_VOLUME (76//32)
+Volume
+;
+MSG_MENU_LOUDER (77//32)
+Louder
+;
+MSG_MENU_SOFTER (78//32)
+Softer
+;
+MSG_MENU_MUTE (79//32)
+Mute
+;
+MSG_MENU_ALSO_HERE (80//40)
+Also on this Amiga
+;
+MSG_MENU_SETTINGS (81//24)
+Settings
+;
+MSG_MENU_PREFS (82//32)
+Settings...
+;
+MSG_MENU_SNAPSHOT (83//32)
+Remember window
+;
+MSG_RECEIVERS (84//24)
+Receivers
+;
+MSG_CONNECT (85//14)
+Connect
+;
+MSG_DISCONNECT (86//14)
+Disconnect
+;
+MSG_ADD (87//14)
+Add...
+;
+MSG_SET_TITLE (88//40)
+BoingCast: Settings
+;
+MSG_SET_START (89//32)
+At start
+;
+MSG_SET_AUTOCONNECT (90//48)
+Connect to the last receiver
+;
+MSG_SET_BUTTON (91//48)
+Show the button in the title bar
+;
+MSG_SET_APPICON (92//56)
+Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY (93//24)
+Hotkey
+;
+MSG_SET_LOCAL (94//40)
+Also play on this Amiga
+;
+MSG_SET_CARD (95//24)
+Sound card (AHI)
+;
+MSG_SET_TIMING (96//24)
+Timing
+;
+MSG_SET_OFF (97//24)
+Off
+;
+MSG_SET_UNIT (98//48)
+Unit %ld
+;
+MSG_SET_SYNC (99//40)
+In step with the receiver
+;
+MSG_SET_DIRECT (100//40)
+At once (headphones)
+;
+MSG_SET_FORGET_ALL (101//40)
+Forget all pairings...
+;
+MSG_USE (102//12)
+Use
+;
+MSG_KIND_AUTO (103//32)
+Automatic
+;
+MSG_KIND_APPLETV (104//24)
+Apple TV
+;
+MSG_KIND_HOMEPOD (105//24)
+HomePod
+;
+MSG_KIND_MAC (106//24)
+Mac
+;
+MSG_KIND_FIXED (107//24)
+added by hand
+;
+MSG_KIND_PAIRED (108//24)
+paired
+;
+MSG_ADDR_HINT (109//80)
+Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT (110//120)
+Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK (111//120)
+Forget all stored pairings?
+Apple TVs ask for a code again.
+;
+MSG_FORGET_GADGETS (112//32)
+Forget|Cancel
+;
+MSG_PLAY_TITLE (113//40)
+Play a WAV file
+;
+MSG_PAGE_ABOUT (114//24)
+About
+;
+MSG_AE_TAGLINE (115//60)
+Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE (116//60)
+AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD (117//60)
+Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE (118//80)
+Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2 (119//80)
+and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW (120//80)
+Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2 (121//60)
+Streaming to %s (%s)

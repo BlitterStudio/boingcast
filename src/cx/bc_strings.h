@@ -62,7 +62,68 @@
 #define MSG_DIRECT 58
 #define MSG_ERR_FILE 59
 #define MSG_PIN_SOON 60
-#define BC_MSG_COUNT 61
+#define MSG_MENU_PROJECT 61
+#define MSG_MENU_ABOUT 62
+#define MSG_MENU_GUIDE 63
+#define MSG_MENU_CLOSE 64
+#define MSG_MENU_QUIT 65
+#define MSG_MENU_RECEIVERS 66
+#define MSG_MENU_CONNECT 67
+#define MSG_MENU_DISCONNECT 68
+#define MSG_MENU_SEARCH 69
+#define MSG_MENU_ADD 70
+#define MSG_MENU_REMOVE 71
+#define MSG_MENU_FORGET 72
+#define MSG_MENU_PLAYBACK 73
+#define MSG_MENU_PLAYFILE 74
+#define MSG_MENU_STOP 75
+#define MSG_MENU_VOLUME 76
+#define MSG_MENU_LOUDER 77
+#define MSG_MENU_SOFTER 78
+#define MSG_MENU_MUTE 79
+#define MSG_MENU_ALSO_HERE 80
+#define MSG_MENU_SETTINGS 81
+#define MSG_MENU_PREFS 82
+#define MSG_MENU_SNAPSHOT 83
+#define MSG_RECEIVERS 84
+#define MSG_CONNECT 85
+#define MSG_DISCONNECT 86
+#define MSG_ADD 87
+#define MSG_SET_TITLE 88
+#define MSG_SET_START 89
+#define MSG_SET_AUTOCONNECT 90
+#define MSG_SET_BUTTON 91
+#define MSG_SET_APPICON 92
+#define MSG_SET_HOTKEY 93
+#define MSG_SET_LOCAL 94
+#define MSG_SET_CARD 95
+#define MSG_SET_TIMING 96
+#define MSG_SET_OFF 97
+#define MSG_SET_UNIT 98
+#define MSG_SET_SYNC 99
+#define MSG_SET_DIRECT 100
+#define MSG_SET_FORGET_ALL 101
+#define MSG_USE 102
+#define MSG_KIND_AUTO 103
+#define MSG_KIND_APPLETV 104
+#define MSG_KIND_HOMEPOD 105
+#define MSG_KIND_MAC 106
+#define MSG_KIND_FIXED 107
+#define MSG_KIND_PAIRED 108
+#define MSG_ADDR_HINT 109
+#define MSG_ERR_TIMEOUT_HINT 110
+#define MSG_FORGET_ASK 111
+#define MSG_FORGET_GADGETS 112
+#define MSG_PLAY_TITLE 113
+#define MSG_PAGE_ABOUT 114
+#define MSG_AE_TAGLINE 115
+#define MSG_AE_ENGINE 116
+#define MSG_AE_THIRD 117
+#define MSG_AE_APPLE 118
+#define MSG_AE_APPLE2 119
+#define MSG_KEYS_WINDOW 120
+#define MSG_STATE_STREAMING2 121
+#define BC_MSG_COUNT 122
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -127,6 +188,67 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "direct",
     "This file cannot be played.",
     "The code is only valid for a short time.",
+    "Project",
+    "About BoingCast...",
+    "Manual...",
+    "Close window",
+    "Quit",
+    "Receivers",
+    "Connect",
+    "Disconnect",
+    "Search again",
+    "Add...",
+    "Remove entry",
+    "Forget pairing",
+    "Playback",
+    "Play file...",
+    "Stop",
+    "Volume",
+    "Louder",
+    "Softer",
+    "Mute",
+    "Also on this Amiga",
+    "Settings",
+    "Settings...",
+    "Remember window",
+    "Receivers",
+    "Connect",
+    "Disconnect",
+    "Add...",
+    "BoingCast: Settings",
+    "At start",
+    "Connect to the last receiver",
+    "Show the button in the title bar",
+    "Icon on the Workbench (drop files on it)",
+    "Hotkey",
+    "Also play on this Amiga",
+    "Sound card (AHI)",
+    "Timing",
+    "Off",
+    "Unit %ld",
+    "In step with the receiver",
+    "At once (headphones)",
+    "Forget all pairings...",
+    "Use",
+    "Automatic",
+    "Apple TV",
+    "HomePod",
+    "Mac",
+    "added by hand",
+    "paired",
+    "Port and pairing are found out by themselves.",
+    "Is it switched on? On a Mac, switch the AirPlay Receiver off and on.",
+    "Forget all stored pairings?",
+    "Forget|Cancel",
+    "Play a WAV file",
+    "About",
+    "Sends the Amiga's sound to AirPlay 2 receivers.",
+    "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf",
+    "Third-party parts (details in NOTICE):",
+    "Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod",
+    "and macOS are trademarks of Apple Inc.",
+    "Main window: double-click a receiver to connect.",
+    "Streaming to %s (%s)",
 };
 #endif
 

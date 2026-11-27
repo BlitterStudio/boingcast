@@ -243,3 +243,247 @@ MSG_PIN_SOON
 A kód csak rövid ideig érvényes.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Projekt
+; Project
+;
+MSG_MENU_ABOUT
+A BoingCast névjegye...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Kézikönyv...
+; Manual...
+;
+MSG_MENU_CLOSE
+Ablak bezárása
+; Close window
+;
+MSG_MENU_QUIT
+Kilépés
+; Quit
+;
+MSG_MENU_RECEIVERS
+Vevők
+; Receivers
+;
+MSG_MENU_CONNECT
+Kapcsolódás
+; Connect
+;
+MSG_MENU_DISCONNECT
+Bontás
+; Disconnect
+;
+MSG_MENU_SEARCH
+Újrakeresés
+; Search again
+;
+MSG_MENU_ADD
+Hozzáadás...
+; Add...
+;
+MSG_MENU_REMOVE
+Bejegyzés törlése
+; Remove entry
+;
+MSG_MENU_FORGET
+Párosítás elfelejtése
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Lejátszás
+; Playback
+;
+MSG_MENU_PLAYFILE
+Fájl lejátszása...
+; Play file...
+;
+MSG_MENU_STOP
+Állj
+; Stop
+;
+MSG_MENU_VOLUME
+Hangerő
+; Volume
+;
+MSG_MENU_LOUDER
+Hangosabb
+; Louder
+;
+MSG_MENU_SOFTER
+Halkabb
+; Softer
+;
+MSG_MENU_MUTE
+Némítás
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Ezen az Amigán is
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Beállítások
+; Settings
+;
+MSG_MENU_PREFS
+Beállítások...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Ablak megjegyzése
+; Remember window
+;
+MSG_RECEIVERS
+Vevők
+; Receivers
+;
+MSG_CONNECT
+Kapcsolódás
+; Connect
+;
+MSG_DISCONNECT
+Bontás
+; Disconnect
+;
+MSG_ADD
+Hozzáadás...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: beállítások
+; BoingCast: Settings
+;
+MSG_SET_START
+Indításkor
+; At start
+;
+MSG_SET_AUTOCONNECT
+Kapcsolódás az utolsó vevőhöz
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Gomb megjelenítése a címsorban
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Ikon a Workbenchen (ide húzhatók a fájlok)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Gyorsbillentyű
+; Hotkey
+;
+MSG_SET_LOCAL
+Lejátszás ezen az Amigán is
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Hangkártya (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Időzítés
+; Timing
+;
+MSG_SET_OFF
+Ki
+; Off
+;
+MSG_SET_UNIT
+Egység: %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Szinkronban a vevővel
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Azonnal (fejhallgató)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Minden párosítás törlése...
+; Forget all pairings...
+;
+MSG_USE
+Használ
+; Use
+;
+MSG_KIND_AUTO
+Automatikus
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+kézzel megadva
+; added by hand
+;
+MSG_KIND_PAIRED
+párosítva
+; paired
+;
+MSG_ADDR_HINT
+A portot és a párosítást a BoingCast maga deríti ki.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Be van kapcsolva? Macen kapcsolja ki, majd be az AirPlay-vevőt.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Elfelejti az összes mentett párosítást?\nAz Apple TV-k újra kódot kérnek majd.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Töröl|Mégse
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+WAV-fájl lejátszása
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+Névjegy
+; About
+;
+MSG_AE_TAGLINE
+Az Amiga hangját AirPlay 2 eszközökön szólaltatja meg.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Külső részek (részletek: NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Nem kapcsolódik az Apple Inc.-hez. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+és macOS az Apple Inc. védjegyei.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Főablak: dupla kattintás egy vevőn kapcsolódik.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Közvetítés: %s (%s)
+; Streaming to %s (%s)
+;

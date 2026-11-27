@@ -1,6 +1,11 @@
 /* bc_gui.c - BoingCast frontend (see bc_gui.h). GadTools, the screen's font
  * and DrawInfo pens only: themes, VisualPrefs and 3.2 settings draw the
- * frames and gadgets as they draw everything else. */
+ * frames and gadgets as they draw everything else.
+ *
+ * The main window is a normal resizable window with menus: a two-column
+ * receiver list (name, kind), Connect / Disconnect / Search / Add, the
+ * volume, "also play here" and a status line. Its gadgets are laid out
+ * again from the window's size on every IDCMP_NEWSIZE. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -11,13 +16,17 @@
 #include <devices/inputevent.h>
 #include <utility/hooks.h>
 #include <graphics/gfxmacros.h>
+#include <graphics/text.h>
 #include <libraries/gadtools.h>
 #include <libraries/locale.h>
+#include <libraries/asl.h>
 #include <workbench/workbench.h>
 #include <workbench/icon.h>
 #include <workbench/startup.h>
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <devices/clipboard.h>
+#include <devices/ahi.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
@@ -26,6 +35,7 @@
 #include <proto/wb.h>
 #include <proto/icon.h>
 #include <proto/dos.h>
+#include <proto/asl.h>
 #include <clib/alib_protos.h>
 #include <string.h>
 #include <stdio.h>
@@ -42,7 +52,12 @@ struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
 struct LocaleBase *LocaleBase;
 struct Library *WorkbenchBase;
+struct Library *AslBase;             /* only the file requester process opens it */
 extern struct Library *IconBase;     /* opened by bc_cx.c for the tooltypes */
+
+/* ahi.device's AHI_GetAudioAttrsA (LVO -108), for the unit names */
+ULONG bc_ahi_attrs(__reg("a6") struct Library *, __reg("d0") ULONG, __reg("a2") APTR,
+                   __reg("a1") struct TagItem *) = "\tjsr\t-108(a6)";
 
 /* ------------------------------------------------------------ locale */
 
@@ -76,17 +91,30 @@ const char *bc_str(int id)
 
 /* ------------------------------------------------------------ state */
 
-enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_STOP, G_SEARCH, G_ADDRESS, G_ABOUT, G_STATUS,
-       G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_PORT, G_A_KIND, G_A_SAVE,
-       G_A_CANCEL, G_P_CANCEL, G_B_PAGE, G_B_TEXT, G_B_COPY, G_B_CLOSE };
+enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD, G_STATUS,
+       G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_KIND, G_A_SAVE,
+       G_A_CANCEL, G_P_CANCEL, G_B_PAGES, G_B_TEXT, G_B_COPY, G_B_CLOSE,
+       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FORGET,
+       G_S_SAVE, G_S_USE, G_S_CANCEL };
+
+/* menu ids (nm_UserData) */
+enum { M_ABOUT = 1, M_GUIDE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
+       M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SNAPSHOT };
 
 typedef struct win {
     struct Window *w;
     struct Gadget *glist;
 } win;
 
-#define MAX_ITEMS 24
+#define MAX_ITEMS BC_GUI_MAX
 #define ABOUT_LINES 40
+#define ASL_PATH 256
+
+typedef struct asl_msg {
+    struct Message m;
+    char path[ASL_PATH];
+    int ok;
+} asl_msg;
 
 struct bc_gui {
     struct Screen *scr;
@@ -95,29 +123,42 @@ struct bc_gui {
     struct TextAttr *ta;
     UWORD fh;                       /* font height */
     LONG pen_orange, pen_blue, pen_dim, pen_red;
-    bc_bool want_button;
     struct Window *button;
     WORD bx, bw, bh;
     struct BitMap *bar_bg;          /* the title bar under the button */
-    win popup, pin, pairing, addr, about;
+    win main, pin, pairing, addr, about, set;
+    struct Menu *menus;
     struct Gadget *g_list, *g_volume, *g_mirror, *g_status, *g_pin, *g_a_name, *g_a_addr,
-                  *g_a_port, *g_a_kind, *g_p_text, *g_b_text, *g_b_page;
+                  *g_a_kind, *g_p_text, *g_b_text, *g_b_pages, *g_s[8];
     struct List items;
-    struct Node nodes[MAX_ITEMS];
-    char labels[MAX_ITEMS][96];
-    struct List lines;
-    struct Node line_nodes[ABOUT_LINES];
+    struct Node nodes[MAX_ITEMS + 2];
+    char labels[MAX_ITEMS + 2][96];
+    struct Hook lv_hook;
+    int sel;                        /* selected entry, -1 */
+    ULONG click_s, click_m;         /* the last click on the list, for double-clicks */
+    WORD geo[4];                    /* main window: left, top, inner width, inner height */
+    bc_bool have_geo;
+    struct List lines, pages;
+    struct Node line_nodes[ABOUT_LINES], page_nodes[4];
     char line_text[ABOUT_LINES][80];
     int about_page;
-    struct MsgPort *appport;
-    struct Window *err_w;          /* open error requester (not modal) */
+    WORD about_tw;                  /* About text width; longer lines wrap at a space */
+    WORD about_head;                /* height of the About header */
+    struct MsgPort *appport, *asl_port;
+    bc_bool asl_busy;
+    asl_msg asl;
+    struct Window *err_w;           /* open error requester (not modal) */
+    bc_bool err_retry;
     struct AppMenuItem *menu;
     struct AppIcon *appicon;
     struct DiskObject *icon;
     bc_gui_info info;
-    char status[120], pin_for[64], pair_text[120], pin_hint[2][100];
+    bc_settings set_edit;           /* what the settings window shows */
+    char unit_names[5][48];
+    const char *unit_labels[6], *timing_labels[3], *kind_labels[5];
+    char status[160], pin_for[64], pair_text[120], pin_hint[2][100];
     WORD pin_hw, pin_hh;
-    int pair_pct;
+    int pair_pct, mute_from;
     bc_gui_action pending;
     bc_bool have_pending;
 };
@@ -136,6 +177,14 @@ static WORD tlen(bc_gui *g, const char *s)
     w = (WORD)TextLength(&rp, (STRPTR)s, (UWORD)strlen(s));
     CloseFont(f);
     return w;
+}
+
+static WORD maxlen(bc_gui *g, const char **s, int n)
+{
+    WORD m = 0;
+    int i;
+    for (i = 0; i < n; i++) { WORD t = tlen(g, s[i]); if (t > m) m = t; }
+    return m;
 }
 
 static void close_win(win *x)
@@ -185,13 +234,14 @@ static void ng_init(bc_gui *g, struct NewGadget *ng, WORD l, WORD t, WORD w, WOR
     ng->ng_VisualInfo = g->vi;
 }
 
-/* ------------------------------------------------------------ button */
+static const char *gadget_text(struct Gadget *gad)
+{
+    return (const char *)((struct StringInfo *)gad->SpecialInfo)->Buffer;
+}
 
-/* The speaker is drawn from its geometry at the bar's height (bc_glyph.c),
- * over a copy of the title bar taken before the button opened, so themed
- * and gradient bars show through. Body in the bar's text pen, lit waves in
- * the state colour, the others dim. */
-typedef struct glyph_ctx { struct RastPort *rp; LONG pen[4]; } glyph_ctx;
+/* ------------------------------------------------------------ the ball */
+
+typedef struct glyph_ctx { struct RastPort *rp; LONG pen[BC_INK_COUNT]; } glyph_ctx;
 
 static void glyph_fill(void *c, int x0, int y0, int x1, int y1, int ink)
 {
@@ -207,47 +257,64 @@ static UWORD ink(LONG pen, UWORD bg, UWORD fallback)
     return (UWORD)(pen >= 0 && (UWORD)pen != bg ? pen : fallback);
 }
 
+/* the ball's inks on a background pen: outline in the text pen, blue and
+ * white squares, rings lit in the state colour */
+static void ball_inks(bc_gui *g, glyph_ctx *k, UWORD bg, UWORD text, UWORD lit)
+{
+    UWORD *pens = g->dri->dri_Pens;
+    k->pen[BC_INK_BODY] = text;
+    k->pen[BC_INK_BALL_A] = ink(g->pen_blue, bg, ink(pens[FILLPEN], bg, text));
+    k->pen[BC_INK_BALL_B] = pens[SHINEPEN];
+    k->pen[BC_INK_WAVE] = lit;
+    k->pen[BC_INK_DIM] = ink(g->pen_dim, bg, bg);           /* may vanish: fine */
+    k->pen[BC_INK_CROSS] = ink(g->pen_red, bg, text);
+}
+
+/* ------------------------------------------------------------ button */
+
+/* The ball is drawn from its geometry at the bar's height (bc_glyph.c),
+ * over a copy of the title bar taken before the button opened, so themed
+ * and gradient bars show through. */
 static void draw_button(bc_gui *g, bc_bool pressed)
 {
     struct RastPort *rp;
-    UWORD *pens;
+    UWORD *pens, lit, bg;
     glyph_ctx k;
     int waves, gh, gw;
     if (!g->button) return;
     rp = g->button->RPort;
     pens = g->dri->dri_Pens;
+    bg = pens[BARBLOCKPEN];
     if (g->bar_bg)
         BltBitMapRastPort(g->bar_bg, 0, 0, rp, 0, 0, g->bw, g->bh, 0xC0);
     else {
-        SetAPen(rp, pens[BARBLOCKPEN]);
+        SetAPen(rp, bg);
         RectFill(rp, 0, 0, (WORD)(g->bw - 1), (WORD)(g->bh - 1));
     }
     if (pressed)
         DrawBevelBox(rp, 0, 0, g->bw, g->bh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
-    k.rp = rp;
-    k.pen[BC_INK_BODY] = pens[BARDETAILPEN];
-    k.pen[BC_INK_DIM] = ink(g->pen_dim, pens[BARBLOCKPEN], pens[BARBLOCKPEN]);   /* may vanish: fine */
-    k.pen[BC_INK_CROSS] = ink(g->pen_red, pens[BARBLOCKPEN], pens[BARDETAILPEN]);
     switch (g->info.state) {
     case BC_ENG_STREAMING:
-        k.pen[BC_INK_WAVE] = ink(g->pen_blue, pens[BARBLOCKPEN], ink(pens[FILLPEN], pens[BARBLOCKPEN], pens[BARDETAILPEN]));
-        waves = 3; break;
+        lit = ink(g->pen_blue, bg, ink(pens[FILLPEN], bg, pens[BARDETAILPEN])); waves = 3; break;
     case BC_ENG_CONNECTING: case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN:
-        k.pen[BC_INK_WAVE] = ink(g->pen_orange, pens[BARBLOCKPEN], pens[BARDETAILPEN]); waves = 2; break;
+        lit = ink(g->pen_orange, bg, pens[BARDETAILPEN]); waves = 2; break;
     case BC_ENG_FAILED:
-        k.pen[BC_INK_WAVE] = k.pen[BC_INK_CROSS]; waves = -1; break;
+        lit = ink(g->pen_red, bg, pens[BARDETAILPEN]); waves = -1; break;
     default:
-        k.pen[BC_INK_WAVE] = pens[BARDETAILPEN]; waves = 1; break;
+        lit = pens[BARDETAILPEN]; waves = 1; break;
     }
+    k.rp = rp;
+    ball_inks(g, &k, bg, pens[BARDETAILPEN], lit);
     gh = g->bh - 2;
     gw = bc_glyph_width(gh);
-    bc_glyph_speaker((g->bw - gw) / 2, 1, gh, waves, glyph_fill, &k);
+    bc_glyph_ball((g->bw - gw) / 2, 1, gh, waves, glyph_fill, &k);
 }
 
 static void open_button(bc_gui *g)
 {
     struct Gadget *sg;
     WORD depth_left = g->scr->Width;
+    if (g->button) return;
     for (sg = g->scr->FirstGadget; sg; sg = sg->NextGadget)
         if ((sg->GadgetType & GTYP_SYSTYPEMASK) == GTYP_SDEPTH)
             depth_left = (WORD)((sg->Flags & GFLG_RELRIGHT) ? g->scr->Width + sg->LeftEdge : sg->LeftEdge);
@@ -255,10 +322,12 @@ static void open_button(bc_gui *g)
     g->bw = (WORD)(bc_glyph_width(g->bh - 2) + 6);
     g->bx = (WORD)(depth_left - g->bw);
     /* keep what the bar looks like there (theme, gradient, pattern) */
-    g->bar_bg = AllocBitMap((ULONG)g->bw, (ULONG)g->bh, (ULONG)GetBitMapAttr(g->scr->RastPort.BitMap, BMA_DEPTH),
-                            0, g->scr->RastPort.BitMap);
-    if (g->bar_bg)
-        BltBitMap(g->scr->RastPort.BitMap, g->bx, 0, g->bar_bg, 0, 0, g->bw, g->bh, 0xC0, 0xFF, NULL);
+    if (!g->bar_bg) {
+        g->bar_bg = AllocBitMap((ULONG)g->bw, (ULONG)g->bh, (ULONG)GetBitMapAttr(g->scr->RastPort.BitMap, BMA_DEPTH),
+                                0, g->scr->RastPort.BitMap);
+        if (g->bar_bg)
+            BltBitMap(g->scr->RastPort.BitMap, g->bx, 0, g->bar_bg, 0, 0, g->bw, g->bh, 0xC0, 0xFF, NULL);
+    }
     g->button = OpenWindowTags(NULL,
         WA_PubScreen, (ULONG)g->scr,
         WA_Left, g->bx, WA_Top, 0, WA_Width, g->bw, WA_Height, g->bh,
@@ -266,20 +335,55 @@ static void open_button(bc_gui *g)
         WA_SimpleRefresh, TRUE, WA_NoCareRefresh, TRUE,
         WA_IDCMP, IDCMP_MOUSEBUTTONS,
         TAG_DONE);
-    draw_button(g, BC_FALSE);
+    draw_button(g, g->main.w != NULL);
 }
 
-/* ------------------------------------------------------------ popup */
-
-static const char *kind_text(const bc_mdns_receiver *r)
+void bc_gui_set_button(bc_gui *g, bc_bool on)
 {
-    switch (r->auth) {
-    case BC_AUTH_PIN: return bc_str(MSG_KIND_AP2_CODE);
-    case BC_AUTH_TRANSIENT: return bc_str(MSG_KIND_AP2);
-    case BC_AUTH_PASSWORD: return bc_str(MSG_KIND_PASSWORD);
-    case BC_AUTH_LEGACY: return bc_str(MSG_KIND_UNSUPPORTED);
-    default: return bc_str(MSG_KIND_AP1);
+    if (on) { open_button(g); return; }
+    if (g->button) {
+        struct IntuiMessage *m;
+        while ((m = (struct IntuiMessage *)GetMsg(g->button->UserPort)) != NULL) ReplyMsg((struct Message *)m);
+        CloseWindow(g->button);
+        g->button = NULL;
     }
+}
+
+/* ------------------------------------------------------------ list texts */
+
+static int lower_starts(const char *s, const char *p)
+{
+    while (*p) {
+        char c = *s++;
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        if (c != *p++) return 0;
+    }
+    return 1;
+}
+
+static int contains(const char *s, const char *p)
+{
+    size_t n = strlen(p);
+    for (; *s; s++) if (!strncmp(s, p, n)) return 1;
+    return 0;
+}
+
+/* what kind of device: from the model mDNS reports, else the protocol */
+static void kind_text(bc_gui *g, int i, char *out)
+{
+    const bc_mdns_receiver *r = &g->info.list[i];
+    const char *k;
+    if (!strcmp(r->model, "manual") || !strcmp(r->model, "address")) k = bc_str(MSG_KIND_FIXED);
+    else if (contains(r->model, "AppleTV")) k = bc_str(MSG_KIND_APPLETV);
+    else if (contains(r->model, "AudioAccessory") || contains(r->model, "HomePod")) k = bc_str(MSG_KIND_HOMEPOD);
+    else if (lower_starts(r->model, "mac") || lower_starts(r->model, "imac")) k = bc_str(MSG_KIND_MAC);
+    else if (r->auth == BC_AUTH_PASSWORD) k = bc_str(MSG_KIND_PASSWORD);
+    else if (r->auth == BC_AUTH_LEGACY) k = bc_str(MSG_KIND_UNSUPPORTED);
+    else k = r->airplay2 ? bc_str(MSG_KIND_AP2) : bc_str(MSG_KIND_AP1);
+    if (i < MAX_ITEMS && g->info.paired[i])
+        sprintf(out, "%.30s, %.20s", k, bc_str(MSG_KIND_PAIRED));
+    else
+        sprintf(out, "%.40s", k);
 }
 
 static void build_items(bc_gui *g)
@@ -287,19 +391,86 @@ static void build_items(bc_gui *g)
     int i, n = g->info.count < MAX_ITEMS ? g->info.count : MAX_ITEMS;
     NewList(&g->items);
     for (i = 0; i < n; i++) {
-        sprintf(g->labels[i], "%s %.40s  (%.20s)", i == g->info.active ? "*" : " ",
-                g->info.list[i].name, kind_text(&g->info.list[i]));
+        strncpy(g->labels[i], g->info.list[i].name, sizeof g->labels[i] - 1);
+        g->labels[i][sizeof g->labels[i] - 1] = 0;
         g->nodes[i].ln_Name = g->labels[i];
         AddTail(&g->items, &g->nodes[i]);
     }
     if (!n) {                           /* offer the way out (how it searched: About, page 3) */
         strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
-        sprintf(g->labels[1], "  -> %.80s", bc_str(MSG_ADDRESS));
+        sprintf(g->labels[1], "  -> %.80s", bc_str(MSG_ADD));
         g->nodes[0].ln_Name = g->labels[0];
         g->nodes[1].ln_Name = g->labels[1];
         AddTail(&g->items, &g->nodes[0]);
         AddTail(&g->items, &g->nodes[1]);
     }
+    if (g->sel >= n) g->sel = -1;
+}
+
+/* Two columns in the list: the name on the left (cut with "..." when it does
+ * not fit), the kind on the right. GadTools calls this for every row. */
+static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node, __reg("a1") struct LVDrawMsg *msg)
+{
+    bc_gui *g = (bc_gui *)h->h_Data;
+    struct RastPort *rp;
+    UWORD *pens;
+    struct TextExtent te;
+    WORD l, t, r, b, y, kx;
+    int i, sel;
+    char kind[64];
+    const char *name;
+    UWORD fg, dim, bg;
+    if (msg->lvdm_MethodID != LV_DRAW) return LVCB_UNKNOWN;
+    rp = msg->lvdm_RastPort;
+    pens = msg->lvdm_DrawInfo->dri_Pens;
+    l = msg->lvdm_Bounds.MinX; t = msg->lvdm_Bounds.MinY;
+    r = msg->lvdm_Bounds.MaxX; b = msg->lvdm_Bounds.MaxY;
+    sel = msg->lvdm_State == LVR_SELECTED || msg->lvdm_State == LVR_SELECTEDDISABLED;
+    bg = sel ? pens[FILLPEN] : pens[BACKGROUNDPEN];
+    fg = sel ? pens[FILLTEXTPEN] : pens[TEXTPEN];
+    dim = sel ? pens[FILLTEXTPEN] : (pens[SHADOWPEN] != bg ? pens[SHADOWPEN] : pens[TEXTPEN]);
+    SetAPen(rp, bg);
+    RectFill(rp, l, t, r, b);
+    SetDrMd(rp, JAM1);
+    y = (WORD)(t + ((b - t + 1) - rp->TxHeight) / 2 + rp->TxBaseline);
+    i = (int)(node - g->nodes);
+    name = node->ln_Name;
+    kx = r;
+    if (i >= 0 && i < g->info.count && i < MAX_ITEMS) {
+        WORD kw;
+        kind_text(g, i, kind);
+        kw = (WORD)TextLength(rp, (STRPTR)kind, (UWORD)strlen(kind));
+        kx = (WORD)(r - 4 - kw);
+        if (kx < l + (r - l) / 2) kx = (WORD)(l + (r - l) / 2);
+        SetAPen(rp, dim);
+        Move(rp, kx, y);
+        Text(rp, (STRPTR)kind, (UWORD)TextFit(rp, (STRPTR)kind, (UWORD)strlen(kind), &te, NULL, 1,
+                                                  (UWORD)(r - kx), (UWORD)(b - t + 1)));
+        kx = (WORD)(kx - 10);
+    }
+    {
+        WORD x = (WORD)(l + 4), avail;
+        UWORD n = (UWORD)strlen(name), fit;
+        SetAPen(rp, fg);
+        if (i >= 0 && i == g->info.active) {            /* the connected one */
+            SetSoftStyle(rp, FSF_BOLD, AskSoftStyle(rp));
+        }
+        avail = (WORD)(kx - x);
+        if (avail < 0) avail = 0;
+        fit = (UWORD)TextFit(rp, (STRPTR)name, n, &te, NULL, 1, (UWORD)avail, (UWORD)(b - t + 1));
+        Move(rp, x, y);
+        if (fit < n) {
+            WORD dots = (WORD)TextLength(rp, (STRPTR)"...", 3);
+            fit = (UWORD)TextFit(rp, (STRPTR)name, n, &te, NULL, 1, (UWORD)(avail > dots ? avail - dots : 0),
+                                 (UWORD)(b - t + 1));
+            Text(rp, (STRPTR)name, fit);
+            Text(rp, (STRPTR)"...", 3);
+        } else {
+            Text(rp, (STRPTR)name, n);
+        }
+        SetSoftStyle(rp, FS_NORMAL, AskSoftStyle(rp));
+    }
+    return LVCB_OK;
 }
 
 static void status_text(bc_gui *g)
@@ -310,107 +481,310 @@ static void status_text(bc_gui *g)
     case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN: sprintf(g->status, bc_str(MSG_STATE_PAIRING), who); break;
     case BC_ENG_STREAMING:
         if (g->info.playing) { strncpy(g->status, g->info.playing, sizeof g->status - 1); g->status[sizeof g->status - 1] = 0; }
-        else sprintf(g->status, bc_str(MSG_STATE_STREAMING), who);
+        else sprintf(g->status, bc_str(MSG_STATE_STREAMING2), who, g->info.airplay2 ? "AirPlay 2" : "AirPlay 1");
         break;
     case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), g->info.error ? g->info.error : ""); break;
     default: strcpy(g->status, bc_str(MSG_STATE_IDLE)); break;
     }
 }
 
-void bc_gui_popup(bc_gui *g)
+/* ------------------------------------------------------------ menus */
+
+static struct NewMenu main_menu[] = {
+    { NM_TITLE, NULL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"?", 0, 0, (APTR)M_ABOUT },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_GUIDE },
+    {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"W", 0, 0, (APTR)M_CLOSE },
+    {  NM_ITEM, NULL, (STRPTR)"Q", 0, 0, (APTR)M_QUIT },
+    { NM_TITLE, NULL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"C", 0, 0, (APTR)M_CONNECT },
+    {  NM_ITEM, NULL, (STRPTR)"D", 0, 0, (APTR)M_DISCONNECT },
+    {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"R", 0, 0, (APTR)M_SEARCH },
+    {  NM_ITEM, NULL, (STRPTR)"N", 0, 0, (APTR)M_ADD },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_REMOVE },
+    {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_FORGET },
+    { NM_TITLE, NULL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"P", 0, 0, (APTR)M_PLAYFILE },
+    {  NM_ITEM, NULL, (STRPTR)"S", 0, 0, (APTR)M_STOP },
+    {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, 0, 0, 0, 0 },
+    {   NM_SUB, NULL, (STRPTR)"+", 0, 0, (APTR)M_LOUDER },
+    {   NM_SUB, NULL, (STRPTR)"-", 0, 0, (APTR)M_SOFTER },
+    {   NM_SUB, NULL, (STRPTR)"M", 0, 0, (APTR)M_MUTE },
+    {  NM_ITEM, NULL, (STRPTR)"L", CHECKIT | MENUTOGGLE, 0, (APTR)M_ALSO },
+    { NM_TITLE, NULL, 0, 0, 0, 0 },
+    {  NM_ITEM, NULL, (STRPTR)"E", 0, 0, (APTR)M_PREFS },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_SNAPSHOT },
+    {   NM_END, NULL, 0, 0, 0, 0 }
+};
+
+static void make_menus(bc_gui *g)
+{
+    static const int text[] = {
+        MSG_MENU_PROJECT, MSG_MENU_ABOUT, MSG_MENU_GUIDE, -1, MSG_MENU_CLOSE, MSG_MENU_QUIT,
+        MSG_MENU_RECEIVERS, MSG_MENU_CONNECT, MSG_MENU_DISCONNECT, -1, MSG_MENU_SEARCH, MSG_MENU_ADD,
+        MSG_MENU_REMOVE, -1, MSG_MENU_FORGET,
+        MSG_MENU_PLAYBACK, MSG_MENU_PLAYFILE, MSG_MENU_STOP, -1, MSG_MENU_VOLUME, MSG_MENU_LOUDER,
+        MSG_MENU_SOFTER, MSG_MENU_MUTE, MSG_MENU_ALSO_HERE,
+        MSG_MENU_SETTINGS, MSG_MENU_PREFS, MSG_MENU_SNAPSHOT };
+    int i;
+    if (g->menus) return;
+    for (i = 0; main_menu[i].nm_Type != NM_END; i++)
+        if (text[i] >= 0) main_menu[i].nm_Label = (STRPTR)bc_str(text[i]);
+    g->menus = CreateMenus(main_menu, GTMN_FrontPen, 0, TAG_DONE);
+    if (g->menus && !LayoutMenus(g->menus, g->vi, GTMN_NewLookMenus, TRUE, TAG_DONE)) {
+        FreeMenus(g->menus);
+        g->menus = NULL;
+    }
+}
+
+static struct MenuItem *find_item(bc_gui *g, ULONG id)
+{
+    struct Menu *m;
+    struct MenuItem *it, *sub;
+    for (m = g->menus; m; m = m->NextMenu)
+        for (it = m->FirstItem; it; it = it->NextItem) {
+            if ((ULONG)GTMENUITEM_USERDATA(it) == id) return it;
+            for (sub = it->SubItem; sub; sub = sub->NextItem)
+                if ((ULONG)GTMENUITEM_USERDATA(sub) == id) return sub;
+        }
+    return NULL;
+}
+
+static void set_item(bc_gui *g, ULONG id, bc_bool enabled, int checked)
+{
+    struct MenuItem *it = find_item(g, id);
+    if (!it) return;
+    if (enabled) it->Flags |= ITEMENABLED; else it->Flags &= ~ITEMENABLED;
+    if (checked >= 0) {
+        if (checked) it->Flags |= CHECKED; else it->Flags &= ~CHECKED;
+    }
+}
+
+/* menu items that depend on the state and the selection */
+static void update_menus(bc_gui *g)
+{
+    bc_bool streaming = g->info.state != BC_ENG_IDLE && g->info.state != BC_ENG_FAILED;
+    bc_bool have = g->sel >= 0 && g->sel < g->info.count;
+    bc_bool manual = have && (!strcmp(g->info.list[g->sel].model, "manual"));
+    if (!g->menus) return;
+    if (g->main.w) ClearMenuStrip(g->main.w);
+    set_item(g, M_CONNECT, have, -1);
+    set_item(g, M_DISCONNECT, streaming, -1);
+    set_item(g, M_STOP, streaming, -1);
+    set_item(g, M_REMOVE, manual, -1);
+    set_item(g, M_FORGET, have && g->sel < MAX_ITEMS && g->info.paired[g->sel], -1);
+    set_item(g, M_ALSO, g->info.mirror >= 0, g->info.mirror == 1);
+    if (g->main.w) ResetMenuStrip(g->main.w, g->menus);
+}
+
+/* ------------------------------------------------------------ main window */
+
+static const char *button_text(int i)
+{
+    static const int ids[4] = { MSG_CONNECT, MSG_DISCONNECT, MSG_SEARCH, MSG_ADD };
+    return bc_str(ids[i]);
+}
+
+static WORD button_w(bc_gui *g)
+{
+    const char *b[4];
+    int i;
+    for (i = 0; i < 4; i++) b[i] = button_text(i);
+    return (WORD)(maxlen(g, b, 4) + 20);
+}
+
+/* inner sizes: the smallest that still shows three list rows */
+static void main_min(bc_gui *g, WORD *iw, WORD *ih)
+{
+    WORD bw = button_w(g);
+    *iw = (WORD)(2 * bw + 6 + 8);
+    if (*iw < 26 * 8) *iw = 26 * 8;
+    *ih = (WORD)(4 + 3 * (g->fh + 2) + 6 + (g->fh + 6) + 6 + (g->fh + 4) + 6 +
+                 (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) + (g->fh + 6) + 4);
+}
+
+static void layout_main(bc_gui *g, WORD iw, WORD ih)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    WORD w, bw, lh, top, x;
-    const char *b[4];
-    int i;
-    if (g->popup.w) { WindowToFront(g->popup.w); ActivateWindow(g->popup.w); return; }
+    WORD bw = button_w(g), y, lh, x, vlw, nb, i, slot;
+    WORD rows_below = (WORD)((g->fh + 6) + 6 + (g->fh + 4) + 6 + (g->info.mirror >= 0 ? (g->fh + 4) + 6 : 0) +
+                             (g->fh + 6) + 4);
+    static char level_fmt[12];
+    gad = CreateContext(&g->main.glist);
+    g->lv_hook.h_Entry = (HOOKFUNC)lv_render;
+    g->lv_hook.h_Data = g;
+    build_items(g);
+    lh = (WORD)(ih - 4 - rows_below);
+    if (lh < 3 * (g->fh + 2) + 4) lh = (WORD)(3 * (g->fh + 2) + 4);
+    ng_init(g, &ng, 4, 4, (WORD)(iw - 8), lh, NULL, G_LIST, 0);
+    g->g_list = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->items,
+                                   GTLV_ShowSelected, 0, GTLV_Selected, (ULONG)(LONG)g->sel,
+                                   GTLV_CallBack, (ULONG)&g->lv_hook, GTLV_MaxPen, 7,
+                                   GTLV_ItemHeight, g->fh + 2, TAG_DONE);
+    y = (WORD)(4 + lh + 6);
+    /* buttons: four when they fit, else Connect/Disconnect and Search */
+    nb = (WORD)((iw - 8 + 6) / (bw + 6) >= 4 ? 4 : 2);
+    slot = (WORD)((iw - 8 - (nb - 1) * 6) / nb);
+    for (i = 0; i < nb; i++) {
+        int which = nb == 4 ? i : (i == 0 ? (g->info.state == BC_ENG_IDLE ? 0 : 1) : 2);
+        bc_bool off = (which == 0 && g->sel < 0) || (which == 1 && g->info.state == BC_ENG_IDLE);
+        ng_init(g, &ng, (WORD)(4 + i * (slot + 6)), y, slot, (WORD)(g->fh + 6), button_text(which),
+                (UWORD)(G_CONNECT + which), PLACETEXT_IN);
+        gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, off, TAG_DONE);
+    }
+    y = (WORD)(y + g->fh + 6 + 6);
+    vlw = (WORD)(tlen(g, bc_str(MSG_VOLUME)) + 12);
+    strcpy(level_fmt, "%3ld %%");
+    x = (WORD)(tlen(g, "100 %") + 12);
+    ng_init(g, &ng, (WORD)(4 + vlw), y, (WORD)(iw - 8 - vlw - x), (WORD)(g->fh + 4), bc_str(MSG_VOLUME), G_VOLUME,
+            PLACETEXT_LEFT);
+    g->g_volume = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, 0, GTSL_Max, 100,
+                                     GTSL_Level, g->info.volume, GTSL_LevelFormat, (ULONG)level_fmt,
+                                     GTSL_MaxLevelLen, 5, GTSL_LevelPlace, PLACETEXT_RIGHT,
+                                     GA_RelVerify, TRUE, TAG_DONE);
+    y = (WORD)(y + g->fh + 4 + 6);
+    if (g->info.mirror >= 0) {          /* only when a local AHI unit is set */
+        static char label[64];
+        sprintf(label, "%.40s (%.20s)", bc_str(MSG_ALSO_HERE), g->info.mirror_mode ? g->info.mirror_mode : "");
+        ng_init(g, &ng, 4, y, 26, (WORD)(g->fh + 4), label, G_MIRROR, PLACETEXT_RIGHT);
+        g->g_mirror = gad = CreateGadget(CHECKBOX_KIND, gad, &ng, GTCB_Checked, g->info.mirror == 1,
+                                         GTCB_Scaled, TRUE, TAG_DONE);
+        y = (WORD)(y + g->fh + 4 + 6);
+    } else {
+        g->g_mirror = NULL;
+    }
+    status_text(g);
+    ng_init(g, &ng, 4, y, (WORD)(iw - 8), (WORD)(g->fh + 6), NULL, G_STATUS, 0);
+    g->g_status = gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)g->status, GTTX_Border, TRUE,
+                                     GTTX_Clipped, TRUE, TAG_DONE);
+}
+
+static void inner_size(struct Window *w, WORD *iw, WORD *ih)
+{
+    *iw = (WORD)(w->Width - w->BorderLeft - w->BorderRight);
+    *ih = (WORD)(w->Height - w->BorderTop - w->BorderBottom);
+}
+
+/* the window got a new size: all gadgets again, from the new size */
+static void relayout_main(bc_gui *g)
+{
+    struct Window *w = g->main.w;
+    WORD iw, ih;
+    if (!w) return;
+    inner_size(w, &iw, &ih);
+    RemoveGList(w, g->main.glist, -1);
+    FreeGadgets(g->main.glist);
+    g->main.glist = NULL;
+    SetAPen(w->RPort, g->dri->dri_Pens[BACKGROUNDPEN]);
+    RectFill(w->RPort, w->BorderLeft, w->BorderTop, (WORD)(w->Width - w->BorderRight - 1),
+             (WORD)(w->Height - w->BorderBottom - 1));
+    layout_main(g, iw, ih);
+    if (g->main.glist) {
+        AddGList(w, g->main.glist, (UWORD)~0, -1, NULL);
+        RefreshGList(g->main.glist, w, NULL, -1);
+        GT_RefreshWindow(w, NULL);
+    }
+    RefreshWindowFrame(w);
+    g->geo[0] = w->LeftEdge; g->geo[1] = w->TopEdge;
+    g->geo[2] = iw; g->geo[3] = ih;
+    g->have_geo = BC_TRUE;
+}
+
+void bc_gui_popup(bc_gui *g)
+{
+    WORD iw, ih, mw, mh, l, t;
+    if (g->main.w) { WindowToFront(g->main.w); ActivateWindow(g->main.w); return; }
     if (g->info.count == 0) {           /* nothing known yet: search when it opens */
         memset(&g->pending, 0, sizeof g->pending);
         g->pending.act = BC_ACT_SEARCH;
         g->have_pending = BC_TRUE;
     }
-    b[0] = bc_str(MSG_STOP); b[1] = bc_str(MSG_SEARCH); b[2] = bc_str(MSG_ADDRESS); b[3] = bc_str(MSG_ABOUT);
-    bw = 0;
-    for (i = 0; i < 4; i++) { WORD t = tlen(g, b[i]); if (t > bw) bw = t; }
-    bw = (WORD)(bw + 16);
-    w = (WORD)(4 * bw + 3 * 4);
-    if (w < 32 * 8) w = 32 * 8;
-    lh = (WORD)(g->fh * 6 + 4);
-    build_items(g);
-    status_text(g);
-    {   /* wide enough for the longest receiver (Macs have long names), at most half the screen */
-        struct Node *n;
-        for (n = g->items.lh_Head; n->ln_Succ; n = n->ln_Succ) {
-            WORD t = (WORD)(tlen(g, n->ln_Name) + 28);
-            if (t > w) w = t;
+    main_min(g, &mw, &mh);
+    if (!g->have_geo && g->info.window) {
+        int v[4];
+        if (sscanf(g->info.window, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+            g->geo[0] = (WORD)v[0]; g->geo[1] = (WORD)v[1]; g->geo[2] = (WORD)v[2]; g->geo[3] = (WORD)v[3];
+            g->have_geo = BC_TRUE;
         }
-        if (tlen(g, g->status) + 8 > w) w = (WORD)(tlen(g, g->status) + 8);
-        if (w > g->scr->Width / 2) w = (WORD)(g->scr->Width / 2);
-        if (w < 4 * bw + 3 * 4) w = (WORD)(4 * bw + 3 * 4);     /* the button row always fits */
     }
-    gad = CreateContext(&g->popup.glist);
-    ng_init(g, &ng, 4, 4, w, lh, NULL, G_LIST, 0);
-    g->g_list = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->items,
-                                   GTLV_ShowSelected, 0, TAG_DONE);
-    top = (WORD)(4 + lh + 4);
-    x = (WORD)(tlen(g, bc_str(MSG_VOLUME)) + 12);
-    ng_init(g, &ng, x, top, (WORD)(w - x - 40), (WORD)(g->fh + 2), bc_str(MSG_VOLUME), G_VOLUME, PLACETEXT_LEFT);
-    g->g_volume = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, 0, GTSL_Max, 100,
-                                     GTSL_Level, g->info.volume, GTSL_LevelFormat, (ULONG)"%3ld",
-                                     GTSL_MaxLevelLen, 3, GTSL_LevelPlace, PLACETEXT_RIGHT,
-                                     GA_RelVerify, TRUE, TAG_DONE);
-    top = (WORD)(top + g->fh + 8);
-    if (g->info.mirror >= 0) {          /* only when a local AHI unit is set */
-        static char label[48];
-        sprintf(label, "%s (%s)", bc_str(MSG_ALSO_HERE), g->info.mirror_mode ? g->info.mirror_mode : "");
-        ng_init(g, &ng, 4, top, 26, (WORD)(g->fh + 3), label, G_MIRROR, PLACETEXT_RIGHT);
-        g->g_mirror = gad = CreateGadget(CHECKBOX_KIND, gad, &ng, GTCB_Checked, g->info.mirror == 1,
-                                         GTCB_Scaled, TRUE, TAG_DONE);
-        top = (WORD)(top + g->fh + 8);
-    } else {
-        g->g_mirror = NULL;
+    if (g->have_geo) {
+        l = g->geo[0]; t = g->geo[1]; iw = g->geo[2]; ih = g->geo[3];
+    } else {                            /* under the button, wide enough for long Mac names */
+        iw = (WORD)(4 * button_w(g) + 3 * 6 + 8);
+        if (iw < tlen(g, "MacBook-Pro-of-Someone (Office)  Mac, paired") + 40)
+            iw = (WORD)(tlen(g, "MacBook-Pro-of-Someone (Office)  Mac, paired") + 40);
+        ih = (WORD)(mh + 3 * (g->fh + 2));
+        l = (WORD)(g->bx + g->bw - iw - 16);
+        t = (WORD)(g->scr->BarHeight + 1);
     }
-    for (i = 0; i < 4; i++) {
-        ng_init(g, &ng, (WORD)(4 + i * (bw + 4)), top, bw, (WORD)(g->fh + 6), b[i], (UWORD)(G_STOP + i), PLACETEXT_IN);
-        gad = CreateGadget(BUTTON_KIND, gad, &ng, GA_Disabled, i == 0 && g->info.state == BC_ENG_IDLE, TAG_DONE);
-    }
-    top = (WORD)(top + g->fh + 10);
-    ng_init(g, &ng, 4, top, w, (WORD)(g->fh + 2), NULL, G_STATUS, 0);
-    g->g_status = gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)g->status, TAG_DONE);
-    if (!gad) { close_win(&g->popup); return; }
-    open_win(g, &g->popup, (WORD)(g->bx + g->bw - w - 8 > 0 ? g->bx + g->bw - w - 8 : 0),
-             (WORD)(g->scr->BarHeight + 1), (WORD)(w + 8), (WORD)(top + g->fh + 6),
-             bc_str(MSG_POPUP_TITLE), LISTVIEWIDCMP | SLIDERIDCMP | BUTTONIDCMP | CHECKBOXIDCMP | IDCMP_INACTIVEWINDOW);
+    if (iw < mw) iw = mw;
+    if (ih < mh) ih = mh;
+    if (iw > g->scr->Width - 20) iw = (WORD)(g->scr->Width - 20);
+    if (ih > g->scr->Height - g->scr->BarHeight - 30) ih = (WORD)(g->scr->Height - g->scr->BarHeight - 30);
+    if (l < 0) l = 0;
+    if (t < g->scr->BarHeight + 1) t = (WORD)(g->scr->BarHeight + 1);
+    layout_main(g, iw, ih);
+    make_menus(g);
+    g->main.w = OpenWindowTags(NULL,
+        WA_PubScreen, (ULONG)g->scr,
+        WA_Left, l, WA_Top, t,
+        WA_InnerWidth, iw, WA_InnerHeight, ih,
+        WA_Title, (ULONG)bc_str(MSG_POPUP_TITLE),
+        WA_Gadgets, (ULONG)g->main.glist,
+        WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,
+        WA_SizeBBottom, TRUE, WA_Activate, TRUE, WA_NewLookMenus, TRUE, WA_SimpleRefresh, TRUE,
+        WA_MinWidth, mw + g->scr->WBorLeft + g->scr->WBorRight + 18,
+        WA_MinHeight, mh + g->scr->WBorTop + g->fh + 1 + 12,
+        WA_MaxWidth, ~0UL, WA_MaxHeight, ~0UL,
+        WA_IDCMP, LISTVIEWIDCMP | SLIDERIDCMP | BUTTONIDCMP | CHECKBOXIDCMP | IDCMP_NEWSIZE |
+                  IDCMP_MENUPICK | IDCMP_CHANGEWINDOW | IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW |
+                  IDCMP_VANILLAKEY,
+        TAG_DONE);
+    if (!g->main.w) { close_win(&g->main); return; }
+    GT_RefreshWindow(g->main.w, NULL);
+    if (g->menus) SetMenuStrip(g->main.w, g->menus);
+    update_menus(g);
+    g->geo[0] = g->main.w->LeftEdge; g->geo[1] = g->main.w->TopEdge;
+    inner_size(g->main.w, &g->geo[2], &g->geo[3]);
+    g->have_geo = BC_TRUE;
     draw_button(g, BC_TRUE);
 }
 
-static void refresh_popup(bc_gui *g)
+static void close_main(bc_gui *g)
 {
-    struct Node *n;
-    WORD need = 0;
-    if (!g->popup.w) return;
-    GT_SetGadgetAttrs(g->g_list, g->popup.w, NULL, GTLV_Labels, ~0UL, TAG_DONE);
-    build_items(g);
-    /* a longer name arrived after the popup opened: open it again, wider */
-    for (n = g->items.lh_Head; n->ln_Succ; n = n->ln_Succ) {
-        WORD t = (WORD)(tlen(g, n->ln_Name) + 28);
-        if (t > need) need = t;
+    if (!g->main.w) return;
+    g->geo[0] = g->main.w->LeftEdge; g->geo[1] = g->main.w->TopEdge;
+    inner_size(g->main.w, &g->geo[2], &g->geo[3]);
+    ClearMenuStrip(g->main.w);
+    close_win(&g->main);
+    draw_button(g, BC_FALSE);
+}
+
+static void refresh_main(bc_gui *g, bc_bool layout)
+{
+    if (!g->main.w) return;
+    if (layout) {                       /* buttons or the mirror box changed */
+        relayout_main(g);
+    } else {                            /* the list, the volume and the status in place */
+        GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, ~0UL, TAG_DONE);
+        build_items(g);
+        GT_SetGadgetAttrs(g->g_list, g->main.w, NULL, GTLV_Labels, (ULONG)&g->items,
+                          GTLV_Selected, (ULONG)(LONG)g->sel, TAG_DONE);
+        GT_SetGadgetAttrs(g->g_volume, g->main.w, NULL, GTSL_Level, g->info.volume, TAG_DONE);
+        status_text(g);
+        GT_SetGadgetAttrs(g->g_status, g->main.w, NULL, GTTX_Text, (ULONG)g->status, TAG_DONE);
     }
-    if (need > g->g_list->Width + 4 && g->g_list->Width < g->scr->Width / 2) {
-        close_win(&g->popup);
-        bc_gui_popup(g);
-        return;
-    }
-    GT_SetGadgetAttrs(g->g_list, g->popup.w, NULL, GTLV_Labels, (ULONG)&g->items, TAG_DONE);
-    status_text(g);
-    GT_SetGadgetAttrs(g->g_status, g->popup.w, NULL, GTTX_Text, (ULONG)g->status, TAG_DONE);
-    GT_SetGadgetAttrs(g->g_volume, g->popup.w, NULL, GTSL_Level, g->info.volume, TAG_DONE);
+    update_menus(g);
 }
 
 /* ------------------------------------------------------------ requesters */
 
-/* The code requester: a framed head with the speaker, the receiver's name in
+/* The code requester: a framed head with the ball, the receiver's name in
  * bold and the hint; a field four digits wide in the middle, which pairs by
  * itself once four digits are in; Pair and Cancel of equal width. Every size
  * comes from the screen font. */
@@ -421,19 +795,17 @@ static void draw_pin_head(bc_gui *g)
     glyph_ctx k;
     WORD l, t, gx, tx;
     UWORD *pens = g->dri->dri_Pens;
-    int gh = 2 * g->fh;
+    int gh = 3 * g->fh;
     if (!g->pin.w) return;
     rp = g->pin.w->RPort;
     l = (WORD)(g->pin.w->BorderLeft + 4);
     t = (WORD)(g->pin.w->BorderTop + 4);
     DrawBevelBox(rp, l, t, g->pin_hw, g->pin_hh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
     k.rp = rp;
-    k.pen[BC_INK_BODY] = pens[TEXTPEN];
-    k.pen[BC_INK_WAVE] = ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN]));
-    k.pen[BC_INK_DIM] = ink(g->pen_dim, pens[BACKGROUNDPEN], pens[SHINEPEN]);
-    k.pen[BC_INK_CROSS] = k.pen[BC_INK_WAVE];
+    ball_inks(g, &k, pens[BACKGROUNDPEN], pens[TEXTPEN],
+              ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN])));
     gx = (WORD)(l + 8);
-    bc_glyph_speaker(gx, t + (g->pin_hh - gh) / 2, gh, 2, glyph_fill, &k);
+    bc_glyph_ball(gx, t + (g->pin_hh - gh) / 2, gh, 2, glyph_fill, &k);
     tx = (WORD)(gx + bc_glyph_width(gh) + 8);
     f = OpenFont(g->ta);
     if (f) SetFont(rp, f);
@@ -452,7 +824,6 @@ static void draw_pin_head(bc_gui *g)
     Text(rp, (STRPTR)bc_str(MSG_PIN_SOON), (UWORD)strlen(bc_str(MSG_PIN_SOON)));
     if (f) CloseFont(f);
 }
-
 
 /* Esc in the code field ends the field with code 27, so it cancels at once
  * (by default Intuition only leaves the field and a second Esc is needed). */
@@ -475,7 +846,7 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     struct Gadget *gad;
     char text[160], *nl, *q;
     WORD w, top, tw, fw, bw, gw;
-    int gh = 2 * g->fh;
+    int gh = 3 * g->fh;
     close_win(&g->pin);
     strncpy(g->pin_for, receiver ? receiver : "", sizeof g->pin_for - 1);
     /* the hint without the name: the catalog text is '"%s" shows ...\n...' */
@@ -490,7 +861,6 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     if (nl) *nl = 0;
     strncpy(g->pin_hint[0], q, sizeof g->pin_hint[0] - 1);
     strncpy(g->pin_hint[1], nl ? nl + 1 : "", sizeof g->pin_hint[1] - 1);
-    /* sizes */
     gw = (WORD)bc_glyph_width(gh);
     tw = tlen(g, g->pin_for);
     if (tlen(g, g->pin_hint[0]) > tw) tw = tlen(g, g->pin_hint[0]);
@@ -509,7 +879,6 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     top = (WORD)(g->pin_hh + 12);
     fw = (WORD)(tlen(g, "0000") + 24);
     ng_init(g, &ng, (WORD)((w - fw) / 2 + 4), top, fw, (WORD)(g->fh + 6), bc_str(MSG_PIN_LABEL), G_PIN, PLACETEXT_LEFT);
-    ng.ng_TopEdge = (WORD)(g->scr->WBorTop + g->fh + 1 + top);
     pin_edit_hook.h_Entry = (HOOKFUNC)pin_edit;
     g->g_pin = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 4, GTST_EditHook, (ULONG)&pin_edit_hook,
                                   STRINGA_Justification, GACT_STRINGCENTER, TAG_DONE);
@@ -532,7 +901,7 @@ static bc_bool pin_complete(bc_gui *g)
     const char *b;
     int i;
     if (!g->g_pin) return BC_FALSE;
-    b = (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer;
+    b = gadget_text(g->g_pin);
     for (i = 0; i < 4; i++)
         if (b[i] < '0' || b[i] > '9') return BC_FALSE;
     return b[4] == 0;
@@ -563,6 +932,7 @@ void bc_gui_pairing(bc_gui *g, const char *receiver, int percent)
     g->pair_pct = percent;
     if (g->pairing.w) { draw_bar(g); return; }
     sprintf(g->pair_text, bc_str(MSG_PAIRING_TEXT), receiver ? receiver : "");
+    if (tlen(g, g->pair_text) + 16 > w) w = (WORD)(tlen(g, g->pair_text) + 16);
     gad = CreateContext(&g->pairing.glist);
     ng_init(g, &ng, 4, 4, w, (WORD)(g->fh + 2), NULL, 0, 0);
     g->g_p_text = gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)g->pair_text, TAG_DONE);
@@ -576,22 +946,21 @@ void bc_gui_pairing(bc_gui *g, const char *receiver, int percent)
     draw_bar(g);
 }
 
-static const char *kind_labels[5];
-
+/* Add a receiver: name, address (":port" optional), kind; Automatic finds
+ * out port and pairing by itself. */
 static void open_address(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    WORD lw = 0, w = 36 * 8, top = 4, i;
-    const char *lab[4];
+    WORD lw, w = 40 * 8, top = 4, bw;
+    const char *lab[3];
     if (g->addr.w) { WindowToFront(g->addr.w); return; }
-    lab[0] = bc_str(MSG_ADDR_NAME); lab[1] = bc_str(MSG_ADDR_ADDRESS);
-    lab[2] = bc_str(MSG_ADDR_PORT); lab[3] = bc_str(MSG_ADDR_KIND);
-    for (i = 0; i < 4; i++) { WORD t = tlen(g, lab[i]); if (t > lw) lw = t; }
-    lw = (WORD)(lw + 12);
-    kind_labels[0] = bc_str(MSG_KIND_CHOICE_ATV); kind_labels[1] = bc_str(MSG_KIND_CHOICE_HOMEPOD);
-    kind_labels[2] = bc_str(MSG_KIND_CHOICE_AP1); kind_labels[3] = bc_str(MSG_KIND_CHOICE_AP1PW);
-    kind_labels[4] = NULL;
+    lab[0] = bc_str(MSG_ADDR_NAME); lab[1] = bc_str(MSG_ADDR_ADDRESS); lab[2] = bc_str(MSG_ADDR_KIND);
+    lw = (WORD)(maxlen(g, lab, 3) + 12);
+    g->kind_labels[0] = bc_str(MSG_KIND_AUTO); g->kind_labels[1] = bc_str(MSG_KIND_CHOICE_ATV);
+    g->kind_labels[2] = bc_str(MSG_KIND_CHOICE_AP1); g->kind_labels[3] = bc_str(MSG_KIND_CHOICE_AP1PW);
+    g->kind_labels[4] = NULL;
+    if (tlen(g, bc_str(MSG_ADDR_HINT)) + lw + 8 > w) w = (WORD)(tlen(g, bc_str(MSG_ADDR_HINT)) + lw + 8);
     gad = CreateContext(&g->addr.glist);
     ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 6), lab[0], G_A_NAME, PLACETEXT_LEFT);
     g->g_a_name = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 40, TAG_DONE);
@@ -599,20 +968,21 @@ static void open_address(bc_gui *g)
     ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 6), lab[1], G_A_ADDR, PLACETEXT_LEFT);
     g->g_a_addr = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 60, TAG_DONE);
     top = (WORD)(top + g->fh + 10);
-    ng_init(g, &ng, lw, top, (WORD)(8 * 8), (WORD)(g->fh + 6), lab[2], G_A_PORT, PLACETEXT_LEFT);
-    g->g_a_port = gad = CreateGadget(INTEGER_KIND, gad, &ng, GTIN_Number, 7000, GTIN_MaxChars, 5, TAG_DONE);
+    ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 6), lab[2], G_A_KIND, PLACETEXT_LEFT);
+    g->g_a_kind = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->kind_labels, TAG_DONE);
     top = (WORD)(top + g->fh + 10);
-    ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 6), lab[3], G_A_KIND, PLACETEXT_LEFT);
-    g->g_a_kind = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)kind_labels, TAG_DONE);
-    top = (WORD)(top + g->fh + 14);
-    ng_init(g, &ng, 4, top, (WORD)(tlen(g, bc_str(MSG_SAVE)) + 24), (WORD)(g->fh + 6), bc_str(MSG_SAVE), G_A_SAVE, PLACETEXT_IN);
+    ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 2), NULL, 0, 0);
+    gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)bc_str(MSG_ADDR_HINT), TAG_DONE);
+    top = (WORD)(top + g->fh + 12);
+    bw = (WORD)((tlen(g, bc_str(MSG_ADD)) > tlen(g, bc_str(MSG_CANCEL)) ? tlen(g, bc_str(MSG_ADD)) : tlen(g, bc_str(MSG_CANCEL))) + 28);
+    ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_ADD), G_A_SAVE, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
-    ng_init(g, &ng, (WORD)(w - tlen(g, bc_str(MSG_CANCEL)) - 24), top, (WORD)(tlen(g, bc_str(MSG_CANCEL)) + 24),
-            (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_A_CANCEL, PLACETEXT_IN);
+    ng_init(g, &ng, (WORD)(w - bw), top, bw, (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_A_CANCEL, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->addr); return; }
-    open_win(g, &g->addr, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 4), (WORD)(w + 8),
-             (WORD)(top + g->fh + 10), bc_str(MSG_ADDR_TITLE), STRINGIDCMP | INTEGERIDCMP | CYCLEIDCMP | BUTTONIDCMP);
+    if (open_win(g, &g->addr, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 4), (WORD)(w + 8),
+                 (WORD)(top + g->fh + 10), bc_str(MSG_ADDR_TITLE), STRINGIDCMP | CYCLEIDCMP | BUTTONIDCMP))
+        ActivateGadget(g->g_a_name, g->addr.w, NULL);
 }
 
 /* The error requester is not modal: the commodity keeps running while it is
@@ -622,26 +992,223 @@ static void close_error(bc_gui *g)
     if (g->err_w) { FreeSysRequest(g->err_w); g->err_w = NULL; }
 }
 
-void bc_gui_error(bc_gui *g, int msg_id, const char *detail)
+static void error_req(bc_gui *g, int msg_id, const char *detail, bc_bool retry)
 {
     struct EasyStruct es;
     close_error(g);
     es.es_StructSize = sizeof es;
     es.es_Flags = 0;
     es.es_Title = (STRPTR)bc_str(MSG_POPUP_TITLE);
-    es.es_TextFormat = (STRPTR)"%s\n%s";
-    es.es_GadgetFormat = (STRPTR)bc_str(MSG_OK);
-    g->err_w = BuildEasyRequest(g->popup.w, &es, 0, (ULONG)bc_str(msg_id), (ULONG)(detail ? detail : ""));
+    es.es_TextFormat = (STRPTR)(msg_id == MSG_ERR_TIMEOUT ? "%s\n%s\n\n%s" : "%s\n%s");
+    es.es_GadgetFormat = (STRPTR)bc_str(retry ? MSG_RETRY_OK : MSG_OK);
+    g->err_retry = retry;
+    g->err_w = BuildEasyRequest(g->main.w, &es, 0, (ULONG)bc_str(msg_id), (ULONG)(detail ? detail : ""),
+                                (ULONG)bc_str(MSG_ERR_TIMEOUT_HINT));
     if (g->err_w == (struct Window *)1) g->err_w = NULL;     /* no window could be opened */
+}
+
+void bc_gui_error(bc_gui *g, int msg_id, const char *detail) { error_req(g, msg_id, detail, BC_FALSE); }
+void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail) { error_req(g, msg_id, detail, BC_TRUE); }
+
+/* ------------------------------------------------------------ settings */
+
+/* AHI units 0..3 with the mode each is set to (ENV:Sys/ahi.prefs, names
+ * from ahi.device), so nobody has to guess unit numbers. */
+static void unit_names(bc_gui *g)
+{
+    ULONG mode[4] = { 0, 0, 0, 0 };
+    BPTR f;
+    int u;
+    static UBYTE buf[1024];
+    LONG n = 0;
+    struct MsgPort *mp;
+    struct AHIRequest *io = NULL;
+    f = Open((STRPTR)"ENV:Sys/ahi.prefs", MODE_OLDFILE);
+    if (f) { n = Read(f, buf, sizeof buf); Close(f); }
+    if (n > 12 && !memcmp(buf, "FORM", 4)) {
+        LONG p = 12;
+        while (p + 8 <= n) {
+            ULONG len = ((ULONG)buf[p + 4] << 24) | ((ULONG)buf[p + 5] << 16) | ((ULONG)buf[p + 6] << 8) | buf[p + 7];
+            if (!memcmp(buf + p, "AHIU", 4) && p + 8 + 8 <= n) {
+                UBYTE unit = buf[p + 8];
+                if (unit < 4)
+                    mode[unit] = ((ULONG)buf[p + 12] << 24) | ((ULONG)buf[p + 13] << 16) |
+                                 ((ULONG)buf[p + 14] << 8) | buf[p + 15];
+            }
+            p += 8 + (LONG)((len + 1) & ~1UL);
+        }
+    }
+    mp = CreateMsgPort();
+    if (mp) io = (struct AHIRequest *)CreateIORequest(mp, sizeof *io);
+    if (io && OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)io, 0) == 0) {
+        struct Library *ahi = (struct Library *)io->ahir_Std.io_Device;
+        for (u = 0; u < 4; u++) {
+            char name[40];
+            struct TagItem t[3];
+            name[0] = 0;
+            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)name;
+            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof name;
+            t[2].ti_Tag = TAG_DONE;
+            if (mode[u]) bc_ahi_attrs(ahi, mode[u], NULL, t);
+            sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
+            if (name[0]) { strcat(g->unit_names[u + 1], ": "); strncat(g->unit_names[u + 1], name, 30); }
+        }
+        CloseDevice((struct IORequest *)io);
+    } else {
+        for (u = 0; u < 4; u++) sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
+    }
+    if (io) DeleteIORequest((struct IORequest *)io);
+    if (mp) DeleteMsgPort(mp);
+    strcpy(g->unit_names[0], bc_str(MSG_SET_OFF));
+    for (u = 0; u < 5; u++) g->unit_labels[u] = g->unit_names[u];
+    g->unit_labels[5] = NULL;
+    g->timing_labels[0] = bc_str(MSG_SET_SYNC);
+    g->timing_labels[1] = bc_str(MSG_SET_DIRECT);
+    g->timing_labels[2] = NULL;
+}
+
+/* a group frame with its caption, drawn after the window opened */
+typedef struct frame { WORD t, h; int cap; } frame;
+static frame set_frames[3];
+
+static void draw_set_frames(bc_gui *g)
+{
+    struct RastPort *rp;
+    struct TextFont *f;
+    int i;
+    WORD l, w;
+    if (!g->set.w) return;
+    rp = g->set.w->RPort;
+    l = (WORD)(g->set.w->BorderLeft + 4);
+    w = (WORD)(g->set.w->Width - g->set.w->BorderLeft - g->set.w->BorderRight - 8);
+    f = OpenFont(g->ta);
+    if (f) SetFont(rp, f);
+    for (i = 0; i < 3; i++) {
+        WORD t = (WORD)(g->set.w->BorderTop + set_frames[i].t);
+        const char *s = bc_str(set_frames[i].cap);
+        DrawBevelBox(rp, l, t, w, set_frames[i].h, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE,
+                     GTBB_FrameType, BBFT_RIDGE, TAG_DONE);
+        SetAPen(rp, g->dri->dri_Pens[BACKGROUNDPEN]);
+        RectFill(rp, (WORD)(l + 8), (WORD)(t - g->fh / 2), (WORD)(l + 8 + tlen(g, s) + 8), (WORD)(t + g->fh / 2));
+        SetAPen(rp, g->dri->dri_Pens[HIGHLIGHTTEXTPEN]);
+        SetDrMd(rp, JAM1);
+        Move(rp, (WORD)(l + 12), (WORD)(t - g->fh / 2 + rp->TxBaseline));
+        Text(rp, (STRPTR)s, (UWORD)strlen(s));
+    }
+    if (f) CloseFont(f);
+}
+
+void bc_gui_settings(bc_gui *g)
+{
+    struct NewGadget ng;
+    struct Gadget *gad;
+    const char *lab[3];
+    WORD w = 46 * 8, lw, y, bw, i, row = (WORD)(g->fh + 8);
+    if (g->set.w) { WindowToFront(g->set.w); return; }
+    if (g->info.settings) g->set_edit = *g->info.settings;
+    unit_names(g);
+    lab[0] = bc_str(MSG_SET_HOTKEY); lab[1] = bc_str(MSG_SET_CARD); lab[2] = bc_str(MSG_SET_TIMING);
+    lw = (WORD)(maxlen(g, lab, 3) + 24);
+    {
+        WORD need = (WORD)(lw + maxlen(g, g->unit_labels, 5) + 60);
+        if (lw + maxlen(g, g->timing_labels, 2) + 60 > need) need = (WORD)(lw + maxlen(g, g->timing_labels, 2) + 60);
+        if (need > w) w = need;
+        need = (WORD)(tlen(g, bc_str(MSG_SET_APPICON)) + 60);
+        if (need > w) w = need;
+    }
+    gad = CreateContext(&g->set.glist);
+    y = (WORD)(g->fh + 4);
+    set_frames[0].t = (WORD)(y - 4); set_frames[0].cap = MSG_SET_START;
+    {
+        static const int caps[3] = { MSG_SET_AUTOCONNECT, MSG_SET_BUTTON, MSG_SET_APPICON };
+        bc_bool on[3];
+        on[0] = g->set_edit.autoconnect; on[1] = g->set_edit.button; on[2] = g->set_edit.appicon;
+        for (i = 0; i < 3; i++) {
+            ng_init(g, &ng, 16, y, 26, (WORD)(g->fh + 4), bc_str(caps[i]), (UWORD)(G_S_AUTO + i), PLACETEXT_RIGHT);
+            g->g_s[i] = gad = CreateGadget(CHECKBOX_KIND, gad, &ng, GTCB_Checked, on[i], GTCB_Scaled, TRUE, TAG_DONE);
+            y = (WORD)(y + row);
+        }
+    }
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[0], G_S_HOTKEY, PLACETEXT_LEFT);
+    g->g_s[3] = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_String, (ULONG)g->set_edit.hotkey, GTST_MaxChars, 39, TAG_DONE);
+    y = (WORD)(y + row + 4);
+    set_frames[0].h = (WORD)(y - set_frames[0].t);
+    y = (WORD)(y + g->fh + 8);
+    set_frames[1].t = (WORD)(y - 4); set_frames[1].cap = MSG_SET_LOCAL;
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[1], G_S_UNIT, PLACETEXT_LEFT);
+    g->g_s[4] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->unit_labels,
+                                   GTCY_Active, g->set_edit.local_unit + 1, TAG_DONE);
+    y = (WORD)(y + row);
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[2], G_S_TIMING, PLACETEXT_LEFT);
+    g->g_s[5] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->timing_labels,
+                                   GTCY_Active, g->set_edit.local_sync ? 0 : 1, TAG_DONE);
+    y = (WORD)(y + row + 4);
+    set_frames[1].h = (WORD)(y - set_frames[1].t);
+    y = (WORD)(y + g->fh + 8);
+    set_frames[2].t = (WORD)(y - 4); set_frames[2].cap = MSG_MENU_RECEIVERS;
+    ng_init(g, &ng, 16, y, (WORD)(w - 28), (WORD)(g->fh + 6), bc_str(MSG_SET_FORGET_ALL), G_S_FORGET, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    y = (WORD)(y + row + 4);
+    set_frames[2].h = (WORD)(y - set_frames[2].t);
+    y = (WORD)(y + 10);
+    bw = (WORD)((w - 2 * 10) / 3);
+    ng_init(g, &ng, 4, y, bw, (WORD)(g->fh + 6), bc_str(MSG_SAVE), G_S_SAVE, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    ng_init(g, &ng, (WORD)(4 + bw + 10), y, bw, (WORD)(g->fh + 6), bc_str(MSG_USE), G_S_USE, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    ng_init(g, &ng, (WORD)(4 + 2 * (bw + 10)), y, bw, (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_S_CANCEL, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    if (!gad) { close_win(&g->set); return; }
+    open_win(g, &g->set, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(w + 8),
+             (WORD)(y + g->fh + 10), bc_str(MSG_SET_TITLE), CHECKBOXIDCMP | STRINGIDCMP | CYCLEIDCMP | BUTTONIDCMP);
+    draw_set_frames(g);
+}
+
+static void read_settings(bc_gui *g, bc_settings *s)
+{
+    ULONG v = 0;
+    *s = g->set_edit;
+    s->autoconnect = (g->g_s[0]->Flags & GFLG_SELECTED) != 0;
+    s->button = (g->g_s[1]->Flags & GFLG_SELECTED) != 0;
+    s->appicon = (g->g_s[2]->Flags & GFLG_SELECTED) != 0;
+    strncpy(s->hotkey, gadget_text(g->g_s[3]), sizeof s->hotkey - 1);
+    s->hotkey[sizeof s->hotkey - 1] = 0;
+    GT_GetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
+    s->local_unit = (int)v - 1;
+    v = 0;
+    GT_GetGadgetAttrs(g->g_s[5], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
+    s->local_sync = v == 0;
 }
 
 /* ------------------------------------------------------------ about */
 
 static void add_line(bc_gui *g, int *n, const char *text)
 {
+    char buf[80];
     if (*n >= ABOUT_LINES) return;
-    strncpy(g->line_text[*n], text, 79);
-    g->line_text[*n][79] = 0;
+    strncpy(buf, text, 79);
+    buf[79] = 0;
+    if (g->about_tw > 0 && tlen(g, buf) > g->about_tw) {   /* too long: wrap at the last space that fits */
+        int cut = (int)strlen(buf);
+        while (cut > 0) {
+            while (cut > 0 && buf[cut] != ' ') cut--;
+            if (cut <= 0) break;
+            buf[cut] = 0;
+            if (tlen(g, buf) <= g->about_tw) {
+                char rest[84];
+                strcpy(g->line_text[*n], buf);
+                g->line_nodes[*n].ln_Name = g->line_text[*n];
+                AddTail(&g->lines, &g->line_nodes[*n]);
+                (*n)++;
+                sprintf(rest, "  %s", text + cut + 1);
+                add_line(g, n, rest);
+                return;
+            }
+            buf[cut] = ' ';
+            cut--;
+        }
+    }
+    strcpy(g->line_text[*n], buf);
     g->line_nodes[*n].ln_Name = g->line_text[*n];
     AddTail(&g->lines, &g->line_nodes[*n]);
     (*n)++;
@@ -655,20 +1222,17 @@ static void about_lines(bc_gui *g)
     NewList(&g->lines);
     switch (g->about_page) {
     case 0:
-        add_line(g, &n, "BoingCast " BC_VERSION " (" BC_DATE ", " BC_COMMIT ")");
-        add_line(g, &n, "Sends the Amiga's sound to AirPlay 2 receivers.");
-        add_line(g, &n, "(c) 2026 Andreas Wendorf. Apache License 2.0.");
+        add_line(g, &n, "(c) 2026 Andreas Wendorf, Apache License 2.0");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
         add_line(g, &n, "");
-        add_line(g, &n, "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf");
+        add_line(g, &n, bc_str(MSG_AE_ENGINE));
         add_line(g, &n, "  github.com/akustikrausch/airplay2-sender-cpp");
         add_line(g, &n, "");
-        add_line(g, &n, "Third-party parts (details in NOTICE):");
+        add_line(g, &n, bc_str(MSG_AE_THIRD));
         add_line(g, &n, "  pyatv, pair_ap (MIT), ed25519 (zlib), poly1305-donna");
         add_line(g, &n, "");
-        add_line(g, &n, "Not affiliated with or endorsed by Apple Inc.");
-        add_line(g, &n, "AirPlay, Apple TV, HomePod, HomeKit, macOS are");
-        add_line(g, &n, "trademarks of Apple Inc.");
+        add_line(g, &n, bc_str(MSG_AE_APPLE));
+        add_line(g, &n, bc_str(MSG_AE_APPLE2));
         break;
     case 1:
         sprintf(t, "Kickstart %u.%u", (unsigned)SysBase->LibNode.lib_Version, (unsigned)SysBase->SoftVer);
@@ -677,20 +1241,20 @@ static void about_lines(bc_gui *g)
             UWORD f = SysBase->AttnFlags;
             const char *cpu = (f & (1U << 10)) ? "68080" : (f & (1U << 7)) ? "68060" : (f & (1U << 3)) ? "68040" :
                               (f & (1U << 2)) ? "68030" : (f & (1U << 1)) ? "68020" : (f & 1) ? "68010" : "68000";
-            sprintf(t, "CPU %s%s", cpu, (f & (1U << 4)) || (f & (1U << 6)) ? " with FPU" : "");
+            sprintf(t, "CPU %s%s", cpu, (f & (1U << 4)) || (f & (1U << 6)) ? " + FPU" : "");
             add_line(g, &n, t);
         }
-        sprintf(t, "Chip %lu KB free, other %lu KB free", (unsigned long)(AvailMem(MEMF_CHIP) / 1024),
+        sprintf(t, "Chip %lu KB, Fast %lu KB", (unsigned long)(AvailMem(MEMF_CHIP) / 1024),
                 (unsigned long)(AvailMem(MEMF_FAST) / 1024));
         add_line(g, &n, t);
         Forbid();
         dev = FindName(&SysBase->DeviceList, (STRPTR)"ahi.device");
         if (dev) sprintf(t, "AHI %u.%u", (unsigned)((struct Library *)dev)->lib_Version,
                          (unsigned)((struct Library *)dev)->lib_Revision);
-        else strcpy(t, "AHI not running");
+        else strcpy(t, "AHI -");
         Permit();
         add_line(g, &n, t);
-        add_line(g, &n, "Crypto routines (fastest correct one):");
+        add_line(g, &n, "Crypto:");
         {   /* "chacha=X poly=Y mont=Z" -> one line each */
             const char *k = g->info.kernels ? g->info.kernels : "";
             const char *names[3] = { "  ChaCha20: ", "  Poly1305: ", "  Montgomery: " };
@@ -707,7 +1271,7 @@ static void about_lines(bc_gui *g)
                 k = sp ? sp + 1 : "";
             }
         }
-        sprintf(t, "Receiver search: %s", g->info.how && g->info.how[0] ? g->info.how : "not yet");
+        sprintf(t, "mDNS: %s", g->info.how && g->info.how[0] ? g->info.how : "-");
         add_line(g, &n, t);
         break;
     case 2:
@@ -715,7 +1279,9 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, g->status);
         if (g->info.active >= 0 && g->info.active < g->info.count) {
             const bc_mdns_receiver *r = &g->info.list[g->info.active];
-            sprintf(t, "%s, %s", r->model, kind_text(r));
+            char k[64];
+            kind_text(g, g->info.active, k);
+            sprintf(t, "%.30s, %.40s", r->model, k);
             add_line(g, &n, t);
             sprintf(t, "%lu.%lu.%lu.%lu:%u", (unsigned long)(r->ip >> 24), (unsigned long)((r->ip >> 16) & 255),
                     (unsigned long)((r->ip >> 8) & 255), (unsigned long)(r->ip & 255),
@@ -725,36 +1291,31 @@ static void about_lines(bc_gui *g)
         sprintf(t, "Packets %lu, resent %lu, underruns %lu, not sent %lu", g->info.packets,
                 g->info.retransmits, g->info.underruns, g->info.not_sent);
         add_line(g, &n, t);
-        sprintf(t, "%s %d", bc_str(MSG_VOLUME), g->info.volume);
+        sprintf(t, "%s %d %%", bc_str(MSG_VOLUME), g->info.volume);
         add_line(g, &n, t);
         break;
     default:
-        sprintf(t, "Hotkey: %s", g->info.hotkey ? g->info.hotkey : "ctrl alt b");
+        sprintf(t, "%s: %s", bc_str(MSG_SET_HOTKEY), g->info.hotkey ? g->info.hotkey : "ctrl alt b");
         add_line(g, &n, t);
-        add_line(g, &n, "This window: Tab or Space next page, 1-4 a page, Esc close");
+        add_line(g, &n, bc_str(MSG_KEYS_WINDOW));
         add_line(g, &n, "");
         add_line(g, &n, "ARexx port BOINGCAST:");
-        add_line(g, &n, "  LIST - the receivers found");
-        add_line(g, &n, "  CONNECT name|address - start streaming");
-        add_line(g, &n, "  PLAY file.wav - stream a file");
-        add_line(g, &n, "  PIN code - the code an Apple TV shows");
-        add_line(g, &n, "  VOLUME [0..100] - set or read the volume");
-        add_line(g, &n, "  SHOW - the popup, ABOUT [1-4] - this window");
-        add_line(g, &n, "  STOP, STATUS, QUIT");
+        add_line(g, &n, "  LIST, CONNECT name|address, PLAY file.wav,");
+        add_line(g, &n, "  PIN code, VOLUME [0..100], STOP, STATUS,");
+        add_line(g, &n, "  SHOW, ABOUT [1-4], QUIT");
         break;
     }
 }
-
-static const char *page_labels[5];
 
 static void copy_about(bc_gui *g)
 {
     struct MsgPort *mp = CreateMsgPort();
     struct IOClipReq *io = mp ? (struct IOClipReq *)CreateIORequest(mp, sizeof *io) : NULL;
-    char text[3200];
+    static char text[3200];
     size_t n = 0;
     int page, i, old = g->about_page;
     if (!io || OpenDevice((STRPTR)"clipboard.device", 0, (struct IORequest *)io, 0)) goto out;
+    n = (size_t)sprintf(text, "BoingCast %s (%s, %s)\n%s\n\n", BC_VERSION, BC_DATE, BC_COMMIT, bc_str(MSG_AE_TAGLINE));
     for (page = 0; page < 4; page++) {
         g->about_page = page;
         about_lines(g);
@@ -794,45 +1355,93 @@ out:
     if (mp) DeleteMsgPort(mp);
 }
 
+/* the About header: the ball, the name and version in bold, the tagline */
+static void draw_about_head(bc_gui *g)
+{
+    struct RastPort *rp;
+    struct TextFont *f;
+    glyph_ctx k;
+    UWORD *pens = g->dri->dri_Pens;
+    WORD l, t, gh = (WORD)(g->about_head - 8), tx;
+    char title[80];
+    if (!g->about.w) return;
+    rp = g->about.w->RPort;
+    l = (WORD)(g->about.w->BorderLeft + 8);
+    t = (WORD)(g->about.w->BorderTop + 4);
+    k.rp = rp;
+    ball_inks(g, &k, pens[BACKGROUNDPEN], pens[TEXTPEN],
+              ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN])));
+    bc_glyph_ball(l, t, gh, 3, glyph_fill, &k);
+    tx = (WORD)(l + bc_glyph_width(gh) + 10);
+    f = OpenFont(g->ta);
+    if (f) SetFont(rp, f);
+    SetDrMd(rp, JAM1);
+    SetAPen(rp, pens[TEXTPEN]);
+    sprintf(title, "BoingCast %s", BC_VERSION);
+    SetSoftStyle(rp, FSF_BOLD, AskSoftStyle(rp));
+    Move(rp, tx, (WORD)(t + gh / 2 - g->fh + rp->TxBaseline));
+    Text(rp, (STRPTR)title, (UWORD)strlen(title));
+    SetSoftStyle(rp, FS_NORMAL, AskSoftStyle(rp));
+    Move(rp, tx, (WORD)(t + gh / 2 + 2 + rp->TxBaseline));
+    Text(rp, (STRPTR)bc_str(MSG_AE_TAGLINE), (UWORD)strlen(bc_str(MSG_AE_TAGLINE)));
+    sprintf(title, "%s, %s", BC_DATE, BC_COMMIT);
+    SetAPen(rp, pens[SHADOWPEN] != pens[BACKGROUNDPEN] ? pens[SHADOWPEN] : pens[TEXTPEN]);
+    Move(rp, tx, (WORD)(t + gh / 2 + 4 + g->fh + rp->TxBaseline));
+    Text(rp, (STRPTR)title, (UWORD)strlen(title));
+    if (f) CloseFont(f);
+}
+
 static void open_about(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    WORD w = 40 * 8, lh = (WORD)(g->fh * 12 + 4), top;
-    int page, i, keep = g->about_page;
+    WORD w = 40 * 8, lh = (WORD)(g->fh * 12 + 4), top, pw, i;
+    int page, keep = g->about_page;
+    static const int pmsg[4] = { MSG_PAGE_ABOUT, MSG_PAGE_AMIGA, MSG_PAGE_CONNECTION, MSG_PAGE_KEYS };
+    const char *pl[4];
     if (g->about.w) { WindowToFront(g->about.w); return; }
+    for (i = 0; i < 4; i++) pl[i] = bc_str(pmsg[i]);
+    pw = (WORD)(maxlen(g, pl, 4) + 24);
+    /* the text column: as wide as the screen allows, lines wrap beyond that */
+    g->about_tw = (WORD)(g->scr->Width - 60 - pw - 8 - 40);
+    if (g->about_tw > 64 * tlen(g, "n")) g->about_tw = (WORD)(64 * tlen(g, "n"));
     /* as wide as the longest line of any page, in the screen's font */
     for (page = 0; page < 4; page++) {
+        int j;
         g->about_page = page;
         about_lines(g);
-        for (i = 0; i < ABOUT_LINES && g->line_nodes[i].ln_Succ; i++) {
-            WORD lw = (WORD)(tlen(g, g->line_text[i]) + 40);
+        for (j = 0; j < ABOUT_LINES && g->line_nodes[j].ln_Succ; j++) {
+            WORD lw = (WORD)(tlen(g, g->line_text[j]) + 40);
             if (lw > w) w = lw;
         }
     }
     g->about_page = keep;
-    if (w > g->scr->Width - 60) w = (WORD)(g->scr->Width - 60);
-    page_labels[0] = bc_str(MSG_PAGE_BOINGCAST); page_labels[1] = bc_str(MSG_PAGE_AMIGA);
-    page_labels[2] = bc_str(MSG_PAGE_CONNECTION); page_labels[3] = bc_str(MSG_PAGE_KEYS);
-    page_labels[4] = NULL;
+    if (pw + 8 + w > g->scr->Width - 60) w = (WORD)(g->scr->Width - 60 - pw - 8);
+    NewList(&g->pages);
+    for (i = 0; i < 4; i++) {
+        g->page_nodes[i].ln_Name = (char *)pl[i];
+        AddTail(&g->pages, &g->page_nodes[i]);
+    }
     about_lines(g);
+    g->about_head = (WORD)(3 * g->fh + 12);
     gad = CreateContext(&g->about.glist);
-    ng_init(g, &ng, 4, 4, (WORD)(24 * 8), (WORD)(g->fh + 6), NULL, G_B_PAGE, 0);
-    g->g_b_page = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)page_labels,
-                                     GTCY_Active, g->about_page, TAG_DONE);
-    top = (WORD)(g->fh + 14);
-    ng_init(g, &ng, 4, top, w, lh, NULL, G_B_TEXT, 0);
+    top = (WORD)(g->about_head + 4);
+    ng_init(g, &ng, 4, top, pw, lh, NULL, G_B_PAGES, 0);
+    g->g_b_pages = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->pages,
+                                      GTLV_ShowSelected, 0, GTLV_Selected, (ULONG)g->about_page, TAG_DONE);
+    ng_init(g, &ng, (WORD)(4 + pw + 8), top, w, lh, NULL, G_B_TEXT, 0);
     g->g_b_text = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->lines,
                                      GTLV_ReadOnly, TRUE, TAG_DONE);
     top = (WORD)(top + lh + 6);
     ng_init(g, &ng, 4, top, (WORD)(tlen(g, bc_str(MSG_COPY)) + 24), (WORD)(g->fh + 6), bc_str(MSG_COPY), G_B_COPY, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
-    ng_init(g, &ng, (WORD)(w - tlen(g, bc_str(MSG_CLOSE)) - 24), top, (WORD)(tlen(g, bc_str(MSG_CLOSE)) + 24),
+    ng_init(g, &ng, (WORD)(pw + 8 + w - tlen(g, bc_str(MSG_CLOSE)) - 24), top, (WORD)(tlen(g, bc_str(MSG_CLOSE)) + 24),
             (WORD)(g->fh + 6), bc_str(MSG_CLOSE), G_B_CLOSE, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->about); return; }
-    open_win(g, &g->about, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 5), (WORD)(w + 8),
-             (WORD)(top + g->fh + 10), bc_str(MSG_ABOUT_TITLE), CYCLEIDCMP | LISTVIEWIDCMP | BUTTONIDCMP);
+    open_win(g, &g->about, (WORD)((g->scr->Width - pw - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(pw + 8 + w + 8),
+             (WORD)(top + g->fh + 10), bc_str(MSG_ABOUT_TITLE), LISTVIEWIDCMP | BUTTONIDCMP);
+    draw_about_head(g);
 }
 
 static void refresh_about(bc_gui *g)
@@ -843,14 +1452,74 @@ static void refresh_about(bc_gui *g)
     GT_SetGadgetAttrs(g->g_b_text, g->about.w, NULL, GTLV_Labels, (ULONG)&g->lines, TAG_DONE);
 }
 
+static void about_page(bc_gui *g, int page)
+{
+    g->about_page = page;
+    if (g->about.w)
+        GT_SetGadgetAttrs(g->g_b_pages, g->about.w, NULL, GTLV_Selected, (ULONG)page, TAG_DONE);
+    refresh_about(g);
+}
+
 void bc_gui_about(bc_gui *g, int page)
 {
     if (page >= 0 && page < 4) g->about_page = page;
     open_about(g);
-    if (g->about.w) {
-        GT_SetGadgetAttrs(g->g_b_page, g->about.w, NULL, GTCY_Active, g->about_page, TAG_DONE);
-        refresh_about(g);
+    about_page(g, g->about_page);
+}
+
+/* ------------------------------------------------------------ file requester */
+
+/* ASL requesters are modal; the stream must keep running, so a small
+ * process shows it and posts the path back. */
+static bc_gui *g_asl;
+
+static void asl_proc(void)
+{
+    bc_gui *g = g_asl;
+    struct FileRequester *fr;
+    g->asl.ok = 0;
+    AslBase = OpenLibrary((STRPTR)"asl.library", 37);
+    if (AslBase) {
+        fr = (struct FileRequester *)AllocAslRequestTags(ASL_FileRequest,
+                 ASLFR_TitleText, (ULONG)bc_str(MSG_PLAY_TITLE), ASLFR_Screen, (ULONG)g->scr,
+                 ASLFR_InitialPattern, (ULONG)"#?.wav", ASLFR_DoPatterns, TRUE, ASLFR_RejectIcons, TRUE, TAG_DONE);
+        if (fr) {
+            if (AslRequestTags(fr, TAG_DONE) && fr->fr_File[0]) {
+                strncpy(g->asl.path, (const char *)fr->fr_Drawer, ASL_PATH - 1);
+                g->asl.path[ASL_PATH - 1] = 0;
+                if (AddPart((STRPTR)g->asl.path, fr->fr_File, ASL_PATH)) g->asl.ok = 1;
+            }
+            FreeAslRequest(fr);
+        }
+        CloseLibrary(AslBase);
     }
+    Forbid();                                   /* no switch until we are gone */
+    PutMsg(g->asl_port, &g->asl.m);
+}
+
+static void choose_file(bc_gui *g)
+{
+    struct Process *p;
+    if (g->asl_busy || !g->asl_port) return;
+    g_asl = g;
+    memset(&g->asl, 0, sizeof g->asl);
+    g->asl.m.mn_Length = sizeof g->asl;
+    p = CreateNewProcTags(NP_Entry, (ULONG)asl_proc, NP_Name, (ULONG)"BoingCast file requester",
+                          NP_StackSize, 8192, TAG_DONE);
+    if (p) g->asl_busy = BC_TRUE;
+}
+
+static void show_guide(void)
+{
+    BPTR nil = Open((STRPTR)"NIL:", MODE_NEWFILE);
+    BPTR l = Lock((STRPTR)"PROGDIR:BoingCast.guide", ACCESS_READ);
+    const char *cmd = l ? "Run >NIL: SYS:Utilities/MultiView PROGDIR:BoingCast.guide"
+                        : "Run >NIL: SYS:Utilities/MultiView HELP:BoingCast.guide";
+    if (l) UnLock(l);
+    if (!nil) return;
+    if (SystemTags((STRPTR)cmd,
+                   SYS_Input, nil, SYS_Output, NULL, SYS_Asynch, TRUE, TAG_DONE) == -1)
+        Close(nil);
 }
 
 /* ------------------------------------------------------------ open/close */
@@ -858,24 +1527,25 @@ void bc_gui_about(bc_gui *g, int page)
 bc_gui *bc_gui_open(bc_bool button)
 {
     bc_gui *g;
-    GfxBase = (struct GfxBase *)OpenLibrary((STRPTR)"graphics.library", 37);
-    GadToolsBase = OpenLibrary((STRPTR)"gadtools.library", 37);
+    GfxBase = (struct GfxBase *)OpenLibrary((STRPTR)"graphics.library", 39);
+    GadToolsBase = OpenLibrary((STRPTR)"gadtools.library", 39);
     WorkbenchBase = OpenLibrary((STRPTR)"workbench.library", 37);
     if (!GfxBase || !GadToolsBase) return NULL;
     g = (bc_gui *)AllocVec(sizeof *g, MEMF_ANY | MEMF_CLEAR);
     if (!g) return NULL;
-    g->want_button = button;
+    g->sel = -1;
     g->info.active = -1;
     g->info.volume = 100;
+    g->info.mirror = -1;
     g->scr = LockPubScreen(NULL);
     if (!g->scr) { FreeVec(g); return NULL; }
     g->dri = GetScreenDrawInfo(g->scr);
     g->vi = GetVisualInfo(g->scr, TAG_DONE);
     g->ta = g->scr->Font;
     g->fh = g->scr->Font ? g->scr->Font->ta_YSize : 8;
-    g->pen_orange = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xCCCCCCCCUL, 0x66666666UL, 0x00000000UL,
+    g->pen_orange = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xEEEEEEEEUL, 0x88888888UL, 0x24242424UL,
                                   OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
-    g->pen_blue = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x33333333UL, 0x66666666UL, 0xCCCCCCCCUL,
+    g->pen_blue = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x3C3C3C3CUL, 0x76767676UL, 0xD6D6D6D6UL,
                                 OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
     g->pen_dim = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x88888888UL, 0x88888888UL, 0x8C8C8C8CUL,
                                OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
@@ -883,6 +1553,7 @@ bc_gui *bc_gui_open(bc_bool button)
                                OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
     if (button) open_button(g);
     g->appport = CreateMsgPort();
+    g->asl_port = CreateMsgPort();
     if (WorkbenchBase && g->appport)
         g->menu = AddAppMenuItem(0, 0, (STRPTR)bc_str(MSG_MENU_ITEM), g->appport, TAG_DONE);
     return g;
@@ -913,11 +1584,12 @@ void bc_gui_address(bc_gui *g)
 
 void bc_gui_close_windows(bc_gui *g)
 {
-    close_win(&g->popup);
+    close_main(g);
     close_win(&g->pin);
     close_win(&g->pairing);
     close_win(&g->addr);
     close_win(&g->about);
+    close_win(&g->set);
     close_error(g);
     draw_button(g, BC_FALSE);
 }
@@ -925,13 +1597,14 @@ void bc_gui_close_windows(bc_gui *g)
 void bc_gui_close(bc_gui *g)
 {
     if (!g) return;
-    close_win(&g->popup);
-    close_win(&g->pin);
-    close_win(&g->pairing);
-    close_win(&g->addr);
-    close_win(&g->about);
-    close_error(g);
-    if (g->button) CloseWindow(g->button);
+    bc_gui_close_windows(g);
+    if (g->menus) FreeMenus(g->menus);
+    if (g->asl_busy) {                  /* the file requester must be answered first */
+        WaitPort(g->asl_port);
+        GetMsg(g->asl_port);
+    }
+    if (g->asl_port) DeleteMsgPort(g->asl_port);
+    bc_gui_set_button(g, BC_FALSE);
     if (g->bar_bg) FreeBitMap(g->bar_bg);
     if (g->menu) RemoveAppMenuItem(g->menu);
     bc_gui_appicon(g, BC_FALSE);
@@ -957,23 +1630,84 @@ ULONG bc_gui_signals(bc_gui *g)
 {
     ULONG m = 0;
     if (g->button) m |= 1UL << g->button->UserPort->mp_SigBit;
-    if (g->popup.w) m |= 1UL << g->popup.w->UserPort->mp_SigBit;
+    if (g->main.w) m |= 1UL << g->main.w->UserPort->mp_SigBit;
     if (g->pin.w) m |= 1UL << g->pin.w->UserPort->mp_SigBit;
     if (g->pairing.w) m |= 1UL << g->pairing.w->UserPort->mp_SigBit;
     if (g->addr.w) m |= 1UL << g->addr.w->UserPort->mp_SigBit;
     if (g->about.w) m |= 1UL << g->about.w->UserPort->mp_SigBit;
+    if (g->set.w) m |= 1UL << g->set.w->UserPort->mp_SigBit;
     if (g->appport) m |= 1UL << g->appport->mp_SigBit;
+    if (g->asl_port) m |= 1UL << g->asl_port->mp_SigBit;
     if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
     return m;
 }
 
 void bc_gui_update(bc_gui *g, const bc_gui_info *info)
 {
-    bc_engine_state old = g->info.state;
+    bc_gui_info old = g->info;
+    /* the buttons depend on idle or not, the box on the local unit */
+    bc_bool layout = (old.state == BC_ENG_IDLE) != (info->state == BC_ENG_IDLE) ||
+                     (old.mirror < 0) != (info->mirror < 0) || old.mirror != info->mirror;
     g->info = *info;
-    if (old != info->state || !g->button) draw_button(g, g->popup.w != NULL);
-    refresh_popup(g);
+    if (old.state != info->state || !g->button) draw_button(g, g->main.w != NULL);
+    refresh_main(g, layout);
     refresh_about(g);
+}
+
+/* ------------------------------------------------------------ input */
+
+static void volume_action(bc_gui *g, bc_gui_action *a, int v)
+{
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    a->act = BC_ACT_VOLUME;
+    a->value = v;
+}
+
+/* one menu choice; returns 1 with an action */
+static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
+{
+    switch (id) {
+    case M_ABOUT: open_about(g); return 0;
+    case M_GUIDE: show_guide(); return 0;
+    case M_CLOSE: close_main(g); return 0;
+    case M_QUIT: a->act = BC_ACT_QUIT; return 1;
+    case M_CONNECT:
+        if (g->sel >= 0 && g->sel < g->info.count) { a->act = BC_ACT_CONNECT; a->index = g->sel; return 1; }
+        return 0;
+    case M_DISCONNECT: case M_STOP: a->act = BC_ACT_STOP; return 1;
+    case M_SEARCH: a->act = BC_ACT_SEARCH; return 1;
+    case M_ADD: open_address(g); return 0;
+    case M_REMOVE:
+        if (g->sel >= 0) { a->act = BC_ACT_REMOVE; a->index = g->sel; g->sel = -1; return 1; }
+        return 0;
+    case M_FORGET:
+        if (g->sel >= 0) { a->act = BC_ACT_FORGET; a->index = g->sel; return 1; }
+        return 0;
+    case M_PLAYFILE: choose_file(g); return 0;
+    case M_LOUDER: volume_action(g, a, g->info.volume + 10); return 1;
+    case M_SOFTER: volume_action(g, a, g->info.volume - 10); return 1;
+    case M_MUTE:
+        if (g->info.volume > 0) { g->mute_from = g->info.volume; volume_action(g, a, 0); }
+        else volume_action(g, a, g->mute_from > 0 ? g->mute_from : 70);
+        return 1;
+    case M_ALSO:
+        if (g->info.mirror < 0) return 0;
+        a->act = BC_ACT_MIRROR;
+        a->value = g->info.mirror == 1 ? 0 : 1;
+        return 1;
+    case M_PREFS: bc_gui_settings(g); return 0;
+    case M_SNAPSHOT:
+        if (g->main.w) {
+            WORD iw, ih;
+            inner_size(g->main.w, &iw, &ih);
+            sprintf(a->text, "%d %d %d %d", (int)g->main.w->LeftEdge, (int)g->main.w->TopEdge, (int)iw, (int)ih);
+            a->act = BC_ACT_SAVE_WINDOW;
+            return 1;
+        }
+        return 0;
+    default: return 0;
+    }
 }
 
 /* One window's messages; returns 1 with an action. */
@@ -983,8 +1717,8 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
     int got = 0;
     bc_bool close = BC_FALSE;
     if (!x->w) return 0;
-    while (!got && (m = GT_GetIMsg(x->w->UserPort)) != NULL) {
-        ULONG cls = m->Class;
+    while (!got && x->w && (m = GT_GetIMsg(x->w->UserPort)) != NULL) {
+        ULONG cls = m->Class, secs = m->Seconds, mics = m->Micros;
         UWORD code = m->Code;
         struct Gadget *gad = (struct Gadget *)m->IAddress;
         GT_ReplyIMsg(m);
@@ -993,40 +1727,56 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             GT_EndRefresh(x->w, TRUE);
             if (which == 2) draw_bar(g);
             if (which == 1) draw_pin_head(g);
+            if (which == 4) draw_about_head(g);
+            if (which == 5) draw_set_frames(g);
+            continue;
+        }
+        if (cls == IDCMP_NEWSIZE && which == 0) { relayout_main(g); continue; }
+        if (cls == IDCMP_CHANGEWINDOW && which == 0) {
+            g->geo[0] = x->w->LeftEdge; g->geo[1] = x->w->TopEdge;
+            continue;
+        }
+        if (cls == IDCMP_MENUPICK && which == 0) {
+            while (code != MENUNULL && !got) {
+                struct MenuItem *it = ItemAddress(g->menus, code);
+                if (!it) break;
+                got = menu_pick(g, (ULONG)GTMENUITEM_USERDATA(it), a);
+                if (!g->main.w) return got;          /* Close window */
+                code = it->NextSelect;
+            }
             continue;
         }
         if (cls == IDCMP_INTUITICKS) {
             if (which == 1 && pin_complete(g)) {      /* four digits: pair */
                 a->act = BC_ACT_PIN;
-                strncpy(a->text, (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer, sizeof a->text - 1);
+                strncpy(a->text, gadget_text(g->g_pin), sizeof a->text - 1);
                 close = BC_TRUE;
                 got = 1;
                 break;
             }
             continue;
         }
-        if (cls == IDCMP_CLOSEWINDOW || (cls == IDCMP_VANILLAKEY && code == 27) ||
-            (which == 0 && cls == IDCMP_INACTIVEWINDOW && !g->addr.w && !g->about.w)) {
+        if (cls == IDCMP_CLOSEWINDOW || (cls == IDCMP_VANILLAKEY && code == 27)) {
             close = BC_TRUE;
-            if (which == 1) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
-            if (which == 2) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
+            if (which == 1 || which == 2) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
             break;
         }
         /* About: Tab or Space for the next page, 1-4 for a page directly. */
         if (cls == IDCMP_VANILLAKEY && which == 4 &&
             (code == 9 || code == ' ' || (code >= '1' && code <= '4'))) {
-            g->about_page = code >= '1' ? code - '1' : (g->about_page + 1) % 4;
-            GT_SetGadgetAttrs(g->g_b_page, x->w, NULL, GTCY_Active, g->about_page, TAG_DONE);
-            refresh_about(g);
+            about_page(g, code >= '1' ? code - '1' : (g->about_page + 1) % 4);
             continue;
         }
         if (cls == IDCMP_VANILLAKEY && code == 13 && which == 1) {
-            cls = IDCMP_GADGETUP;
-            gad = NULL;
-            code = 0;
             a->act = BC_ACT_PIN;
-            strncpy(a->text, (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer, sizeof a->text - 1);
+            strncpy(a->text, gadget_text(g->g_pin), sizeof a->text - 1);
             close = BC_TRUE;
+            got = 1;
+            break;
+        }
+        if (cls == IDCMP_VANILLAKEY && code == 13 && which == 0 && g->sel >= 0 && g->sel < g->info.count) {
+            a->act = BC_ACT_CONNECT;
+            a->index = g->sel;
             got = 1;
             break;
         }
@@ -1035,8 +1785,23 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         if (!gad) continue;
         switch (gad->GadgetID) {
         case G_LIST:
-            if (code < g->info.count) { a->act = BC_ACT_CONNECT; a->index = code; got = 1; }
-            else if (g->info.count == 0 && code == 1) open_address(g);   /* "-> Address..." */
+            if (code < g->info.count) {
+                /* a click selects; a second click on the same one in time connects */
+                if ((int)code == g->sel && DoubleClick(g->click_s, g->click_m, secs, mics)) {
+                    a->act = BC_ACT_CONNECT;
+                    a->index = code;
+                    got = 1;
+                } else if ((int)code != g->sel) {
+                    bc_bool first = g->sel < 0;
+                    g->sel = code;
+                    if (first) relayout_main(g);   /* Connect is now enabled */
+                    update_menus(g);
+                }
+                g->click_s = secs;
+                g->click_m = mics;
+            } else if (g->info.count == 0 && code == 1) {
+                open_address(g);                /* "-> Add..." */
+            }
             break;
         case G_VOLUME: a->act = BC_ACT_VOLUME; a->value = code; got = 1; break;
         case G_MIRROR:
@@ -1044,10 +1809,12 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             a->value = (gad->Flags & GFLG_SELECTED) ? 1 : 0;
             got = 1;
             break;
-        case G_STOP: a->act = BC_ACT_STOP; got = 1; break;
+        case G_CONNECT:
+            if (g->sel >= 0 && g->sel < g->info.count) { a->act = BC_ACT_CONNECT; a->index = g->sel; got = 1; }
+            break;
+        case G_DISCONNECT: a->act = BC_ACT_STOP; got = 1; break;
         case G_SEARCH: a->act = BC_ACT_SEARCH; got = 1; break;
-        case G_ADDRESS: open_address(g); break;
-        case G_ABOUT: open_about(g); break;
+        case G_ADD: open_address(g); break;
         case G_PIN:
             if (code == 27) {                  /* Esc in the field */
                 a->act = BC_ACT_CANCEL_PAIRING;
@@ -1059,7 +1826,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             /* fall through: Return */
         case G_PAIR:
             a->act = BC_ACT_PIN;
-            strncpy(a->text, (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer, sizeof a->text - 1);
+            strncpy(a->text, gadget_text(g->g_pin), sizeof a->text - 1);
             close = BC_TRUE;
             got = 1;
             break;
@@ -1068,29 +1835,51 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             close = BC_TRUE;
             got = 1;
             break;
-        case G_A_SAVE:
+        case G_A_SAVE: {
+            static const int kinds[4] = { 1, 0, 2, 3 };       /* Automatic, Apple TV, AP1, AP1 password */
+            ULONG k = 0;
+            char *colon;
             a->act = BC_ACT_ADD_RECEIVER;
-            strncpy(a->text, (const char *)((struct StringInfo *)g->g_a_name->SpecialInfo)->Buffer, sizeof a->text - 1);
-            strncpy(a->addr, (const char *)((struct StringInfo *)g->g_a_addr->SpecialInfo)->Buffer, sizeof a->addr - 1);
-            a->port = (int)((struct StringInfo *)g->g_a_port->SpecialInfo)->LongInt;
-            {
-                ULONG k = 0;
-                GT_GetGadgetAttrs(g->g_a_kind, g->addr.w, NULL, GTCY_Active, (ULONG)&k, TAG_DONE);
-                a->kind = (int)k;
-            }
+            strncpy(a->text, gadget_text(g->g_a_name), sizeof a->text - 1);
+            strncpy(a->addr, gadget_text(g->g_a_addr), sizeof a->addr - 1);
+            a->port = 7000;
+            colon = strchr(a->addr, ':');
+            if (colon) { *colon = 0; a->port = atoi(colon + 1); }
+            if (!a->text[0]) strncpy(a->text, a->addr, sizeof a->text - 1);
+            GT_GetGadgetAttrs(g->g_a_kind, g->addr.w, NULL, GTCY_Active, (ULONG)&k, TAG_DONE);
+            a->kind = kinds[k < 4 ? k : 0];
             close = BC_TRUE;
             got = 1;
             break;
+        }
         case G_A_CANCEL: close = BC_TRUE; break;
-        case G_B_PAGE: g->about_page = code; refresh_about(g); break;
+        case G_B_PAGES: about_page(g, code); break;
         case G_B_COPY: copy_about(g); break;
         case G_B_CLOSE: close = BC_TRUE; break;
+        case G_S_FORGET: {
+            struct EasyStruct es;
+            es.es_StructSize = sizeof es;
+            es.es_Flags = 0;
+            es.es_Title = (STRPTR)bc_str(MSG_SET_TITLE);
+            es.es_TextFormat = (STRPTR)bc_str(MSG_FORGET_ASK);
+            es.es_GadgetFormat = (STRPTR)bc_str(MSG_FORGET_GADGETS);
+            if (EasyRequestArgs(x->w, &es, NULL, NULL) == 1) { a->act = BC_ACT_FORGET_ALL; got = 1; }
+            break;
+        }
+        case G_S_SAVE: case G_S_USE:
+            a->act = BC_ACT_SETTINGS;
+            read_settings(g, &a->settings);
+            a->value = gad->GadgetID == G_S_SAVE;
+            close = BC_TRUE;
+            got = 1;
+            break;
+        case G_S_CANCEL: close = BC_TRUE; break;
         default: break;
         }
     }
     if (close) {
-        close_win(x);
-        if (which == 0) draw_button(g, BC_FALSE);
+        if (which == 0) close_main(g);
+        else close_win(x);
     }
     return got;
 }
@@ -1109,9 +1898,17 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
             bc_bool down = m->Class == IDCMP_MOUSEBUTTONS && m->Code == SELECTDOWN;
             ReplyMsg((struct Message *)m);
             if (down) {
-                if (g->popup.w) { close_win(&g->popup); draw_button(g, BC_FALSE); }
+                if (g->main.w) close_main(g);
                 else bc_gui_popup(g);
             }
+        }
+    }
+    if (g->asl_busy && GetMsg(g->asl_port)) {
+        g->asl_busy = BC_FALSE;
+        if (g->asl.ok) {
+            strncpy(a->path, g->asl.path, sizeof a->path - 1);
+            a->act = BC_ACT_PLAY;
+            return 1;
         }
     }
     if (g->appport) {
@@ -1140,11 +1937,18 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
             bc_gui_popup(g);
         }
     }
-    if (g->err_w && SysReqHandler(g->err_w, NULL, FALSE) != -2) close_error(g);
-    if (handle_win(g, &g->popup, 0, a)) return 1;
+    if (g->err_w) {
+        LONG r = SysReqHandler(g->err_w, NULL, FALSE);
+        if (r != -2) {
+            close_error(g);
+            if (r == 1 && g->err_retry) { a->act = BC_ACT_RETRY; return 1; }
+        }
+    }
+    if (handle_win(g, &g->main, 0, a)) return 1;
     if (handle_win(g, &g->pin, 1, a)) return 1;
     if (handle_win(g, &g->pairing, 2, a)) return 1;
     if (handle_win(g, &g->addr, 3, a)) return 1;
     if (handle_win(g, &g->about, 4, a)) return 1;
+    if (handle_win(g, &g->set, 5, a)) return 1;
     return 0;
 }

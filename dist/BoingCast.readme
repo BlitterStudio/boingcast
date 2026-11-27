@@ -2,7 +2,7 @@ Short:        Sends the Amiga's sound to AirPlay 2 receivers
 Author:       Andreas Wendorf
 Uploader:     Andreas Wendorf
 Type:         mus/misc
-Version:      0.1
+Version:      1.0.0
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68020+, TCP/IP stack (bsdsocket.library), AHI 4
 Distribution: Aminet

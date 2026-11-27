@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Koden gäller bara en kort stund.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Projekt
+; Project
+;
+MSG_MENU_ABOUT
+Om BoingCast...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Handbok...
+; Manual...
+;
+MSG_MENU_CLOSE
+Stäng fönster
+; Close window
+;
+MSG_MENU_QUIT
+Avsluta
+; Quit
+;
+MSG_MENU_RECEIVERS
+Mottagare
+; Receivers
+;
+MSG_MENU_CONNECT
+Anslut
+; Connect
+;
+MSG_MENU_DISCONNECT
+Koppla från
+; Disconnect
+;
+MSG_MENU_SEARCH
+Sök igen
+; Search again
+;
+MSG_MENU_ADD
+Lägg till...
+; Add...
+;
+MSG_MENU_REMOVE
+Ta bort post
+; Remove entry
+;
+MSG_MENU_FORGET
+Glöm parkoppling
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Uppspelning
+; Playback
+;
+MSG_MENU_PLAYFILE
+Spela fil...
+; Play file...
+;
+MSG_MENU_STOP
+Stopp
+; Stop
+;
+MSG_MENU_VOLUME
+Volym
+; Volume
+;
+MSG_MENU_LOUDER
+Högre
+; Louder
+;
+MSG_MENU_SOFTER
+Lägre
+; Softer
+;
+MSG_MENU_MUTE
+Ljud av
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Även på denna Amiga
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Inställningar
+; Settings
+;
+MSG_MENU_PREFS
+Inställningar...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Kom ihåg fönster
+; Remember window
+;
+MSG_RECEIVERS
+Mottagare
+; Receivers
+;
+MSG_CONNECT
+Anslut
+; Connect
+;
+MSG_DISCONNECT
+Koppla från
+; Disconnect
+;
+MSG_ADD
+Lägg till...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: inställningar
+; BoingCast: Settings
+;
+MSG_SET_START
+Vid start
+; At start
+;
+MSG_SET_AUTOCONNECT
+Anslut till senaste mottagaren
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Visa knappen i titelraden
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Ikon på Workbench (släpp filer på den)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Snabbtangent
+; Hotkey
+;
+MSG_SET_LOCAL
+Spela även på denna Amiga
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Ljudkort (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Synkning
+; Timing
+;
+MSG_SET_OFF
+Av
+; Off
+;
+MSG_SET_UNIT
+Enhet %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+I takt med mottagaren
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Direkt (hörlurar)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Glöm alla parkopplingar...
+; Forget all pairings...
+;
+MSG_USE
+Använd
+; Use
+;
+MSG_KIND_AUTO
+Automatisk
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+tillagd för hand
+; added by hand
+;
+MSG_KIND_PAIRED
+parkopplad
+; paired
+;
+MSG_ADDR_HINT
+Port och parkoppling tar BoingCast reda på själv.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Är den påslagen? Slå av och på AirPlay-mottagaren på Macen.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Glömma alla sparade parkopplingar?\nApple TV frågar då efter en kod igen.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Glöm|Avbryt
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+Spela en WAV-fil
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+Om
+; About
+;
+MSG_AE_TAGLINE
+Spelar Amigans ljud på AirPlay 2-enheter.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Tredjepartsdelar (detaljer i NOTICE):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Inte knutet till Apple Inc. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+och macOS är varumärken som tillhör Apple Inc.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Huvudfönster: dubbelklicka på en mottagare för att ansluta.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Strömmar till %s (%s)
+; Streaming to %s (%s)
+;

@@ -243,3 +243,247 @@ MSG_PIN_SOON
 Kod yalnızca kısa süre geçerlidir.
 ; The code is only valid for a short time.
 ;
+MSG_MENU_PROJECT
+Proje
+; Project
+;
+MSG_MENU_ABOUT
+BoingCast hakkında...
+; About BoingCast...
+;
+MSG_MENU_GUIDE
+Kılavuz...
+; Manual...
+;
+MSG_MENU_CLOSE
+Pencereyi kapat
+; Close window
+;
+MSG_MENU_QUIT
+Çık
+; Quit
+;
+MSG_MENU_RECEIVERS
+Alıcılar
+; Receivers
+;
+MSG_MENU_CONNECT
+Bağlan
+; Connect
+;
+MSG_MENU_DISCONNECT
+Bağlantıyı kes
+; Disconnect
+;
+MSG_MENU_SEARCH
+Yeniden ara
+; Search again
+;
+MSG_MENU_ADD
+Ekle...
+; Add...
+;
+MSG_MENU_REMOVE
+Kaydı sil
+; Remove entry
+;
+MSG_MENU_FORGET
+Eşlemeyi unut
+; Forget pairing
+;
+MSG_MENU_PLAYBACK
+Çalma
+; Playback
+;
+MSG_MENU_PLAYFILE
+Dosya çal...
+; Play file...
+;
+MSG_MENU_STOP
+Dur
+; Stop
+;
+MSG_MENU_VOLUME
+Ses
+; Volume
+;
+MSG_MENU_LOUDER
+Daha yüksek
+; Louder
+;
+MSG_MENU_SOFTER
+Daha alçak
+; Softer
+;
+MSG_MENU_MUTE
+Sessiz
+; Mute
+;
+MSG_MENU_ALSO_HERE
+Bu Amiga'da da
+; Also on this Amiga
+;
+MSG_MENU_SETTINGS
+Ayarlar
+; Settings
+;
+MSG_MENU_PREFS
+Ayarlar...
+; Settings...
+;
+MSG_MENU_SNAPSHOT
+Pencereyi hatırla
+; Remember window
+;
+MSG_RECEIVERS
+Alıcılar
+; Receivers
+;
+MSG_CONNECT
+Bağlan
+; Connect
+;
+MSG_DISCONNECT
+Bağlantı kes
+; Disconnect
+;
+MSG_ADD
+Ekle...
+; Add...
+;
+MSG_SET_TITLE
+BoingCast: Ayarlar
+; BoingCast: Settings
+;
+MSG_SET_START
+Başlangıçta
+; At start
+;
+MSG_SET_AUTOCONNECT
+Son alıcıya bağlan
+; Connect to the last receiver
+;
+MSG_SET_BUTTON
+Başlık çubuğunda düğmeyi göster
+; Show the button in the title bar
+;
+MSG_SET_APPICON
+Workbench'te simge (dosyaları üzerine bırakın)
+; Icon on the Workbench (drop files on it)
+;
+MSG_SET_HOTKEY
+Kısayol tuşu
+; Hotkey
+;
+MSG_SET_LOCAL
+Bu Amiga'da da çal
+; Also play on this Amiga
+;
+MSG_SET_CARD
+Ses kartı (AHI)
+; Sound card (AHI)
+;
+MSG_SET_TIMING
+Zamanlama
+; Timing
+;
+MSG_SET_OFF
+Kapalı
+; Off
+;
+MSG_SET_UNIT
+Birim %ld
+; Unit %ld
+;
+MSG_SET_SYNC
+Alıcıyla eşzamanlı
+; In step with the receiver
+;
+MSG_SET_DIRECT
+Hemen (kulaklık)
+; At once (headphones)
+;
+MSG_SET_FORGET_ALL
+Tüm eşlemeleri unut...
+; Forget all pairings...
+;
+MSG_USE
+Kullan
+; Use
+;
+MSG_KIND_AUTO
+Otomatik
+; Automatic
+;
+MSG_KIND_APPLETV
+Apple TV
+; Apple TV
+;
+MSG_KIND_HOMEPOD
+HomePod
+; HomePod
+;
+MSG_KIND_MAC
+Mac
+; Mac
+;
+MSG_KIND_FIXED
+elle eklendi
+; added by hand
+;
+MSG_KIND_PAIRED
+eşlendi
+; paired
+;
+MSG_ADDR_HINT
+BoingCast port ve eşlemeyi kendisi bulur.
+; Port and pairing are found out by themselves.
+;
+MSG_ERR_TIMEOUT_HINT
+Açık mı? Mac'te AirPlay Alıcısı'nı kapatıp yeniden açın.
+; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+;
+MSG_FORGET_ASK
+Kayıtlı tüm eşlemeler unutulsun mu?\nApple TV'ler yeniden kod isteyecek.
+; Forget all stored pairings?
+;
+MSG_FORGET_GADGETS
+Unut|İptal
+; Forget|Cancel
+;
+MSG_PLAY_TITLE
+WAV dosyası çal
+; Play a WAV file
+;
+MSG_PAGE_ABOUT
+Hakkında
+; About
+;
+MSG_AE_TAGLINE
+Amiga'nın sesini AirPlay 2 cihazlarına gönderir.
+; Sends the Amiga's sound to AirPlay 2 receivers.
+;
+MSG_AE_ENGINE
+AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+;
+MSG_AE_THIRD
+Üçüncü taraf bileşenler (ayrıntılar NOTICE'ta):
+; Third-party parts (details in NOTICE):
+;
+MSG_AE_APPLE
+Apple Inc. ile bağlantılı değildir. AirPlay, Apple TV, HomePod
+; Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod
+;
+MSG_AE_APPLE2
+ve macOS, Apple Inc.'in ticari markalarıdır.
+; and macOS are trademarks of Apple Inc.
+;
+MSG_KEYS_WINDOW
+Ana pencere: bağlanmak için bir alıcıya çift tıklayın.
+; Main window: double-click a receiver to connect.
+;
+MSG_STATE_STREAMING2
+Yayın: %s (%s)
+; Streaming to %s (%s)
+;
