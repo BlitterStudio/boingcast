@@ -200,6 +200,13 @@ static void glyph_fill(void *c, int x0, int y0, int x1, int y1, int ink)
     RectFill(k->rp, (WORD)x0, (WORD)y0, (WORD)x1, (WORD)y1);
 }
 
+/* A pen that shows on a background: ObtainBestPen gives the nearest colour,
+ * which on a 4- or 8-colour screen can be the background itself. */
+static UWORD ink(LONG pen, UWORD bg, UWORD fallback)
+{
+    return (UWORD)(pen >= 0 && (UWORD)pen != bg ? pen : fallback);
+}
+
 static void draw_button(bc_gui *g, bc_bool pressed)
 {
     struct RastPort *rp;
@@ -219,13 +226,14 @@ static void draw_button(bc_gui *g, bc_bool pressed)
         DrawBevelBox(rp, 0, 0, g->bw, g->bh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
     k.rp = rp;
     k.pen[BC_INK_BODY] = pens[BARDETAILPEN];
-    k.pen[BC_INK_DIM] = g->pen_dim >= 0 ? g->pen_dim : pens[SHADOWPEN];
-    k.pen[BC_INK_CROSS] = g->pen_red >= 0 ? g->pen_red : pens[BARDETAILPEN];
+    k.pen[BC_INK_DIM] = ink(g->pen_dim, pens[BARBLOCKPEN], pens[BARBLOCKPEN]);   /* may vanish: fine */
+    k.pen[BC_INK_CROSS] = ink(g->pen_red, pens[BARBLOCKPEN], pens[BARDETAILPEN]);
     switch (g->info.state) {
     case BC_ENG_STREAMING:
-        k.pen[BC_INK_WAVE] = g->pen_blue >= 0 ? g->pen_blue : pens[FILLPEN]; waves = 3; break;
+        k.pen[BC_INK_WAVE] = ink(g->pen_blue, pens[BARBLOCKPEN], ink(pens[FILLPEN], pens[BARBLOCKPEN], pens[BARDETAILPEN]));
+        waves = 3; break;
     case BC_ENG_CONNECTING: case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN:
-        k.pen[BC_INK_WAVE] = g->pen_orange >= 0 ? g->pen_orange : pens[TEXTPEN]; waves = 2; break;
+        k.pen[BC_INK_WAVE] = ink(g->pen_orange, pens[BARBLOCKPEN], pens[BARDETAILPEN]); waves = 2; break;
     case BC_ENG_FAILED:
         k.pen[BC_INK_WAVE] = k.pen[BC_INK_CROSS]; waves = -1; break;
     default:
@@ -409,8 +417,8 @@ static void draw_pin_head(bc_gui *g)
     DrawBevelBox(rp, l, t, g->pin_hw, g->pin_hh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
     k.rp = rp;
     k.pen[BC_INK_BODY] = pens[TEXTPEN];
-    k.pen[BC_INK_WAVE] = g->pen_orange >= 0 ? g->pen_orange : pens[FILLPEN];
-    k.pen[BC_INK_DIM] = g->pen_dim >= 0 ? g->pen_dim : pens[SHADOWPEN];
+    k.pen[BC_INK_WAVE] = ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN]));
+    k.pen[BC_INK_DIM] = ink(g->pen_dim, pens[BACKGROUNDPEN], pens[SHINEPEN]);
     k.pen[BC_INK_CROSS] = k.pen[BC_INK_WAVE];
     gx = (WORD)(l + 8);
     bc_glyph_speaker(gx, t + (g->pin_hh - gh) / 2, gh, 2, glyph_fill, &k);
@@ -717,6 +725,7 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "  PLAY file.wav - stream a file");
         add_line(g, &n, "  PIN code - the code an Apple TV shows");
         add_line(g, &n, "  VOLUME [0..100] - set or read the volume");
+        add_line(g, &n, "  SHOW - the popup, ABOUT [1-4] - this window");
         add_line(g, &n, "  STOP, STATUS, QUIT");
         break;
     }
