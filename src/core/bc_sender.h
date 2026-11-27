@@ -96,7 +96,8 @@ void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *arti
 void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_tick);
 
 /* Counters since start: audio packets sent, packets resent on request,
- * packets filled (partly) with silence because the ring ran dry. */
+ * underruns (gaps: a packet that ran short right after a full one; the
+ * silence of a stream that nothing feeds does not count). */
 void bc_sender_stats(const bc_sender *s, unsigned long *packets,
                      unsigned long *retransmits, unsigned long *underruns);
 /* While streaming: how many frames the sender is behind the clock (0 when on

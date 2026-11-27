@@ -131,6 +131,7 @@ struct bc_sender {
     uint8_t copy[RX_MAX];       /* response handed to a handler */
     uint32_t frames_tmp[FRAMES];
     unsigned long st_packets, st_resent, st_underruns;
+    bc_bool fed;                       /* the last packet was full of audio */
     int max_per_tick;
 
     /* now playing (AirPlay 1 and 2 SET_PARAMETER) */
@@ -635,6 +636,7 @@ void bc_sender_start(bc_sender *s, const bc_receiver *r)
     s->frames_sent = 0;
     s->first_audio = BC_TRUE;
     s->st_packets = s->st_resent = s->st_underruns = 0;
+    s->fed = BC_FALSE;
     clear_backlog(s);
     s->volume_pending = BC_FALSE;
     s->stage = ST_NONE;
@@ -1406,8 +1408,11 @@ static void fill_frames(bc_sender *s, int16_t *dst)
         dst[2 * i] = (int16_t)(tmp[i] >> 16);
         dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);
     }
-    if (got < FRAMES)
+    /* An underrun is a gap in a running source: count the packet that ran
+     * short after a full one, not the silence of a stream nobody feeds. */
+    if (got < FRAMES && s->fed)
         s->st_underruns++;
+    s->fed = got == FRAMES;
     for (; i < FRAMES; i++)
         dst[2 * i] = dst[2 * i + 1] = 0;
 }
