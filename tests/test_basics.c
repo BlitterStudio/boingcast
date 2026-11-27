@@ -4,6 +4,7 @@
 #include "../src/core/bc_error.h"
 #include "../src/audio/bc_ring.h"
 #include "../src/audio/bc_alac.h"
+#include "../src/cx/bc_glyph.c"     /* platform-free; built here for the test */
 
 /* Independent reference: the sender's bit-by-bit encoder, transcribed. */
 static size_t alac_ref(uint8_t *out, const int16_t *frames)
@@ -103,8 +104,39 @@ static void test_alac(void)
     BC_CHECK(!bc_audio_is_silent(f, BC_ALAC_FRAMES));
 }
 
+/* The title-bar glyph stays inside its box at every bar height and state,
+ * and lights the right waves. */
+typedef struct gbox { int x0, y0, w, h, out, ink[4]; } gbox;
+static void gfill(void *c, int x0, int y0, int x1, int y1, int ink)
+{
+    gbox *b = (gbox *)c;
+    if (x0 < b->x0 || y0 < b->y0 || x1 >= b->x0 + b->w || y1 >= b->y0 + b->h || x1 < x0 || y1 < y0)
+        b->out++;
+    b->ink[ink] += (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
+static void test_glyph(void)
+{
+    int h, st, bad = 0, lit_ok = 1;
+    for (h = 8; h <= 40; h++)
+        for (st = -1; st <= 3; st++) {
+            gbox b;
+            memset(&b, 0, sizeof b);
+            b.x0 = 3; b.y0 = 2; b.w = bc_glyph_width(h); b.h = h;
+            bc_glyph_speaker(b.x0, b.y0, h, st, gfill, &b);
+            bad += b.out;
+            if (st == 0 && b.ink[BC_INK_WAVE]) lit_ok = 0;
+            if (st == 3 && b.ink[BC_INK_DIM]) lit_ok = 0;
+            if (st == -1 && !b.ink[BC_INK_CROSS]) lit_ok = 0;
+            if (!b.ink[BC_INK_BODY]) lit_ok = 0;
+        }
+    BC_CHECK(bad == 0);
+    BC_CHECK(lit_ok);
+}
+
 int main(void)
 {
+    test_glyph();
     test_bytes();
     test_errors();
     test_ring();

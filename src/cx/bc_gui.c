@@ -24,6 +24,7 @@
 #include <stdlib.h>
 
 #include "bc_gui.h"
+#include "bc_glyph.h"
 #include "../bc_version.h"
 #define BC_STRINGS_DEFAULTS
 #include "bc_strings.h"
@@ -84,10 +85,11 @@ struct bc_gui {
     APTR vi;
     struct TextAttr *ta;
     UWORD fh;                       /* font height */
-    LONG pen_orange, pen_blue;
+    LONG pen_orange, pen_blue, pen_dim, pen_red;
     bc_bool want_button;
     struct Window *button;
     WORD bx, bw, bh;
+    struct BitMap *bar_bg;          /* the title bar under the button */
     win popup, pin, pairing, addr, about;
     struct Gadget *g_list, *g_volume, *g_mirror, *g_status, *g_pin, *g_a_name, *g_a_addr,
                   *g_a_port, *g_a_kind, *g_p_text, *g_b_text, *g_b_page;
@@ -172,45 +174,53 @@ static void ng_init(bc_gui *g, struct NewGadget *ng, WORD l, WORD t, WORD w, WOR
 
 /* ------------------------------------------------------------ button */
 
-/* 10x8 speaker; waves added by state (see design/Main). */
-static const char *const speaker[8] = {
-    "...#....#.", "..##.#...#", "####..#..#", "####.#.#.#",
-    "####.#.#.#", "####..#..#", "..##.#...#", "...#....#." };
+/* The speaker is drawn from its geometry at the bar's height (bc_glyph.c),
+ * over a copy of the title bar taken before the button opened, so themed
+ * and gradient bars show through. Body in the bar's text pen, lit waves in
+ * the state colour, the others dim. */
+typedef struct glyph_ctx { struct RastPort *rp; LONG pen[4]; } glyph_ctx;
+
+static void glyph_fill(void *c, int x0, int y0, int x1, int y1, int ink)
+{
+    glyph_ctx *k = (glyph_ctx *)c;
+    SetAPen(k->rp, (ULONG)k->pen[ink]);
+    RectFill(k->rp, (WORD)x0, (WORD)y0, (WORD)x1, (WORD)y1);
+}
 
 static void draw_button(bc_gui *g, bc_bool pressed)
 {
     struct RastPort *rp;
     UWORD *pens;
-    LONG fg;
-    WORD s, ox, oy, x, y;
-    int waves = 0;
+    glyph_ctx k;
+    int waves, gh, gw;
     if (!g->button) return;
     rp = g->button->RPort;
     pens = g->dri->dri_Pens;
-    SetAPen(rp, pens[BARBLOCKPEN]);
-    RectFill(rp, 0, 0, (WORD)(g->bw - 1), (WORD)(g->bh - 1));
-    DrawBevelBox(rp, 0, 0, g->bw, g->bh, GT_VisualInfo, (ULONG)g->vi,
-                 pressed ? GTBB_Recessed : TAG_IGNORE, TRUE, TAG_DONE);
-    switch (g->info.state) {
-    case BC_ENG_STREAMING: fg = g->pen_blue >= 0 ? g->pen_blue : pens[FILLPEN]; waves = 3; break;
-    case BC_ENG_CONNECTING: case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN:
-        fg = g->pen_orange >= 0 ? g->pen_orange : pens[TEXTPEN]; waves = 2; break;
-    case BC_ENG_FAILED: fg = pens[BARDETAILPEN]; waves = -1; break;
-    default: fg = pens[BARDETAILPEN]; waves = 1; break;
+    if (g->bar_bg)
+        BltBitMapRastPort(g->bar_bg, 0, 0, rp, 0, 0, g->bw, g->bh, 0xC0);
+    else {
+        SetAPen(rp, pens[BARBLOCKPEN]);
+        RectFill(rp, 0, 0, (WORD)(g->bw - 1), (WORD)(g->bh - 1));
     }
-    s = (WORD)((g->bh - 4) / 8);
-    if (s < 1) s = 1;
-    ox = (WORD)((g->bw - 10 * s) / 2);
-    oy = (WORD)((g->bh - 8 * s) / 2);
-    SetAPen(rp, fg);
-    for (y = 0; y < 8; y++)
-        for (x = 0; x < 10; x++) {
-            char c = speaker[y][x];
-            bc_bool on = c == '#' && (x < 4 || (waves > 0 && (x == 5 ? waves >= 1 : x <= 7 ? waves >= 2 : waves >= 3)));
-            if (waves < 0 && x >= 5) on = (x - 5 == y - 1) || (x - 5 == 6 - y);   /* a small cross */
-            if (on) RectFill(rp, (WORD)(ox + x * s), (WORD)(oy + y * s),
-                             (WORD)(ox + x * s + s - 1), (WORD)(oy + y * s + s - 1));
-        }
+    if (pressed)
+        DrawBevelBox(rp, 0, 0, g->bw, g->bh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
+    k.rp = rp;
+    k.pen[BC_INK_BODY] = pens[BARDETAILPEN];
+    k.pen[BC_INK_DIM] = g->pen_dim >= 0 ? g->pen_dim : pens[SHADOWPEN];
+    k.pen[BC_INK_CROSS] = g->pen_red >= 0 ? g->pen_red : pens[BARDETAILPEN];
+    switch (g->info.state) {
+    case BC_ENG_STREAMING:
+        k.pen[BC_INK_WAVE] = g->pen_blue >= 0 ? g->pen_blue : pens[FILLPEN]; waves = 3; break;
+    case BC_ENG_CONNECTING: case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN:
+        k.pen[BC_INK_WAVE] = g->pen_orange >= 0 ? g->pen_orange : pens[TEXTPEN]; waves = 2; break;
+    case BC_ENG_FAILED:
+        k.pen[BC_INK_WAVE] = k.pen[BC_INK_CROSS]; waves = -1; break;
+    default:
+        k.pen[BC_INK_WAVE] = pens[BARDETAILPEN]; waves = 1; break;
+    }
+    gh = g->bh - 2;
+    gw = bc_glyph_width(gh);
+    bc_glyph_speaker((g->bw - gw) / 2, 1, gh, waves, glyph_fill, &k);
 }
 
 static void open_button(bc_gui *g)
@@ -221,8 +231,13 @@ static void open_button(bc_gui *g)
         if ((sg->GadgetType & GTYP_SYSTYPEMASK) == GTYP_SDEPTH)
             depth_left = (WORD)((sg->Flags & GFLG_RELRIGHT) ? g->scr->Width + sg->LeftEdge : sg->LeftEdge);
     g->bh = (WORD)(g->scr->BarHeight + 1);
-    g->bw = (WORD)(g->bh * 3 / 2);
-    g->bx = (WORD)(depth_left - g->bw - 2);
+    g->bw = (WORD)(bc_glyph_width(g->bh - 2) + 6);
+    g->bx = (WORD)(depth_left - g->bw);
+    /* keep what the bar looks like there (theme, gradient, pattern) */
+    g->bar_bg = AllocBitMap((ULONG)g->bw, (ULONG)g->bh, (ULONG)GetBitMapAttr(g->scr->RastPort.BitMap, BMA_DEPTH),
+                            0, g->scr->RastPort.BitMap);
+    if (g->bar_bg)
+        BltBitMap(g->scr->RastPort.BitMap, g->bx, 0, g->bar_bg, 0, 0, g->bw, g->bh, 0xC0, 0xFF, NULL);
     g->button = OpenWindowTags(NULL,
         WA_PubScreen, (ULONG)g->scr,
         WA_Left, g->bx, WA_Top, 0, WA_Width, g->bw, WA_Height, g->bh,
@@ -700,8 +715,12 @@ bc_gui *bc_gui_open(bc_bool button)
     g->fh = g->scr->Font ? g->scr->Font->ta_YSize : 8;
     g->pen_orange = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xCCCCCCCCUL, 0x66666666UL, 0x00000000UL,
                                   OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
-    g->pen_blue = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x33333333UL, 0x55555555UL, 0xAAAAAAAAUL,
+    g->pen_blue = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x33333333UL, 0x66666666UL, 0xCCCCCCCCUL,
                                 OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
+    g->pen_dim = ObtainBestPen(g->scr->ViewPort.ColorMap, 0x88888888UL, 0x88888888UL, 0x8C8C8C8CUL,
+                               OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
+    g->pen_red = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xC8C8C8C8UL, 0x28282828UL, 0x28282828UL,
+                               OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);
     if (button) open_button(g);
     g->appport = CreateMsgPort();
     if (WorkbenchBase && g->appport)
@@ -718,6 +737,7 @@ void bc_gui_close(bc_gui *g)
     close_win(&g->addr);
     close_win(&g->about);
     if (g->button) CloseWindow(g->button);
+    if (g->bar_bg) FreeBitMap(g->bar_bg);
     if (g->menu) RemoveAppMenuItem(g->menu);
     if (g->appport) {
         struct Message *m;
@@ -726,6 +746,8 @@ void bc_gui_close(bc_gui *g)
     }
     if (g->pen_orange >= 0) ReleasePen(g->scr->ViewPort.ColorMap, (ULONG)g->pen_orange);
     if (g->pen_blue >= 0) ReleasePen(g->scr->ViewPort.ColorMap, (ULONG)g->pen_blue);
+    if (g->pen_dim >= 0) ReleasePen(g->scr->ViewPort.ColorMap, (ULONG)g->pen_dim);
+    if (g->pen_red >= 0) ReleasePen(g->scr->ViewPort.ColorMap, (ULONG)g->pen_red);
     if (g->vi) FreeVisualInfo(g->vi);
     if (g->dri) FreeScreenDrawInfo(g->scr, g->dri);
     UnlockPubScreen(NULL, g->scr);
