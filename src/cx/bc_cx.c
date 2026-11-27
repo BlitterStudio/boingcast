@@ -139,6 +139,22 @@ static void load_manual(cx *x)
     }
 }
 
+static void save_setting(cx *x, const char *name, const char *value)
+{
+    const bc_env *env = bc_host_env(x->h);
+    env->store_put(env->ctx, name, (const uint8_t *)value, strlen(value));
+}
+
+static int load_setting(cx *x, const char *name, char *out, size_t cap)
+{
+    const bc_env *env = bc_host_env(x->h);
+    long n = env->store_get(env->ctx, name, (uint8_t *)out, cap - 1);
+    if (n <= 0) { out[0] = 0; return -1; }
+    out[n] = 0;
+    while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r')) out[--n] = 0;
+    return 0;
+}
+
 static void save_manual(cx *x)
 {
     const bc_env *env = bc_host_env(x->h);
@@ -262,6 +278,7 @@ static int do_connect(cx *x, const char *who)
     x->last_error[0] = 0;
     strncpy(x->connected, who, sizeof x->connected - 1);
     if (i < x->nrs) strncpy(x->connected, x->rs[i].name, sizeof x->connected - 1);
+    save_setting(x, "last", x->connected);
     bc_engine_connect(x->eng, &r);
     return 0;
 }
@@ -389,6 +406,11 @@ static void gui_action(cx *x, const bc_gui_action *a)
     case BC_ACT_VOLUME:
         x->volume = a->value;
         if (x->eng) bc_engine_set_volume(x->eng, a->value);
+        {
+            char v[8];
+            sprintf(v, "%d", a->value);
+            save_setting(x, "volume", v);
+        }
         break;
     case BC_ACT_PIN:
         if (x->eng) bc_engine_submit_pin(x->eng, a->text);
@@ -526,10 +548,23 @@ int bc_cx_run(int argc, char **argv)
     }
     load_manual(&x);
     {
+        char v[16];
+        if (load_setting(&x, "volume", v, sizeof v) == 0) x.volume = atoi(v);
+    }
+    {
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
         x.gui = bc_gui_open(!(b[0] == 'N' || b[0] == 'n'));
     }
     gui_info(&x);
+    {   /* tooltype RECEIVER=name connects at start (LAST: the last one) */
+        const char *rcv = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
+        char last[64];
+        if (rcv[0] && ieq(rcv, "LAST") && load_setting(&x, "last", last, sizeof last) == 0)
+            do_connect(&x, last);
+        else if (rcv[0] && !ieq(rcv, "LAST"))
+            do_connect(&x, rcv);
+        gui_info(&x);
+    }
 
     while (!x.quit) {
         bc_gui_action ga;
