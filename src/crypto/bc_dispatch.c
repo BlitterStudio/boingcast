@@ -36,7 +36,39 @@ bc_target bc_cpu_detect(void)
 typedef struct cand_chacha { bc_target t; void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t); } cand_chacha;
 typedef struct cand_poly { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t); } cand_poly;
 
+#ifdef BC_AMIGA
+void bc_chacha20_blocks_020(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t);
+void bc_chacha20_blocks_040(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t);
+static const cand_chacha chachas[] = {
+    { BC_T_C, bc_chacha20_blocks_c },
+    { BC_T_020, bc_chacha20_blocks_020 },
+    { BC_T_040, bc_chacha20_blocks_040 }
+};
+#else
 static const cand_chacha chachas[] = { { BC_T_C, bc_chacha20_blocks_c } };
+#endif
+
+static uint64_t (*clk)(void *);
+static void *clk_ctx;
+void bc_dispatch_set_clock(uint64_t (*now_us)(void *), void *ctx) { clk = now_us; clk_ctx = ctx; }
+
+/* microseconds for 32 blocks; ~0 without a clock */
+static uint64_t time_chacha(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
+{
+    static uint8_t buf[64 * 32];
+    static const uint32_t key[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    static const uint8_t nonce[12] = { 0 };
+    uint64_t t0, best = ~(uint64_t)0;
+    int r;
+    if (!clk) return best;
+    for (r = 0; r < 3; r++) {
+        t0 = clk(clk_ctx);
+        f(buf, key, nonce, 0, 32);
+        t0 = clk(clk_ctx) - t0;
+        if (t0 < best) best = t0;
+    }
+    return best;
+}
 static const cand_poly polys[] = { { BC_T_C, bc_poly1305_blocks_c } };
 typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
 static const cand_mont monts[] = { { BC_T_C, bc_mont_mul_c } };
@@ -85,12 +117,21 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
 
     /* With one candidate per kernel there is nothing to time yet; the
      * timing loop arrives with the first assembler variant (#8). */
-    for (i = 0; i < sizeof chachas / sizeof chachas[0]; i++)
-        if ((force == BC_T_COUNT || force == chachas[i].t || chachas[i].t == BC_T_C)
-            && chacha_ok(chachas[i].f)) {
-            k->chacha20_blocks = chachas[i].f;
-            k->chosen[0] = chachas[i].t;
+    {
+        uint64_t best = ~(uint64_t)0;
+        for (i = 0; i < sizeof chachas / sizeof chachas[0]; i++) {
+            uint64_t t;
+            if (force != BC_T_COUNT && force != chachas[i].t && chachas[i].t != BC_T_C) continue;
+            if (!chacha_ok(chachas[i].f)) continue;
+            t = time_chacha(chachas[i].f);
+            if (force == chachas[i].t) t = 0;            /* forced: take it */
+            if (!k->chacha20_blocks || t < best) {
+                best = t;
+                k->chacha20_blocks = chachas[i].f;
+                k->chosen[0] = chachas[i].t;
+            }
         }
+    }
     for (i = 0; i < sizeof polys / sizeof polys[0]; i++)
         if ((force == BC_T_COUNT || force == polys[i].t || polys[i].t == BC_T_C)
             && poly_ok(polys[i].f)) {

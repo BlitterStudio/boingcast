@@ -325,6 +325,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     TimerBase = (struct Device *)h->treq->tr_node.io_Device;
     h->efreq = ReadEClock(&ev);
+    bc_dispatch_set_clock(env_now_us, h);
     if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         strncpy(err, "crypto self-test failed", errcap);
         bc_host_close(h);

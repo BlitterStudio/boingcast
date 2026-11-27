@@ -24,6 +24,26 @@ static void test_chacha(void)
     BC_CHECK(ok);
 }
 
+#ifdef BC_AMIGA
+void bc_chacha20_blocks_020(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t);
+void bc_chacha20_blocks_040(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t);
+#endif
+
+/* every implementation against the same vectors, also at an odd address */
+static int chacha_variant_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
+{
+    int i, j, ok = 1;
+    for (i = 0; i < N(cc_cases); i++) {
+        uint32_t kw[8];
+        for (j = 0; j < 8; j++)
+            kw[j] = bc_get_le32(cc_cases[i].key + 4 * j);
+        f(buf + 1, kw, cc_cases[i].nonce, cc_cases[i].ctr, (size_t)cc_cases[i].n);
+        if (memcmp(buf + 1, cc_cases[i].out, (size_t)(64 * cc_cases[i].n)))
+            ok = 0;
+    }
+    return ok;
+}
+
 static void test_poly(void)
 {
     int i, ok = 1, split_ok = 1;
@@ -97,6 +117,11 @@ int main(void)
 {
     BC_CHECK(bc_kernels_select(&k, BC_T_COUNT) == 0);
     test_chacha();
+    BC_CHECK(chacha_variant_ok(bc_chacha20_blocks_c));
+#ifdef BC_AMIGA
+    BC_CHECK(chacha_variant_ok(bc_chacha20_blocks_020));
+    BC_CHECK(chacha_variant_ok(bc_chacha20_blocks_040));
+#endif
     test_poly();
     test_aead();
     test_nonce();

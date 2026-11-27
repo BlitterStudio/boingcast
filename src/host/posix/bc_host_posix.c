@@ -268,6 +268,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         h->udp[i] = -1;
+    bc_dispatch_set_clock(env_now_us, h);
     if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         snprintf(err, errcap, "crypto self-test failed");
         free(h);

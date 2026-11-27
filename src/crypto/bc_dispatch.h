@@ -36,6 +36,10 @@ typedef struct bc_kernels {
     bc_target chosen[4];   /* per kernel, for the log */
 } bc_kernels;
 
+/* Clock for timing the candidates (microseconds); without one, the first
+ * correct candidate of the CPU's class wins. */
+void bc_dispatch_set_clock(uint64_t (*now_us)(void *ctx), void *ctx);
+
 /* CPU from AttnFlags and resources on the Amiga; BC_T_C on the PC. */
 bc_target bc_cpu_detect(void);
 

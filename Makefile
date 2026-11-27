@@ -28,6 +28,7 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c src/net/bc_mdns.c
 APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c src/engine/bc_engine.c
+ASM_AM   := src/crypto/m68k/chacha20_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
 TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519
@@ -81,22 +82,22 @@ $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 
 $(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 
 # The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
 # kept outside the repository (NDK=...).
 $(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ $< $(CORE_SRC) $(ED_OBJ_PC)
 
-$(AM_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h) $(wildcard tests/*.h)
+$(AM_DIR)/%: tests/%.c $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) -o $@ $< $(CORE_SRC) $(ED_OBJ_AM)
+	$(VC) $(AFLAGS) -o $@ $< $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM)
 
 test-pc: pc
 	@set -e; for t in $(TESTS); do ./$(PC_DIR)/$$t > $(PC_DIR)/$$t.tap || \
