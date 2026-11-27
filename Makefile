@@ -48,12 +48,20 @@ $(AM_DIR)/tp/%.o: third_party/%.c
 .PHONY: all pc amiga test-pc clean
 all: pc
 
-pc: $(addprefix $(PC_DIR)/,$(TESTS)) $(PC_DIR)/boingcast-pc
+pc: $(addprefix $(PC_DIR)/,$(TESTS)) $(PC_DIR)/boingcast-pc $(PC_DIR)/bc-bench
+
+$(PC_DIR)/bc-bench: bench/main_bench.c bench/bc_bench.c src/host/posix/bc_host_posix.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
+	@mkdir -p $(PC_DIR)
+	$(CC) $(PCFLAGS) -o $@ bench/main_bench.c bench/bc_bench.c src/host/posix/bc_host_posix.c $(CORE_SRC) $(ED_OBJ_PC)
 
 $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
-amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast
+amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench
+
+$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+	@mkdir -p $(AM_DIR)
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) -lamiga
 
 
 # The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
