@@ -49,7 +49,7 @@ receiver, and whatever is playing on the Amiga plays there.
 | | |
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
-| CPU | 68040 or faster for Apple TV; 68060, PiStorm (Emu68), Vampire or an emulator for HomePod and Mac |
+| CPU | 68020 or better. Streaming itself is light. A fast CPU (PiStorm, Vampire, a 68060) is recommended: HomePod and Mac do a large calculation at every connection, an Apple TV only once when it pairs |
 | network | Ethernet or the PiStorm's network, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
 | receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac, AirPlay 2 speakers |
