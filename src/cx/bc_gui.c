@@ -564,6 +564,7 @@ static void about_lines(bc_gui *g)
     default:
         sprintf(t, "Hotkey: %s", g->info.hotkey ? g->info.hotkey : "ctrl alt b");
         add_line(g, &n, t);
+        add_line(g, &n, "This window: Tab or Space next page, 1-4 a page, Esc close");
         add_line(g, &n, "");
         add_line(g, &n, "ARexx port BOINGCAST:");
         add_line(g, &n, "  LIST - the receivers found");
@@ -777,6 +778,14 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             if (which == 1) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
             if (which == 2) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
             break;
+        }
+        /* About: Tab or Space for the next page, 1-4 for a page directly. */
+        if (cls == IDCMP_VANILLAKEY && which == 4 &&
+            (code == 9 || code == ' ' || (code >= '1' && code <= '4'))) {
+            g->about_page = code >= '1' ? code - '1' : (g->about_page + 1) % 4;
+            GT_SetGadgetAttrs(g->g_b_page, x->w, NULL, GTCY_Active, g->about_page, TAG_DONE);
+            refresh_about(g);
+            continue;
         }
         if (cls == IDCMP_VANILLAKEY && code == 13 && which == 1) {
             cls = IDCMP_GADGETUP;

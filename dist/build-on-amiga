@@ -1,0 +1,19 @@
+; build-on-amiga - build BoingCast with the vbcc on the Amiga itself.
+;   Execute build-on-amiga <vbcc dir> <NDK 3.2 dir> <AHI developer dir>
+; Expects the repository (or the source archive) as the current directory.
+.KEY VBCC/A,NDK/A,AHI/A
+.BRA {
+.KET }
+Assign vbcc: "{VBCC}" >NIL:
+Path vbcc:bin ADD
+Set opts "-c99 -O2 -cpu=68020 -DBC_AMIGA -I{NDK}/SANA+RoadshowTCP-IP/netinclude -I{NDK}/Include_H"
+Set core "src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c src/crypto/bc_bignum.c src/crypto/bc_srp.c src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c src/core/bc_rng.c src/net/bc_mdns.c"
+Set asm "src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s"
+Set app "src/app/bc_cli.c src/app/bc_wav.c src/engine/bc_engine.c"
+Set ed "third_party/ed25519/src/add_scalar.c third_party/ed25519/src/fe.c third_party/ed25519/src/ge.c third_party/ed25519/src/key_exchange.c third_party/ed25519/src/keypair.c third_party/ed25519/src/sc.c third_party/ed25519/src/sha512.c third_party/ed25519/src/sign.c third_party/ed25519/src/verify.c third_party/ed25519/src/x25519_raw.c"
+MakeDir T:bced >NIL:
+; ed25519 without optimisation: vbcc 0.9h -O2 miscompiles its ge/fe code
+vc +aos68k -c99 -O0 -cpu=68020 -DED25519_NO_SEED -c $ed -o T:bced/
+vc +aos68k $opts -o BoingCast -I{AHI}/include/C src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_mirror.c src/host/amiga/bc_host_amiga.c $app $core $asm T:bced/#?.o -lamiga
+vc +aos68k $opts -nostdlib -I{AHI}/include/C -o boingcast.audio src/ahi/boingcast_audio.c src/audio/bc_ring.c -Lvbcc:targets/m68k-amigaos/lib -lvc -lamiga
+Echo "built BoingCast and boingcast.audio"

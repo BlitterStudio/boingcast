@@ -51,8 +51,8 @@ tools/ndk/
 *.lha
 *.lzh
 *.lzx
-dist/
 release/
+# dist/ holds the sources of the package (Install, guide, readme): tracked.
 
 # --- Measurements: raw logs stay local -------------------------------------
 bench/logs/

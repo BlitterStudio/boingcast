@@ -1,0 +1,55 @@
+; Install - BoingCast installer script (AmigaOS Installer, OS 3.0+).
+; Installs or removes: the commodity in SYS:WBStartup, the AHI driver and
+; its mode file in DEVS:, the catalogs in LOCALE:Catalogs. Files that are
+; replaced are kept with the extension .old.
+
+(set #app "BoingCast")
+(set @app-name #app)
+
+(welcome (cat "Welcome to " #app ".\n\n"
+              #app " sends the Amiga's sound to AirPlay 2 receivers. "
+              "It needs AmigaOS 3.0 or newer, a running TCP/IP stack and AHI."))
+
+(set #mode
+  (askchoice
+    (prompt "What would you like to do?")
+    (choices "Install BoingCast" "Remove BoingCast")
+    (default 0)
+    (help @askchoice-help)))
+
+(procedure P_KEEP #file
+  (if (exists #file) (copyfiles (source #file) (dest (pathonly #file))
+                                (newname (cat (fileonly #file) ".old")) (nogauge))))
+
+(if (= #mode 0)
+  (
+    (P_KEEP "SYS:WBStartup/BoingCast")
+    (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
+               (source "BoingCast") (dest "SYS:WBStartup") (infos) (noposition))
+    (if (askbool (prompt "Also copy BoingCast to C: for the Shell (BoingCast <receiver> <file.wav>, LIST)?")
+                 (help @askbool-help) (default 1))
+        (copyfiles (source "BoingCast") (dest "C:")))
+    (P_KEEP "DEVS:AHI/boingcast.audio")
+    (copyfiles (prompt "Copying the AHI driver") (help @copyfiles-help)
+               (source "Devs/AHI/boingcast.audio") (dest "DEVS:AHI"))
+    (copyfiles (source "Devs/AudioModes/BOINGCAST") (dest "DEVS:AudioModes"))
+    (copyfiles (prompt "Copying the translations") (help @copyfiles-help)
+               (source "Catalogs") (dest "LOCALE:Catalogs") (all))
+    (makedir "ENVARC:BoingCast")
+    (exit (cat #app " is installed. It starts with the next boot, or now from SYS:WBStartup. "
+                    "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\"."))
+  )
+  (
+    (run "Run >NIL: rx \"address BOINGCAST QUIT\"")
+    (delete "SYS:WBStartup/BoingCast" (infos))
+    (delete "C:BoingCast")
+    (delete "DEVS:AHI/boingcast.audio")
+    (delete "DEVS:AudioModes/BOINGCAST")
+    (foreach "LOCALE:Catalogs" "#?"
+      (delete (tackon (tackon "LOCALE:Catalogs" @each-name) "BoingCast.catalog")))
+    (if (askbool (prompt "Also delete the stored pairings and receivers (ENVARC:BoingCast)?")
+                 (help @askbool-help) (default 0))
+        (run "Delete >NIL: ENVARC:BoingCast ALL QUIET"))
+    (exit (cat #app " is removed. Reboot to unload the AHI driver."))
+  )
+)

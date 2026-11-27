@@ -1,0 +1,121 @@
+@database BoingCast.guide
+@author "Andreas Wendorf"
+@$VER: BoingCast.guide 0.1 (27.11.2026)
+@wordwrap
+
+@node Main "BoingCast"
+
+                              @{b}BoingCast@{ub}
+
+        Sends the Amiga's sound to AirPlay 2 receivers.
+
+  @{" Introduction       " link Intro}  what it does
+  @{" Requirements       " link Requirements}  what it needs
+  @{" Installation       " link Install}  and removal
+  @{" Using it           " link Use}  button, popup, pairing
+  @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
+  @{" Tooltypes          " link Tooltypes}  settings in the icon
+  @{" ARexx              " link ARexx}  the port BOINGCAST
+  @{" Shell              " link Shell}  BoingCast from the command line
+  @{" Problems           " link Problems}  when something does not work
+  @{" Legal              " link Legal}  license and trademarks
+@endnode
+
+@node Intro "Introduction"
+BoingCast is a commodity: it lives in the Workbench and has no window of its own. A small speaker button sits in the screen's title bar. Click it, pick a receiver (Apple TV, HomePod, a Mac, an AirPlay 2 speaker), and everything an AHI program plays to the audio mode "BoingCast: 44.1 kHz 16 bit stereo" comes out of that receiver.
+
+The button shows the state: one wave when ready, two in orange while connecting or pairing, three in blue while streaming, a cross after an error.
+@endnode
+
+@node Requirements "Requirements"
+@{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
+
+@{b}CPU:@{ub} a 68020 or better. The streaming itself is light (on a PiStorm about 1-2 % of the CPU). Pairing with a HomePod or a Mac does a large calculation at every connection: under a second on a PiStorm, longer on slower machines. An Apple TV pairs once and then connects quickly.
+
+@{b}Network:@{ub} Ethernet or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
+
+@{b}TCP/IP:@{ub} any stack with bsdsocket.library. With Roadshow, receivers are found by themselves; on stacks without multicast, add them by address (popup, "Address...").
+@endnode
+
+@node Install "Installation"
+Double-click @{b}Install@{ub}. It copies the commodity to SYS:WBStartup (and, if you like, to C:), the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes and the translations to LOCALE:Catalogs. Files it replaces are kept with the extension .old.
+
+Then, in the AHI preferences, choose the audio mode "BoingCast: 44.1 kHz 16 bit stereo" for the unit your player uses (or for the music unit). "BoingCast: 22 kHz" mixes at half the rate, which saves time on slow machines; the receiver still gets 44.1 kHz.
+
+To remove BoingCast, run Install again and choose "Remove".
+@endnode
+
+@node Use "Using it"
+@{b}Button:@{ub} click the speaker button in the title bar. The popup opens and searches for receivers (two seconds). Click a receiver to stream to it. The slider sets the volume, "Stop" ends the stream, "Search" looks again, "Address..." adds a receiver by hand, "About..." shows the version, this Amiga, the connection and the keys; Tab or Space turns the page, 1-4 picks one.
+
+@{b}Hotkey:@{ub} ctrl alt b (tooltype CX_POPKEY) opens the same popup.
+
+@{b}Tools menu:@{ub} "BoingCast..." in the Workbench Tools menu. Note: with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
+
+@{b}Pairing:@{ub} the first time you choose an Apple TV, it shows a four-digit code; type it into the requester. BoingCast keeps the pairing in ENVARC:BoingCast/. HomePod and Mac need no code.
+@endnode
+
+@node Mirror "Mirror mode"
+With mirror mode the sound plays on the receiver and on the Amiga's own sound card at the same time.
+
+1. In the AHI preferences, set one unit (for example unit 1) to your sound card (AmiGUS, Prelude, Toccata, Paula ...).
+2. Give the BoingCast icon the tooltype LOCALUNIT=1.
+3. Tick "Also play here" in the popup.
+
+LOCALDELAY=SYNC (default) delays the local sound by the receiver's delay, so both rooms hear the same moment. LOCALDELAY=DIRECT plays it at once, for headphones while the stream goes to another room.
+
+Sound that a card mixes in its own hardware (for example AmiGUS wavetable playback, or MP3 decoded on the card) never passes through AHI and cannot be streamed.
+@endnode
+
+@node Tooltypes "Tooltypes"
+@{b}CX_POPKEY=ctrl alt b@{ub}   hotkey for the popup
+@{b}CX_PRIORITY=0@{ub}          commodity priority
+@{b}BUTTON=NO@{ub}              no title-bar button
+@{b}RECEIVER=name@{ub}          connect at start (RECEIVER=LAST: the last one)
+@{b}LOCALUNIT=1@{ub}            AHI unit for mirror mode
+@{b}LOCALDELAY=SYNC@{ub}        SYNC or DIRECT
+@{b}DONOTWAIT@{ub}              needed in SYS:WBStartup
+@endnode
+
+@node ARexx "ARexx"
+Port @{b}BOINGCAST@{ub} (results in RESULT with OPTIONS RESULTS):
+
+  LIST                  the receivers found, one per line
+  CONNECT name          connect (name or address)
+  PLAY file.wav         stream a WAV file (44.1 kHz, 16 bit)
+  PIN code              the code an Apple TV shows
+  VOLUME n              volume 0..100 (without n: the current one)
+  STOP                  stop streaming
+  STATUS                idle, connecting to ..., streaming to ...
+  QUIT                  end BoingCast
+
+Example:
+  rx "options results; address BOINGCAST 'STATUS'; say result"
+@endnode
+
+@node Shell "Shell"
+  BoingCast LIST
+  BoingCast "Living Room" Music:song.wav
+  BoingCast 192.168.1.20 song.wav AUTH=PIN
+  BoingCast Kitchen song.wav AIRPLAY1
+
+Template: RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
+
+Without arguments, BoingCast starts as the commodity.
+@endnode
+
+@node Problems "Problems"
+@{b}No receivers found:@{ub} the TCP/IP stack or the network driver may not pass multicast. Add the receiver by address (popup, "Address...").
+
+@{b}"The receiver refused pairing":@{ub} on the Apple TV or Mac, allow AirPlay for everyone on the same network.
+
+@{b}Sound stutters:@{ub} the network is too slow (a plipbox carries at most about 50 KB/s, the stream needs 180).
+
+@{b}Nothing plays:@{ub} check that the program plays to the BoingCast audio mode in the AHI preferences.
+@endnode
+
+@node Legal "Legal"
+BoingCast (c) 2026 Andreas Wendorf, Apache License 2.0. Built on airplay2-sender-cpp. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
+
+BoingCast is not affiliated with, authorized or endorsed by Apple Inc. AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc., used only to describe compatibility.
+@endnode

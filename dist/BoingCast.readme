@@ -1,0 +1,32 @@
+Short:        Sends the Amiga's sound to AirPlay 2 receivers
+Author:       Andreas Wendorf
+Uploader:     Andreas Wendorf
+Type:         mus/misc
+Version:      0.1
+Architecture: m68k-amigaos >= 3.0.0
+Requires:     68020+, TCP/IP stack (bsdsocket.library), AHI 4
+Distribution: Aminet
+Kurz:         Schickt den Ton des Amiga an AirPlay-2-Empfänger
+
+BoingCast sends the Amiga's sound to AirPlay 2 receivers on the home
+network: Apple TV, HomePod, a Mac, AirPlay 2 speakers.
+
+It is a commodity: a small speaker button in the Workbench screen's title
+bar lists the receivers; pick one, and every AHI program that plays to the
+audio mode "BoingCast: 44.1 kHz 16 bit stereo" plays there. The same in the
+Tools menu, on a hotkey (ctrl alt b), and through the ARexx port BOINGCAST.
+From the Shell: BoingCast <receiver> <file.wav>, or BoingCast LIST.
+
+Requirements: AmigaOS 3.0 or newer, a 68020 or better (68040 or faster for
+Apple TV, 68060, PiStorm or Vampire for HomePod and Mac), a TCP/IP stack
+(Roadshow finds receivers by itself; other stacks: enter the address), AHI,
+and a network of about 180 KB/s (a plipbox is too slow).
+
+Installation: double-click Install.
+
+License: Apache 2.0. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519
+(zlib), poly1305-donna (public domain); see NOTICE.
+
+BoingCast is not affiliated with, authorized or endorsed by Apple Inc.
+AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.,
+used only to describe compatibility.
