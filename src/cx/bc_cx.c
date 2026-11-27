@@ -61,7 +61,7 @@ typedef struct cx {
     bc_gui *gui;
     manual man[MAX_MANUAL];
     int nman;
-    char how[48], connected[64], hotkey[40];
+    char how[48], connected[64], hotkey[40], playing[160];
     bc_engine_state shown;
     int volume;
     unsigned long last_update;
@@ -298,6 +298,17 @@ static int do_connect(cx *x, const char *who)
         r.port = 7000;
         r.auth = BC_AUTH_TRANSIENT;
         r.airplay2 = BC_TRUE;
+        if (x->nrs < 16) {              /* list it, so the popup shows what is playing */
+            bc_mdns_receiver *e = &x->rs[x->nrs];
+            memset(e, 0, sizeof *e);
+            strncpy(e->name, who, sizeof e->name - 1);
+            strcpy(e->model, "address");
+            e->ip = r.addr;
+            e->raop_port = 7000;
+            e->airplay2 = BC_TRUE;
+            e->auth = BC_AUTH_TRANSIENT;
+            i = x->nrs++;
+        }
     } else {
         strcpy(x->last_error, "no such receiver");
         return 10;
@@ -412,6 +423,11 @@ static void gui_info(cx *x)
         const bc_kernels *k = bc_host_kernels(x->h);
         sprintf(kern, "chacha=%s poly=%s mont=%s", tn[k->chosen[0]], tn[k->chosen[1]], tn[k->chosen[2]]);
         in.kernels = kern;
+    }
+    {
+        static char st[160];
+        if (x->eng) bc_engine_status(x->eng, st, sizeof st);
+        in.playing = x->eng && !strncmp(st, "playing ", 8) ? st : NULL;
     }
     x->shown = in.state;
     bc_gui_update(x->gui, &in);
@@ -631,6 +647,14 @@ int bc_cx_run(int argc, char **argv)
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             gui_info(&x);
+        }
+        if (x.gui && x.eng) {               /* file playback: the time moves */
+            char st[160];
+            bc_engine_status(x.eng, st, sizeof st);
+            if (!strncmp(st, "playing ", 8) ? strcmp(st, x.playing) != 0 : x.playing[0] != 0) {
+                strcpy(x.playing, !strncmp(st, "playing ", 8) ? st : "");
+                gui_info(&x);
+            }
         }
         if (x.want_pin) {                 /* until the GUI requester (M6) */
             x.want_pin = BC_FALSE;

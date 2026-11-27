@@ -7,7 +7,7 @@
 
 typedef struct bc_wav {
     FILE *f;
-    uint32_t rate, frames_left;
+    uint32_t rate, frames_left, frames_total;
     int channels;
 } bc_wav;
 

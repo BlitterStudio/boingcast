@@ -269,7 +269,10 @@ static void status_text(bc_gui *g)
     switch (g->info.state) {
     case BC_ENG_CONNECTING: sprintf(g->status, bc_str(MSG_STATE_CONNECTING), who); break;
     case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN: sprintf(g->status, bc_str(MSG_STATE_PAIRING), who); break;
-    case BC_ENG_STREAMING: sprintf(g->status, bc_str(MSG_STATE_STREAMING), who); break;
+    case BC_ENG_STREAMING:
+        if (g->info.playing) { strncpy(g->status, g->info.playing, sizeof g->status - 1); g->status[sizeof g->status - 1] = 0; }
+        else sprintf(g->status, bc_str(MSG_STATE_STREAMING), who);
+        break;
     case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), g->info.error ? g->info.error : ""); break;
     default: strcpy(g->status, bc_str(MSG_STATE_IDLE)); break;
     }

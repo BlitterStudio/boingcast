@@ -51,6 +51,7 @@ typedef struct bc_gui_info {
     const char *kernels;        /* "chacha=C poly=C mont=C" */
     int mirror;                 /* -1: no LOCALUNIT set, 0 off, 1 on */
     const char *mirror_mode;    /* "in sync" / "direct" */
+    const char *playing;        /* "playing file m:ss / m:ss to X", or NULL */
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);
 

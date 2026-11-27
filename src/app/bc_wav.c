@@ -31,7 +31,7 @@ int bc_wav_open(bc_wav *w, const char *path, const char **err)
             have_fmt = BC_TRUE;
         } else if (!memcmp(ch, "data", 4)) {
             if (!have_fmt) { *err = "data before format"; goto bad; }
-            w->frames_left = len / (uint32_t)(2 * w->channels);
+            w->frames_left = w->frames_total = len / (uint32_t)(2 * w->channels);
             return 0;
         } else {
             fseek(w->f, (long)(len + (len & 1)), SEEK_CUR);

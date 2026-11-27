@@ -34,7 +34,7 @@ struct bc_engine {
     unsigned long lag[WATCH_S + 1];
     int lag_n;
     int volume;
-    char name[64], key[40];
+    char name[64], key[40], file[40];
     bc_bool airplay2;
     uint8_t creds[BC_CREDS_MAX];
     bc_mdns_catalog cat;
@@ -195,6 +195,12 @@ int bc_engine_play_wav(bc_engine *e, const char *path, const char **err)
         *err = "the file is not 44100 Hz";
         return -1;
     }
+    {
+        const char *b = path, *p;
+        for (p = path; *p; p++) if (*p == '/' || *p == ':') b = p + 1;
+        strncpy(e->file, b, sizeof e->file - 1);
+        e->file[sizeof e->file - 1] = 0;
+    }
     e->wav_open = BC_TRUE;
     e->wav_done = BC_FALSE;
     e->drain_until = 0;
@@ -278,7 +284,14 @@ void bc_engine_status(const bc_engine *e, char *out, size_t cap)
     char m[160];
     if (e->state == BC_ENG_IDLE)
         strcpy(m, "idle");
-    else
+    else if (e->state == BC_ENG_STREAMING && e->wav_open && !e->wav_done) {
+        uint32_t tot = e->wav.frames_total, played = tot - e->wav.frames_left;
+        uint32_t q = bc_ring_fill(&e->ring);
+        played = played > q ? played - q : 0;
+        sprintf(m, "playing %.40s %lu:%02lu / %lu:%02lu to %.60s",
+                e->file, (unsigned long)(played / 44100 / 60), (unsigned long)(played / 44100 % 60),
+                (unsigned long)(tot / 44100 / 60), (unsigned long)(tot / 44100 % 60), e->name);
+    } else
         sprintf(m, "%s %.60s%s", names[e->state], e->name,
                 e->state == BC_ENG_STREAMING ? (e->airplay2 ? " (AirPlay 2)" : " (AirPlay 1)") : "");
     strncpy(out, m, cap - 1);
