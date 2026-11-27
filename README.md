@@ -81,7 +81,7 @@ To remove it, run **Install** again and choose *Remove*.
 1. Click the **speaker button** in the title bar and pick a receiver.
 2. In a program, or in the AHI preferences for the music unit, choose the
    audio mode **BoingCast: 44.1 kHz 16 bit stereo**.
-3. Play. Set the volume in the popup or on the receiver; both stay in step.
+3. Play. Set the volume with the slider in the popup (or ARexx VOLUME).
 
 The first time you pick an Apple TV, it shows a four-digit code. Type it into
 the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
