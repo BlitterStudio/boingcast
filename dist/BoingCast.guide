@@ -12,7 +12,7 @@
   @{" Introduction       " link Intro}  what it does
   @{" Requirements       " link Requirements}  what it needs
   @{" Installation       " link Install}  and removal
-  @{" Using it           " link Use}  button, popup, pairing
+  @{" Using it           " link Use}  window, menus, settings, pairing
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
   @{" Tooltypes          " link Tooltypes}  settings in the icon
   @{" ARexx              " link ARexx}  the port BOINGCAST
@@ -38,7 +38,7 @@ The button shows the state: one wave when ready, two in orange while connecting 
 @endnode
 
 @node Install "Installation"
-Double-click @{b}Install@{ub}. It copies the commodity to SYS:WBStartup (start with every boot) or SYS:Tools/Commodities (and, if you like, to C:), the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes and the translations to LOCALE:Catalogs. Files it replaces are kept with the extension .old.
+Double-click @{b}Install@{ub}. It copies the commodity to SYS:WBStartup (start with every boot) or SYS:Tools/Commodities (and, if you like, to C:), the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes, the translations to LOCALE:Catalogs and this manual to HELP:. Files it replaces are kept with the extension .old.
 
 Then, in the AHI preferences, choose the audio mode "BoingCast: 44.1 kHz 16 bit stereo" for the unit your player uses (or for the music unit). "BoingCast: 22 kHz" mixes at half the rate, which saves time on slow machines; the receiver still gets 44.1 kHz.
 
@@ -46,9 +46,17 @@ To remove BoingCast, run Install again and choose "Remove".
 @endnode
 
 @node Use "Using it"
-@{b}Button:@{ub} click the speaker button in the title bar. The popup opens and searches for receivers (two seconds). Click a receiver to stream to it. The slider sets the volume, "Stop" ends the stream, "Search" looks again, "Address..." adds a receiver by hand, "About..." shows the version, this Amiga, the connection and the keys; Tab or Space turns the page, 1-4 picks one.
+@{b}Button:@{ub} click the ball in the title bar. The BoingCast window opens and searches for receivers (two seconds). Click a receiver to select it, double-click it (or "Connect") to stream to it. "Disconnect" ends the stream, "Search" looks again, "Add..." adds a receiver by hand. The slider sets the volume; the line at the bottom shows what is going on. Drag the size gadget to make the window larger: the list grows, long names end in "...". "Remember window" in the Settings menu keeps its place and size.
 
-@{b}Hotkey:@{ub} ctrl alt b (tooltype CX_POPKEY) opens the same popup.
+@{b}Menus:@{ub} with the window active, the right mouse button shows Project (About, Manual, Close window, Quit), Receivers (Connect, Disconnect, Search again, Add, Remove entry, Forget pairing), Playback (Play file..., Stop, Volume: Louder/Softer/Mute, Also on this Amiga) and Settings. Most items have an Amiga-key shortcut.
+
+@{b}Settings:@{ub} connect to the last receiver at start, the title-bar button, the Workbench icon, the hotkey, the sound card for mirror mode and its timing, and "Forget all pairings". Save keeps them in ENVARC:BoingCast/settings, Use only until BoingCast ends.
+
+@{b}Hotkey:@{ub} ctrl alt b (tooltype CX_POPKEY, or the settings) opens the same window.
+
+@{b}HippoPlayer:@{ub} in its preferences, AHI page: switch AHI on, choose the mode "BoingCast: 44.1 kHz 16 bit stereo", mixing 44.1 kHz, disable the non-AHI replayers. With an AmiGUS, set "Use AmiGUS hardware mixer" on the PS3M page to No, otherwise HippoPlayer plays straight to the card.
+
+@{b}AirPods:@{ub} pair them with the Apple TV (Settings, Remotes and Devices, Bluetooth) and stream to the Apple TV: the Amiga plays in your ears.
 
 @{b}Tools menu:@{ub} "BoingCast..." in the Workbench Tools menu. Note: with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
 
@@ -88,6 +96,7 @@ Port @{b}BOINGCAST@{ub} (results in RESULT with OPTIONS RESULTS):
   VOLUME n              volume 0..100 (without n: the current one)
   STOP                  stop streaming
   STATUS                idle, connecting to ..., streaming to ...
+  SETTINGS              open the settings
   SHOW                  open the popup
   ABOUT [1-4]           open the About window (at a page)
   QUIT                  end BoingCast

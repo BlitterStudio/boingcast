@@ -1,10 +1,15 @@
-# BoingCast
+<p align="center">
+  <img src=".github/assets/boingcast-icon.png" width="144" height="144" alt="BoingCast icon: a checkered ball sending rings">
+</p>
 
-**Your Amiga, on the big speakers.** BoingCast sends the Amiga's sound to
-AirPlay 2 receivers on your home network: Apple TV, HomePod, a Mac, AirPlay 2
-speakers.
+<h1 align="center">BoingCast</h1>
 
-<p>
+<p align="center"><b>Your Amiga, on the big speakers.</b><br>
+Sends the Amiga's sound to AirPlay 2 receivers on your home network:<br>
+Apple TV, HomePod, a Mac, AirPlay 2 speakers.</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.0-ff6600" alt="version 1.0.0">
   <img src="https://img.shields.io/badge/AmigaOS-3.0%2B-ff6600" alt="AmigaOS 3.0+">
   <img src="https://img.shields.io/badge/CPU-68020%2B-555555" alt="68020+">
   <img src="https://img.shields.io/badge/audio-AHI-3366aa" alt="AHI">
@@ -12,37 +17,52 @@ speakers.
   <img src="https://img.shields.io/badge/license-Apache--2.0-3da639" alt="Apache-2.0">
 </p>
 
-BoingCast is a commodity that lives in the Workbench and has no window of its
-own. A small speaker button sits in the screen's title bar. Click it, pick a
-receiver, and whatever is playing on the Amiga plays there.
+BoingCast is a commodity. It lives in the Workbench: a small ball sits in
+the screen's title bar and shows at a glance whether it is ready,
+connecting or streaming. Click it, pick a receiver, and whatever an AHI
+program plays comes out of that receiver.
+
+## What you can do with it
+
+- **Amiga music in the living room.** HippoPlayer, Eagleplayer, a tracker
+  or a demo plays through the hi-fi on the Apple TV or a HomePod, lossless.
+- **Amiga sound in your AirPods.** Pair your AirPods with the Apple TV
+  (on the Apple TV: Settings, Remotes and Devices, Bluetooth). Then send
+  BoingCast to the Apple TV, and the Amiga plays in your ears while you sit
+  at the machine, without a cable and without waking anyone.
+- **The same moment in two rooms.** Mirror mode plays on the receiver and on
+  the Amiga's own sound card at once, in step.
+- **A file from the Workbench.** Drop a WAV file on the BoingCast icon, or
+  use *Playback > Play file...*.
 
 ## Features
 
 - **Any AHI program, unchanged.** BoingCast adds the audio mode "BoingCast:
-  44.1 kHz 16 bit stereo". Point a player, a tracker or AHI's music unit at
-  it, and the sound goes to the receiver.
-- **Mirror mode.** Tick "Also play here" and the sound plays on the
-  receiver and on the Amiga's own card (AmiGUS, Prelude, Toccata, Paula) at
-  the same time, in step with the receiver or at once for headphones.
-- **Right in the Workbench:**
-  - The title-bar button shows the state at a glance: ready, connecting,
-    streaming, error.
-  - The popup lists the receivers, with a volume slider and Stop.
-  - The same commands are in the Tools menu and on a hotkey.
-  - There is an ARexx port for scripts.
-  - If you like, an icon on the Workbench: drop a WAV file on it and it
-    plays on the receiver.
+  44.1 kHz 16 bit stereo" (and a 22 kHz one for slow machines). Point a
+  player, a tracker or AHI's music unit at it.
+- **A real Workbench window.** Resizable, with a two-column receiver list
+  (name and kind, paired or not), Connect, Disconnect, Search, Add, the
+  volume and a status line. Everything is also in the menus, with Amiga-key
+  shortcuts.
+- **Settings without tooltypes.** Connect to the last receiver at start,
+  the title-bar button, the Workbench icon, the hotkey, the sound card for
+  mirror mode (listed by name), Save / Use / Cancel.
 - **Finds receivers by itself** over mDNS. On TCP/IP stacks without
   multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
-  remembers it. HomePod and Mac connect without a code.
-- **Lossless.** It streams ALAC at 44.1 kHz, 16 bit, stereo, encrypted as
-  AirPlay 2 requires.
-- **Looks like your system.** It uses GadTools, the screen's font and pens.
-  It fits classic 3.1, 3.2 on RTG and themed setups alike, and needs no MUI.
+  remembers it. HomePod and Mac connect without a code. *Forget pairing* in
+  the menu starts over.
+- **Notices when the receiver goes away**, for example an Apple TV that
+  went to sleep, and offers to connect again.
+- **Lossless.** ALAC at 44.1 kHz, 16 bit, stereo, encrypted as AirPlay 2
+  requires.
+- **Looks like your system.** GadTools, the screen's font and pens. It fits
+  classic 3.1 with four colours, 3.2 on RTG and themed setups alike, and
+  needs no MUI.
 - **Fifteen languages:** English, Deutsch, Polski, Français, Español,
   Italiano, Suomi, Svenska, Dansk, Čeština, Slovenčina, Magyar, Русский,
   Ελληνικά, Türkçe.
+- **ARexx port** for scripts.
 
 ## Requirements
 
@@ -50,7 +70,7 @@ receiver, and whatever is playing on the Amiga plays there.
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
 | CPU | 68020 or better. Streaming itself is light. A fast CPU (PiStorm, Vampire, a 68060) is recommended: HomePod and Mac do a large calculation at every connection, an Apple TV only once when it pairs |
-| network | Ethernet or the PiStorm's network, about 180 KB/s. A plipbox is too slow |
+| network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
 | receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac, AirPlay 2 speakers |
 
@@ -61,36 +81,48 @@ playing a game by ear.
 
 AirPlay 1 receivers need no encryption and no pairing, so a 68030 can feed
 them: shairport-sync on a small Linux box, or older AirPlay speakers.
-BoingCast recognises them by themselves; from the Shell, `AIRPLAY1` forces
-it. A Raspberry Pi running shairport-sync can pass the sound on to a
-HomePod or Apple TV with OwnTone.
+BoingCast recognises them by themselves.
 
 ## Installation
 
 1. Unpack `BoingCast.lha` anywhere.
-2. Double-click **Install**. It copies:
-   - the commodity to `SYS:WBStartup` (start with every boot) or `SYS:Tools/Commodities`,
+2. Double-click **Install**. It asks whether BoingCast should start with
+   every boot and copies:
+   - the commodity to `SYS:WBStartup` or `SYS:Tools/Commodities`,
    - the AHI driver to `DEVS:AHI` and its mode file to `DEVS:AudioModes`,
-   - the catalogs to `LOCALE:Catalogs`.
-3. Start BoingCast, or reboot. The speaker button appears in the title bar.
+   - the catalogs to `LOCALE:Catalogs` and the manual to `HELP:`.
+3. Start BoingCast. The ball appears in the title bar.
 
 To remove it, run **Install** again and choose *Remove*.
 
 ## Using it
 
-1. Click the **speaker button** in the title bar and pick a receiver.
-2. In a program, or in the AHI preferences for the music unit, choose the
-   audio mode **BoingCast: 44.1 kHz 16 bit stereo**.
-3. Play. Set the volume with the slider in the popup (or ARexx VOLUME).
+1. Click the **ball** in the title bar. Double-click a receiver.
+2. Set your player to AHI and the audio mode **BoingCast: 44.1 kHz 16 bit
+   stereo** (or set AHI's music unit to it).
+3. Play.
 
 The first time you pick an Apple TV, it shows a four-digit code. Type it into
 the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
 
+### Example: HippoPlayer
+
+In HippoPlayer's preferences:
+
+- *AHI*: switch AHI on, choose the mode **BoingCast: 44.1 kHz 16 bit
+  stereo**, mixing 44.1 kHz, and disable the non-AHI replayers.
+- *PS3M*: if you have an AmiGUS, set "Use AmiGUS hardware mixer" to *No*;
+  otherwise HippoPlayer plays straight to the card and past AHI.
+
+Save, connect BoingCast to a receiver, and play a module.
+
 ### Tooltypes
+
+All of these are also in the settings window; tooltypes give the defaults.
 
 | tooltype | default | meaning |
 |---|---|---|
-| `CX_POPKEY` | `ctrl alt b` | hotkey for the popup |
+| `CX_POPKEY` | `ctrl alt b` | hotkey for the window |
 | `CX_PRIORITY` | `0` | commodity priority |
 | `BUTTON` | `YES` | `NO` hides the title-bar button |
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
@@ -110,7 +142,8 @@ PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100
 STATUS               idle, connecting, streaming or error, and the receiver
-SHOW                 open the popup
+SHOW                 open the window
+SETTINGS             open the settings
 ABOUT 3              open the About window (page 1-4)
 QUIT                 end BoingCast
 ```
