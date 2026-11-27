@@ -23,9 +23,14 @@
 
 (if (= #mode 0)
   (
-    (P_KEEP "SYS:WBStartup/BoingCast")
+    (set #dir
+      (if (askbool (prompt "Start BoingCast with every boot (SYS:WBStartup)? "
+                           "Otherwise it goes to SYS:Tools/Commodities.")
+                   (help @askbool-help) (default 1))
+          "SYS:WBStartup" "SYS:Tools/Commodities"))
+    (P_KEEP (tackon #dir "BoingCast"))
     (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
-               (source "BoingCast") (dest "SYS:WBStartup") (infos) (noposition))
+               (source "BoingCast") (dest #dir) (infos) (noposition))
     (if (askbool (prompt "Also copy BoingCast to C: for the Shell (BoingCast <receiver> <file.wav>, LIST)?")
                  (help @askbool-help) (default 1))
         (copyfiles (source "BoingCast") (dest "C:")))
@@ -36,12 +41,13 @@
     (copyfiles (prompt "Copying the translations") (help @copyfiles-help)
                (source "Catalogs") (dest "LOCALE:Catalogs") (all))
     (makedir "ENVARC:BoingCast")
-    (exit (cat #app " is installed. It starts with the next boot, or now from SYS:WBStartup. "
+    (exit (cat #app " is installed. Start it now from " #dir ". "
                     "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\"."))
   )
   (
     (run "Run >NIL: rx \"address BOINGCAST QUIT\"")
     (delete "SYS:WBStartup/BoingCast" (infos))
+    (delete "SYS:Tools/Commodities/BoingCast" (infos))
     (delete "C:BoingCast")
     (delete "DEVS:AHI/boingcast.audio")
     (delete "DEVS:AudioModes/BOINGCAST")

@@ -69,7 +69,7 @@ HomePod or Apple TV with OwnTone.
 
 1. Unpack `BoingCast.lha` anywhere.
 2. Double-click **Install**. It copies:
-   - the commodity to `SYS:WBStartup`,
+   - the commodity to `SYS:WBStartup` (start with every boot) or `SYS:Tools/Commodities`,
    - the AHI driver to `DEVS:AHI` and its mode file to `DEVS:AudioModes`,
    - the catalogs to `LOCALE:Catalogs`.
 3. Start BoingCast, or reboot. The speaker button appears in the title bar.

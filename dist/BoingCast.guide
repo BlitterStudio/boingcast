@@ -38,7 +38,7 @@ The button shows the state: one wave when ready, two in orange while connecting 
 @endnode
 
 @node Install "Installation"
-Double-click @{b}Install@{ub}. It copies the commodity to SYS:WBStartup (and, if you like, to C:), the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes and the translations to LOCALE:Catalogs. Files it replaces are kept with the extension .old.
+Double-click @{b}Install@{ub}. It copies the commodity to SYS:WBStartup (start with every boot) or SYS:Tools/Commodities (and, if you like, to C:), the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes and the translations to LOCALE:Catalogs. Files it replaces are kept with the extension .old.
 
 Then, in the AHI preferences, choose the audio mode "BoingCast: 44.1 kHz 16 bit stereo" for the unit your player uses (or for the music unit). "BoingCast: 22 kHz" mixes at half the rate, which saves time on slow machines; the receiver still gets 44.1 kHz.
 
