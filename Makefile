@@ -135,3 +135,9 @@ $(PC_DIR)/oracle_tests: tests/oracle/oracle_tests.cpp tests/oracle/raop_sender.h
 .PHONY: e2e
 e2e: $(PC_DIR)/boingcast-pc
 	sh tests/e2e/run_e2e.sh $(PC_DIR)/boingcast-pc
+
+# Release folder and archive (build/release/BoingCast, BoingCast.lha). Not
+# uploaded: publishing is the owner's decision.
+.PHONY: release
+release: amiga catalogs
+	python3 -I tools/make_release.py $(AM_DIR) build/release
