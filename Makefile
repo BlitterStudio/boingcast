@@ -26,7 +26,7 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c src/net/bc_mdns.c
-APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c
+APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c src/engine/bc_engine.c
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
 TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519

@@ -1,0 +1,248 @@
+/* bc_engine.c - streaming session, audio feed and receiver lookup. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "bc_engine.h"
+#include "../app/bc_wav.h"
+
+#define RING_FRAMES (1UL << 17)     /* about 3 s */
+#define AHEAD_FRAMES 44100UL        /* keep 1 s queued from a WAV */
+
+struct bc_engine {
+    bc_host *h;
+    const bc_env *env;
+    bc_engine_events ev;
+    bc_sender *s;
+    void *smem;
+    bc_ring ring;
+    uint32_t *ring_store;
+    uint32_t chunk[4096];
+    bc_engine_state state;
+    bc_bool launched, wav_open, wav_done;
+    bc_wav wav;
+    uint64_t drain_until;
+    int volume;
+    char name[64], key[40];
+    bc_bool airplay2;
+    uint8_t creds[BC_CREDS_MAX];
+    bc_mdns_catalog cat;
+};
+
+static void set_state(bc_engine *e, bc_engine_state st)
+{
+    if (e->state == st) return;
+    e->state = st;
+    if (e->ev.state) e->ev.state(e->ev.ctx, st);
+}
+
+static void ev_launched(void *c, bc_bool ok)
+{
+    bc_engine *e = (bc_engine *)c;
+    e->launched = ok;
+    set_state(e, ok ? BC_ENG_STREAMING : BC_ENG_FAILED);
+}
+static void ev_closed(void *c)
+{
+    bc_engine *e = (bc_engine *)c;
+    e->launched = BC_FALSE;
+    if (e->state != BC_ENG_FAILED) set_state(e, BC_ENG_IDLE);
+}
+static void ev_pin(void *c)
+{
+    bc_engine *e = (bc_engine *)c;
+    set_state(e, BC_ENG_WAIT_PIN);
+    if (e->ev.pin_wanted) e->ev.pin_wanted(e->ev.ctx);
+}
+static void ev_progress(void *c, int pct)
+{
+    bc_engine *e = (bc_engine *)c;
+    set_state(e, BC_ENG_PAIRING);
+    if (e->ev.progress) e->ev.progress(e->ev.ctx, pct);
+}
+static void ev_failed(void *c, bc_error er, const char *d)
+{
+    bc_engine *e = (bc_engine *)c;
+    set_state(e, BC_ENG_FAILED);
+    if (e->ev.failed) e->ev.failed(e->ev.ctx, er, d);
+}
+static void ev_creds(void *c, const uint8_t *b, size_t n)
+{
+    bc_engine *e = (bc_engine *)c;
+    e->env->store_put(e->env->ctx, e->key, b, n);
+}
+
+bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
+{
+    const bc_env *env = bc_host_env(h);
+    bc_engine *e = (bc_engine *)env->alloc(env->ctx, sizeof *e);
+    bc_sender_events se;
+    if (!e) return NULL;
+    e->h = h;
+    e->env = env;
+    if (ev) e->ev = *ev;
+    e->ring_store = (uint32_t *)env->alloc(env->ctx, RING_FRAMES * 4);
+    e->smem = env->alloc(env->ctx, bc_sender_size());
+    if (!e->ring_store || !e->smem) {
+        bc_engine_close(e);
+        return NULL;
+    }
+    se.ctx = e;
+    se.launched = ev_launched;
+    se.closed = ev_closed;
+    se.pin_wanted = ev_pin;
+    se.progress = ev_progress;
+    se.failed = ev_failed;
+    se.credentials = ev_creds;
+    e->s = bc_sender_init(e->smem, bc_host_io(h), env, &se, bc_host_kernels(h));
+    bc_ring_init(&e->ring, e->ring_store, RING_FRAMES);
+    bc_sender_attach_ring(e->s, &e->ring);
+    e->volume = -1;
+    bc_host_attach(h, e->s);
+    return e;
+}
+
+void bc_engine_close(bc_engine *e)
+{
+    const bc_env *env;
+    if (!e) return;
+    env = e->env;
+    if (e->s) {
+        bc_engine_stop(e);
+        bc_host_attach(e->h, NULL);
+    }
+    if (e->wav_open) bc_wav_close(&e->wav);
+    env->free(env->ctx, e->smem);
+    env->free(env->ctx, e->ring_store);
+    env->free(env->ctx, e);
+}
+
+int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
+{
+    bc_receiver r = *r0;
+    long cl;
+    sprintf(e->key, "creds-%lu.%lu.%lu.%lu", (unsigned long)(r.addr >> 24),
+            (unsigned long)((r.addr >> 16) & 255), (unsigned long)((r.addr >> 8) & 255),
+            (unsigned long)(r.addr & 255));
+    strncpy(e->name, r.name ? r.name : "receiver", sizeof e->name - 1);
+    e->name[sizeof e->name - 1] = 0;
+    e->airplay2 = r.airplay2;
+    cl = e->env->store_get(e->env->ctx, e->key, e->creds, sizeof e->creds);
+    if (cl > 0 && r.auth == BC_AUTH_TRANSIENT && !r.creds)
+        r.auth = BC_AUTH_PIN;          /* paired before: an Apple TV, verify only */
+    if (cl > 0 && !r.creds) { r.creds = e->creds; r.creds_len = (size_t)cl; }
+    e->launched = BC_FALSE;
+    e->drain_until = 0;
+    if (e->volume >= 0) bc_sender_set_volume(e->s, e->volume);
+    set_state(e, BC_ENG_CONNECTING);
+    bc_sender_start(e->s, &r);
+    return 0;
+}
+
+void bc_engine_stop(bc_engine *e)
+{
+    int i;
+    if (bc_sender_state(e->s) == BC_ST_IDLE) { set_state(e, BC_ENG_IDLE); return; }
+    bc_sender_stop(e->s);
+    for (i = 0; i < 10; i++)            /* let the TEARDOWN out */
+        bc_host_poll(e->h, 10000);
+    e->launched = BC_FALSE;
+    set_state(e, BC_ENG_IDLE);
+}
+
+void bc_engine_submit_pin(bc_engine *e, const char *pin)
+{
+    set_state(e, BC_ENG_PAIRING);
+    bc_sender_submit_pin(e->s, pin);
+}
+
+void bc_engine_set_volume(bc_engine *e, int pct)
+{
+    e->volume = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+    bc_sender_set_volume(e->s, e->volume);
+}
+
+int bc_engine_volume(const bc_engine *e) { return e->volume < 0 ? 100 : e->volume; }
+
+int bc_engine_play_wav(bc_engine *e, const char *path, const char **err)
+{
+    if (e->wav_open) { bc_wav_close(&e->wav); e->wav_open = BC_FALSE; }
+    if (bc_wav_open(&e->wav, path, err)) return -1;
+    if (e->wav.rate != 44100) {
+        bc_wav_close(&e->wav);
+        *err = "the file is not 44100 Hz";
+        return -1;
+    }
+    e->wav_open = BC_TRUE;
+    e->wav_done = BC_FALSE;
+    e->drain_until = 0;
+    return 0;
+}
+
+uint32_t bc_engine_write(bc_engine *e, const uint32_t *f, uint32_t n) { return bc_ring_write(&e->ring, f, n); }
+uint32_t bc_engine_buffered(const bc_engine *e) { return bc_ring_fill(&e->ring); }
+bc_bool bc_engine_wav_done(const bc_engine *e) { return e->wav_done; }
+bc_engine_state bc_engine_state_of(const bc_engine *e) { return e->state; }
+const char *bc_engine_receiver_name(const bc_engine *e) { return e->name; }
+
+int bc_engine_poll(bc_engine *e, long max_us)
+{
+    long dl = bc_sender_next_deadline_us(e->s);
+    if (dl < 0 || dl > max_us) dl = max_us;
+    if (bc_host_poll(e->h, dl)) return 1;
+    if (e->launched && e->wav_open) {
+        while (bc_ring_fill(&e->ring) < AHEAD_FRAMES && e->wav.frames_left) {
+            uint32_t room = AHEAD_FRAMES - bc_ring_fill(&e->ring), n;
+            if (room > 4096) room = 4096;
+            n = bc_wav_read(&e->wav, e->chunk, room);
+            if (!n) break;
+            bc_ring_write(&e->ring, e->chunk, n);
+        }
+        if (!e->wav.frames_left && bc_ring_fill(&e->ring) == 0 && !e->wav_done) {
+            uint64_t now = e->env->now_us(e->env->ctx);
+            if (!e->drain_until)
+                e->drain_until = now + 2500000UL;     /* the receiver's buffer */
+            else if (now >= e->drain_until) {
+                e->wav_done = BC_TRUE;
+                bc_wav_close(&e->wav);
+                e->wav_open = BC_FALSE;
+            }
+        }
+    }
+    bc_sender_tick(e->s);
+    return 0;
+}
+
+void bc_engine_status(const bc_engine *e, char *out, size_t cap)
+{
+    static const char *names[] = { "idle", "connecting to", "pairing with", "waiting for the code of",
+                                   "streaming to", "failed:" };
+    char m[160];
+    if (e->state == BC_ENG_IDLE)
+        strcpy(m, "idle");
+    else
+        sprintf(m, "%s %.60s%s", names[e->state], e->name,
+                e->state == BC_ENG_STREAMING ? (e->airplay2 ? " (AirPlay 2)" : " (AirPlay 1)") : "");
+    strncpy(out, m, cap - 1);
+    out[cap - 1] = 0;
+}
+
+int bc_engine_browse(bc_engine *e, const char *mdns_server, bc_mdns_receiver *out,
+                     int max, char *how, size_t howcap)
+{
+    uint32_t srv = 0;
+    unsigned port = 5353;
+    bc_mdns_catalog_init(&e->cat);
+    if (mdns_server) {
+        char host[64];
+        const char *c = strchr(mdns_server, ':');
+        size_t l = c ? (size_t)(c - mdns_server) : strlen(mdns_server);
+        if (l >= sizeof host) l = sizeof host - 1;
+        memcpy(host, mdns_server, l);
+        host[l] = 0;
+        if (c) port = (unsigned)atoi(c + 1);
+        if (bc_host_resolve(e->h, host, &srv)) return -1;
+    }
+    if (bc_host_mdns_browse(e->h, 2000, srv, (uint16_t)port, &e->cat, how, howcap) < 0)
+        return -1;
+    return bc_mdns_receivers(&e->cat, out, max);
+}
