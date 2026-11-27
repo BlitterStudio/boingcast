@@ -13,6 +13,7 @@
 #include <proto/dos.h>
 #include <string.h>
 #include "bc_cli.h"
+#include "../cx/bc_cx.h"
 
 static const char version[] = "$VER: BoingCast 0.1 (27.11.2026)";
 
@@ -84,20 +85,35 @@ static void run(void)
     FreeArgs(rd);
 }
 
-int main(void)
+static int g_argc;
+static char **g_argv;
+static bc_bool g_cx;
+
+static void run_any(void)
+{
+    if (g_cx) rc_out = bc_cx_run(g_argc, g_argv);
+    else run();
+}
+
+/* From Workbench, from the Shell without arguments, or with CX_ tooltypes
+ * as arguments: the commodity. With a receiver, a file or LIST: the CLI. */
+int main(int argc, char **argv)
 {
     struct StackSwapStruct sss;
     APTR stack = AllocVec(STACK_SIZE, MEMF_ANY);
     (void)version;
+    g_argc = argc;
+    g_argv = argv;
+    g_cx = argc <= 1 || (argc > 1 && argv[1][0] == 'C' && argv[1][1] == 'X' && argv[1][2] == '_');
     if (!stack) {
-        run();
+        run_any();
         return rc_out;
     }
     sss.stk_Lower = stack;
     sss.stk_Upper = (ULONG)stack + STACK_SIZE;
     sss.stk_Pointer = (APTR)sss.stk_Upper;
     StackSwap(&sss);
-    run();
+    run_any();
     StackSwap(&sss);
     FreeVec(stack);
     return rc_out;

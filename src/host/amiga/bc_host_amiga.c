@@ -48,6 +48,7 @@ struct bc_host {
     struct MsgPort *tport;
     struct timerequest *treq;
     ULONG efreq;
+    ULONG wait_mask, got_sigs;
     uint8_t rx[RXMAX];
 };
 
@@ -378,6 +379,8 @@ const bc_io *bc_host_io(bc_host *h) { return &h->io; }
 const bc_env *bc_host_env(bc_host *h) { return &h->env; }
 const bc_kernels *bc_host_kernels(bc_host *h) { return &h->k; }
 void bc_host_attach(bc_host *h, bc_sender *s) { h->s = s; }
+void bc_host_set_wait_signals(bc_host *h, uint32_t mask) { h->wait_mask = mask; }
+uint32_t bc_host_signals(bc_host *h) { uint32_t m = h->got_sigs; h->got_sigs = 0; return m; }
 
 static bc_endpoint ep_of(const struct sockaddr_in *a)
 {
@@ -391,7 +394,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
 {
     fd_set rf, wf;
     struct timeval tv;
-    ULONG sigs = SIGBREAKF_CTRL_C;
+    ULONG sigs = SIGBREAKF_CTRL_C | h->wait_mask;
     LONG maxfd = -1, r;
     int i;
 
@@ -413,6 +416,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
     tv.tv_secs = (ULONG)(timeout_us / 1000000);
     tv.tv_micro = (ULONG)(timeout_us % 1000000);
     r = WaitSelect(maxfd + 1, &rf, &wf, NULL, (struct __timeval *)&tv, &sigs);
+    h->got_sigs |= sigs & h->wait_mask;
     if (sigs & SIGBREAKF_CTRL_C)
         return 1;
     if (r <= 0)

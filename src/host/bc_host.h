@@ -22,6 +22,12 @@ void bc_host_attach(bc_host *h, bc_sender *s);
  * to the sender. Returns 1 when the user asked to stop (Ctrl-C), else 0. */
 int bc_host_poll(bc_host *h, long timeout_us);
 
+/* Extra signals (AmigaOS signal bits) that end bc_host_poll() early, e.g.
+ * the commodity and ARexx ports. bc_host_signals() returns and clears the
+ * ones that arrived. No-ops on POSIX. */
+void bc_host_set_wait_signals(bc_host *h, uint32_t mask);
+uint32_t bc_host_signals(bc_host *h);
+
 /* Dotted quad or host name to an IPv4 address (host order). 0 on success. */
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr);
 
