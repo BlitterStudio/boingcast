@@ -26,7 +26,7 @@ struct bc_engine {
     uint32_t *ring_store;
     uint32_t chunk[4096];
     bc_engine_state state;
-    bc_bool launched, wav_open, wav_done, used_creds;
+    bc_bool launched, wav_open, wav_done, used_creds, held;
     unsigned long fail_base;
     bc_wav wav;
     uint64_t drain_until;
@@ -264,6 +264,10 @@ int bc_engine_poll(bc_engine *e, long max_us)
     long dl = bc_sender_next_deadline_us(e->s);
     if (dl < 0 || dl > max_us) dl = max_us;
     if (bc_host_poll(e->h, dl)) return 1;
+    if (e->wav_open != e->held) {       /* a file plays: the ring is ours alone */
+        e->held = e->wav_open;
+        bc_host_hold_ring(e->h, e->held);
+    }
     if (e->launched && e->wav_open) {
         while (bc_ring_fill(&e->ring) < AHEAD_FRAMES && e->wav.frames_left) {
             uint32_t room = AHEAD_FRAMES - bc_ring_fill(&e->ring), n;

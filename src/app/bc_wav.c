@@ -20,9 +20,11 @@ int bc_wav_open(bc_wav *w, const char *path, const char **err)
         uint32_t len;
         if (fread(ch, 1, 8, w->f) != 8) { *err = "no audio data in the file"; goto bad; }
         len = le32(ch + 4);
+        /* a length that cannot be real (a broken file) would seek backwards */
+        if (len > 0x7FFFFFF0UL && memcmp(ch, "data", 4)) { *err = "broken WAV file"; goto bad; }
         if (!memcmp(ch, "fmt ", 4)) {
             if (len < 16 || fread(fmt, 1, 16, w->f) != 16) { *err = "broken format chunk"; goto bad; }
-            if (len > 16) fseek(w->f, (long)(len - 16 + (len & 1)), SEEK_CUR);
+            if (len > 16 && fseek(w->f, (long)(len - 16 + (len & 1)), SEEK_CUR)) { *err = "broken WAV file"; goto bad; }
             if (le16(fmt) != 1 && le16(fmt) != 0xFFFE) { *err = "only uncompressed PCM is supported"; goto bad; }
             w->channels = le16(fmt + 2);
             w->rate = le32(fmt + 4);
@@ -34,7 +36,7 @@ int bc_wav_open(bc_wav *w, const char *path, const char **err)
             w->frames_left = w->frames_total = len / (uint32_t)(2 * w->channels);
             return 0;
         } else {
-            fseek(w->f, (long)(len + (len & 1)), SEEK_CUR);
+            if (fseek(w->f, (long)(len + (len & 1)), SEEK_CUR)) { *err = "broken WAV file"; goto bad; }
         }
     }
 bad:

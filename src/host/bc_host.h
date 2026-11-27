@@ -31,6 +31,8 @@ uint32_t bc_host_signals(bc_host *h);
 /* Make the frame ring reachable for the AHI driver (AmigaOS) while a
  * stream runs; NULL withdraws it and waits until the driver lets go. */
 void bc_host_publish_ring(bc_host *h, bc_ring *ring);
+/* The engine writes the ring itself (file playback): keep the driver out. */
+void bc_host_hold_ring(bc_host *h, bc_bool hold);
 /* Mirror mode: a second ring the driver also fills (NULL to stop). */
 void bc_host_publish_mirror(bc_host *h, bc_ring *ring);
 

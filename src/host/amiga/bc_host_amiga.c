@@ -50,6 +50,9 @@ struct bc_host {
     struct MsgPort *tport;
     struct timerequest *treq;
     ULONG efreq;
+    uint64_t base_ticks, base_us;   /* the clock at the last whole second (env_now_us) */
+    ULONG us_scale;                 /* microseconds per E-clock tick, 20.12 fixed point */
+    bc_bool debug;                  /* ENV:BoingCast/Debug, read once */
     ULONG wait_mask, got_sigs;
     bc_audio_port *aport;
     bc_ring *mirror;
@@ -126,7 +129,7 @@ static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
     tcpslot *t = &h->tcp[ch];
-    if (t->fd < 0 || t->qlen + n > QMAX)
+    if (t->fd < 0 || !t->q || t->qlen + n > QMAX)
         return;
     memcpy(t->q + t->qlen, d, n);
     t->qlen += n;
@@ -211,7 +214,20 @@ static uint64_t env_now_us(void *c)
     uint64_t ticks;
     ReadEClock(&ev);
     ticks = ((uint64_t)ev.ev_hi << 32) | ev.ev_lo;
-    return ticks / h->efreq * 1000000UL + (ticks % h->efreq) * 1000000UL / h->efreq;
+    /* 64-bit divisions are slow on a 68020 and trap on a 68060, and this
+     * runs several times per poll: count whole seconds by subtraction and
+     * scale the rest with one 32-bit multiply. The fraction is up to 0.02 %
+     * short within a second and exact at each second. */
+    if (h->us_scale) {
+        uint64_t d = ticks - h->base_ticks;
+        int n = 0;
+        while (d >= h->efreq && n < 64) { d -= h->efreq; h->base_ticks += h->efreq; h->base_us += 1000000UL; n++; }
+        if (d < h->efreq)
+            return h->base_us + (((ULONG)d * h->us_scale) >> 12);
+    }
+    h->base_us = ticks / h->efreq * 1000000UL;      /* first call, or a long gap */
+    h->base_ticks = ticks - ticks % h->efreq;
+    return h->base_us + (ticks % h->efreq) * 1000000UL / h->efreq;
 }
 
 static uint64_t env_ntp_now(void *c)
@@ -236,8 +252,9 @@ static void env_random(void *c, uint8_t *out, size_t len)
 
 static void env_log(void *c, bc_log_level lv, const char *text)
 {
-    (void)c;
-    if (lv <= BC_LOG_INFO || GetVar("BoingCast/Debug", NULL, 0, GVF_GLOBAL_ONLY) >= 0) {
+    bc_host *h = (bc_host *)c;
+    if (!Output()) return;              /* started from the Workbench: nowhere to print */
+    if (lv <= BC_LOG_INFO || h->debug) {
         if (lv == BC_LOG_ERROR) PutStr("error: ");
         else if (lv == BC_LOG_WARN) PutStr("warning: ");
         PutStr(text);
@@ -347,6 +364,12 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     TimerBase = (struct Device *)h->treq->tr_node.io_Device;
     h->efreq = ReadEClock(&ev);
+    /* (1000000 << 12) / efreq; only when tick * scale fits 32 bits */
+    h->us_scale = h->efreq && h->efreq <= 1000000UL ? 4096000000UL / h->efreq : 0;
+    {
+        char v[4];
+        h->debug = GetVar((STRPTR)"BoingCast/Debug", (STRPTR)v, sizeof v, GVF_GLOBAL_ONLY) >= 0;
+    }
     bc_dispatch_set_clock(env_now_us, h);
     if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         strncpy(err, "crypto self-test failed", errcap);
@@ -417,6 +440,16 @@ void bc_host_publish_mirror(bc_host *h, bc_ring *ring)
         h->aport->mirror = ring;
         ReleaseSemaphore(&h->aport->lock);
     }
+}
+
+/* While BoingCast writes the ring itself (a file plays), the driver must
+ * not: the ring has one writer. Taken under the writers' lock. */
+void bc_host_hold_ring(bc_host *h, bc_bool hold)
+{
+    if (!h->aport) return;
+    ObtainSemaphore(&h->aport->lock);
+    h->aport->hold = hold ? 1 : 0;
+    ReleaseSemaphore(&h->aport->lock);
 }
 
 void bc_host_publish_ring(bc_host *h, bc_ring *ring)

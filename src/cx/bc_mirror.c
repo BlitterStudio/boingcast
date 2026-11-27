@@ -27,6 +27,7 @@ struct bc_mirror {
     struct AHIRequest *req[2];
     struct AHIRequest *link;
     bc_bool busy[2], started, device_open;
+    bc_bool resync;                 /* the ring ran dry: start again at the full delay */
     WORD *buf[2];
     bc_ring ring;
     uint32_t *store;
@@ -71,12 +72,18 @@ ULONG bc_mirror_signal(bc_mirror *m) { return m ? 1UL << m->port->mp_SigBit : 0;
 static void fill(bc_mirror *m, WORD *buf)
 {
     ULONG have = bc_ring_fill(&m->ring), want = CHUNK, got, i;
-    if (have > m->target + WINDOW) { want = CHUNK + 1; m->dropped++; }        /* local card slower */
-    else if (have + WINDOW < m->target && have >= CHUNK) { want = CHUNK - 1; m->repeated++; }
+    ULONG centre = m->target - CHUNK;       /* the fill just before a read, in step */
+    if (have > centre + WINDOW) { want = CHUNK + 1; m->dropped++; }           /* local card slower */
+    else if (have + WINDOW < centre && have >= CHUNK) { want = CHUNK - 1; m->repeated++; }
     got = bc_ring_read(&m->ring, m->tmp, want);
     if (want == CHUNK + 1 && got == want) got = CHUNK;                         /* drop the last */
     if (want == CHUNK - 1 && got == want) { m->tmp[CHUNK - 1] = m->tmp[CHUNK - 2]; got = CHUNK; }
-    if (got < CHUNK) m->underruns++;
+    if (got < CHUNK) {
+        m->underruns++;
+        /* the program stopped feeding (a pause, the next track): one frame per
+         * buffer would take hours to win the delay back, so start over */
+        if (got < CHUNK / 2) m->resync = BC_TRUE;
+    }
     for (i = 0; i < CHUNK; i++) {
         uint32_t f = i < got ? m->tmp[i] : 0;
         buf[2 * i] = (WORD)(f >> 16);
@@ -119,8 +126,13 @@ void bc_mirror_poll(bc_mirror *m)
             WaitIO((struct IORequest *)m->req[i]);
             m->busy[i] = BC_FALSE;
             if (m->link == m->req[i]) m->link = NULL;
-            send(m, i);
+            if (!m->resync) send(m, i);
         }
+    if (m->resync && !m->busy[0] && !m->busy[1]) {   /* both played out: wait for the delay again */
+        m->resync = BC_FALSE;
+        m->started = BC_FALSE;
+        m->link = NULL;
+    }
 }
 
 void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG *underruns)

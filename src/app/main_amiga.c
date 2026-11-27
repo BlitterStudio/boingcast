@@ -117,8 +117,11 @@ static int is_tooltype(const char *a)
  * as arguments (CX_POPKEY=..., APPICON=YES): the commodity. With a receiver, a file or LIST: the CLI. */
 int main(int argc, char **argv)
 {
-    struct StackSwapStruct sss;
-    APTR stack = AllocVec(STACK_SIZE, MEMF_ANY);
+    /* static: after the swap, automatic variables of this frame are on the
+     * old stack and must not be addressed through the new stack pointer */
+    static struct StackSwapStruct sss;
+    static APTR stack;
+    stack = AllocVec(STACK_SIZE, MEMF_ANY);
     (void)version;
     g_argc = argc;
     g_argv = argv;

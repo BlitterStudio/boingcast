@@ -25,6 +25,10 @@ typedef struct bc_audio_port {
     ULONG rate;                 /* always 44100 */
     volatile ULONG frames_in;   /* counters for the About window */
     volatile ULONG frames_dropped;
+    /* the ring has one writer: the first driver task to feed it claims it
+     * (others discard), and BoingCast holds it off while it plays a file */
+    struct Task *volatile writer;
+    volatile ULONG hold;
 } bc_audio_port;
 #endif
 

@@ -67,7 +67,6 @@ typedef struct drv {
     ULONG out[2048];                  /* packed frames for the ring */
 } drv;
 
-static drv *g_starting;               /* handed to the slave at creation */
 
 static ULONG tag_data(struct TagItem *t, ULONG tag, ULONG def)
 {
@@ -109,10 +108,29 @@ static void feed(drv *d, ULONG samples)
     Permit();
     if (!ap)
         return;
+    {   /* one writer for the ring: claim it, or leave this pass out */
+        struct Task *me = FindTask(NULL);
+        BOOL mine;
+        Forbid();
+        if (!ap->writer && !ap->hold) ap->writer = me;
+        mine = ap->writer == me && !ap->hold;
+        Permit();
+        if (!mine) { ReleaseSemaphore(&ap->lock); return; }
+    }
+    if (!d->double_rate) {
+        /* a 16-bit stereo mix buffer already is one big-endian long per
+         * frame, left in the high word: straight into the ring */
+        ULONG w = bc_ring_write(ap->ring, (const uint32_t *)src, samples);
+        if (ap->mirror) bc_ring_write(ap->mirror, (const uint32_t *)src, samples);
+        ap->frames_in += w;
+        ap->frames_dropped += samples - w;
+        ReleaseSemaphore(&ap->lock);
+        return;
+    }
     for (i = 0; i < samples; i++) {
         ULONG f = ((ULONG)(UWORD)src[2 * i] << 16) | (UWORD)src[2 * i + 1];
         d->out[n++] = f;
-        if (d->double_rate) d->out[n++] = f;
+        d->out[n++] = f;                /* 22 kHz mode: each frame twice */
         if (n >= 2046) {
             ULONG w = bc_ring_write(ap->ring, d->out, n);
             if (ap->mirror) bc_ring_write(ap->mirror, d->out, n);
@@ -130,19 +148,36 @@ static void feed(drv *d, ULONG samples)
     ReleaseSemaphore(&ap->lock);
 }
 
+/* give the ring up when this writer ends, so the next one can claim it */
+static void unclaim(void)
+{
+    struct MsgPort *p;
+    Forbid();
+    p = FindPort((STRPTR)BC_AUDIO_PORT_NAME);
+    if (p && ((bc_audio_port *)p)->magic == BC_AUDIO_PORT_MAGIC &&
+        ((bc_audio_port *)p)->writer == FindTask(NULL))
+        ((bc_audio_port *)p)->writer = NULL;
+    Permit();
+}
+
 static void slave(void)
 {
-    drv *d = g_starting;
-    struct MsgPort *tp = CreateMsgPort();
-    struct timerequest *tr = tp ? (struct timerequest *)CreateIORequest(tp, sizeof *tr) : NULL;
+    drv *d;
+    struct MsgPort *tp;
+    struct timerequest *tr;
     struct EClockVal due;
-    ULONG efreq;
+    ULONG efreq, acc = 0;
+    /* Start() hands the drv over in tc_UserData, set right after creation */
+    while ((d = (drv *)FindTask(NULL)->tc_UserData) == NULL) Delay(1);
+    tp = CreateMsgPort();
+    tr = tp ? (struct timerequest *)CreateIORequest(tp, sizeof *tr) : NULL;
 
     if (!tr || OpenDevice((STRPTR)TIMERNAME, UNIT_WAITECLOCK, (struct IORequest *)tr, 0)) {
-        d->slave = NULL;
-        Signal(d->master, 1UL << d->master_sig);
         if (tr) DeleteIORequest((struct IORequest *)tr);
         if (tp) DeleteMsgPort(tp);
+        Forbid();                                   /* no switch until we are gone */
+        d->slave = NULL;
+        Signal(d->master, 1UL << d->master_sig);
         return;
     }
     TimerBase = (struct Device *)tr->tr_node.io_Device;
@@ -152,8 +187,9 @@ static void slave(void)
 
     while (!d->quit) {
         struct AHIAudioCtrlDrv *ac = d->ac;
-        ULONG samples, ticks;
-        uint64_t t;
+        ULONG samples, ticks, freq;
+        struct EClockVal nowv;
+        uint64_t t, now;
 
         /* AHIsub_Disable: no pass until the matching Enable */
         while (d->disable_count > 0 && !d->quit) {
@@ -170,8 +206,24 @@ static void slave(void)
             feed(d, samples);
 
         /* next absolute deadline: samples / mix frequency later */
-        ticks = (ULONG)((uint64_t)samples * efreq / (ac->ahiac_MixFreq ? ac->ahiac_MixFreq : 44100));
+        /* (the remainder is carried, so the driver does not run a little
+         * fast and slowly fill the ring; 32-bit maths for the usual sizes) */
+        freq = ac->ahiac_MixFreq ? ac->ahiac_MixFreq : 44100;
+        if (samples <= 4096 && efreq <= 1000000UL) {
+            ULONG total = samples * efreq + acc;
+            ticks = total / freq;
+            acc = total % freq;
+        } else {
+            uint64_t total = (uint64_t)samples * efreq + acc;
+            ticks = (ULONG)(total / freq);
+            acc = (ULONG)(total % freq);
+        }
         t = ((uint64_t)due.ev_hi << 32 | due.ev_lo) + ticks;
+        /* after a stall the deadline lies in the past: start again from now
+         * instead of mixing the backlog in one burst */
+        ReadEClock(&nowv);
+        now = (uint64_t)nowv.ev_hi << 32 | nowv.ev_lo;
+        if (t + 2UL * ticks < now) { t = now; acc = 0; }
         due.ev_hi = (ULONG)(t >> 32);
         due.ev_lo = (ULONG)t;
         tr->tr_node.io_Command = TR_ADDREQUEST;
@@ -179,6 +231,7 @@ static void slave(void)
         tr->tr_time.tv_micro = due.ev_lo;
         DoIO((struct IORequest *)tr);
     }
+    unclaim();
     CloseDevice((struct IORequest *)tr);
     DeleteIORequest((struct IORequest *)tr);
     DeleteMsgPort(tp);
@@ -263,12 +316,16 @@ static ULONG Start(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *
     if (!d->mixbuf) return AHIE_NOMEM;
     d->master = FindTask(NULL);
     d->master_sig = AllocSignal(-1);
-    if (d->master_sig < 0) return AHIE_NOMEM;
+    if (d->master_sig < 0) {
+        FreeVec(d->mixbuf);
+        d->mixbuf = NULL;
+        return AHIE_NOMEM;
+    }
     d->quit = FALSE;
     Forbid();
-    g_starting = d;
     d->slave = CreateNewProcTags(NP_Entry, (ULONG)slave, NP_Name, (ULONG)"BoingCast AHI",
                                  NP_Priority, 10, NP_StackSize, 16384, TAG_DONE);
+    if (d->slave) d->slave->pr_Task.tc_UserData = d;      /* the slave waits for this */
     Permit();
     if (d->slave)
         Wait(1UL << d->master_sig);   /* until it has its timer */
@@ -296,6 +353,9 @@ static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac
     d->master = FindTask(NULL);
     d->master_sig = AllocSignal(-1);
     d->quit = TRUE;
+    Forbid();                         /* wake a slave that waits for AHIsub_Enable */
+    if (d->slave && d->enable_sig >= 0) Signal(&d->slave->pr_Task, 1UL << d->enable_sig);
+    Permit();
     if (d->master_sig >= 0) {
         while (d->slave)
             Wait(1UL << d->master_sig);
