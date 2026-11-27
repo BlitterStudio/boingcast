@@ -69,7 +69,15 @@ static uint64_t time_chacha(void (*f)(uint8_t *, const uint32_t *, const uint8_t
     }
     return best;
 }
-static const cand_poly polys[] = { { BC_T_C, bc_poly1305_blocks_c } };
+#ifdef BC_AMIGA
+void bc_poly1305_blocks_020(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t);
+#endif
+static const cand_poly polys[] = {
+    { BC_T_C, bc_poly1305_blocks_c },
+#ifdef BC_AMIGA
+    { BC_T_020, bc_poly1305_blocks_020 },   /* mulu.l 64: never on a 68060 */
+#endif
+};
 typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
 static const cand_mont monts[] = { { BC_T_C, bc_mont_mul_c } };
 
@@ -110,6 +118,22 @@ static int poly_ok(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size
     return memcmp(tag, st_pm_tag, 16) == 0;
 }
 
+static uint64_t time_poly(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t))
+{
+    static uint8_t m[16 * 64];
+    uint32_t h[5] = { 0 }, r[5] = { 1, 2, 3, 4, 5 };
+    uint64_t t0, best = ~(uint64_t)0;
+    int i;
+    if (!clk) return best;
+    for (i = 0; i < 3; i++) {
+        t0 = clk(clk_ctx);
+        f(h, r, m, 64, 1UL << 24);
+        t0 = clk(clk_ctx) - t0;
+        if (t0 < best) best = t0;
+    }
+    return best;
+}
+
 int bc_kernels_select(bc_kernels *k, bc_target force)
 {
     size_t i;
@@ -132,12 +156,24 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
             }
         }
     }
-    for (i = 0; i < sizeof polys / sizeof polys[0]; i++)
-        if ((force == BC_T_COUNT || force == polys[i].t || polys[i].t == BC_T_C)
-            && poly_ok(polys[i].f)) {
-            k->poly1305_blocks = polys[i].f;
-            k->chosen[1] = polys[i].t;
+    {
+        bc_target cpu = bc_cpu_detect();
+        uint64_t best = ~(uint64_t)0;
+        for (i = 0; i < sizeof polys / sizeof polys[0]; i++) {
+            uint64_t t;
+            if (force != BC_T_COUNT && force != polys[i].t && polys[i].t != BC_T_C) continue;
+            /* the 64-bit mulu.l traps on the 68060 (and its variants) */
+            if (polys[i].t == BC_T_020 && (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
+            if (!poly_ok(polys[i].f)) continue;
+            t = time_poly(polys[i].f);
+            if (force == polys[i].t) t = 0;
+            if (!k->poly1305_blocks || t < best) {
+                best = t;
+                k->poly1305_blocks = polys[i].f;
+                k->chosen[1] = polys[i].t;
+            }
         }
+    }
     for (i = 0; i < sizeof monts / sizeof monts[0]; i++)
         if ((force == BC_T_COUNT || force == monts[i].t || monts[i].t == BC_T_C)
             && mont_ok(monts[i].f)) {
