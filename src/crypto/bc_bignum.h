@@ -11,6 +11,10 @@
 void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
                    const uint32_t *m, uint32_t m0inv, size_t nw);
 
+/* 16-bit-limb variant (only 32-bit products), for the 68060. */
+void bc_mont_mul_n(uint32_t *out, const uint32_t *a, const uint32_t *b,
+                   const uint32_t *m, uint32_t m0inv, size_t nw);
+
 void bc_bn_from_be(uint32_t *x, size_t nw, const uint8_t *b, size_t len);
 /* Exactly 4*nw bytes, big-endian, left-padded. */
 void bc_bn_to_be(uint8_t *b, const uint32_t *x, size_t nw);

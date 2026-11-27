@@ -74,6 +74,7 @@ void bc_poly1305_blocks_020(uint32_t *, const uint32_t *, const uint8_t *, size_
 #endif
 static const cand_poly polys[] = {
     { BC_T_C, bc_poly1305_blocks_c },
+    { BC_T_060, bc_poly1305_blocks_n },      /* 32-bit products only */
 #ifdef BC_AMIGA
     { BC_T_020, bc_poly1305_blocks_020 },   /* mulu.l 64: never on a 68060 */
 #endif
@@ -84,6 +85,7 @@ void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint3
 #endif
 static const cand_mont monts[] = {
     { BC_T_C, bc_mont_mul_c },
+    { BC_T_060, bc_mont_mul_n },              /* 32-bit products only */
 #ifdef BC_AMIGA
     { BC_T_020, bc_mont_mul_020 },           /* mulu.l 64: never on a 68060 */
 #endif

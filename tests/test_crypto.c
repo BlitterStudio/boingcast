@@ -141,6 +141,7 @@ int main(void)
     BC_CHECK(poly_variant_ok(bc_poly1305_blocks_020));
 #endif
     BC_CHECK(poly_variant_ok(bc_poly1305_blocks_c));
+    BC_CHECK(poly_variant_ok(bc_poly1305_blocks_n));
     test_poly();
     test_aead();
     test_nonce();

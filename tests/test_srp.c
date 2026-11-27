@@ -49,6 +49,7 @@ int main(void)
     }
     BC_CHECK(ok);
     BC_CHECK(mont_variant_ok(bc_mont_mul_c));
+    BC_CHECK(mont_variant_ok(bc_mont_mul_n));
 #ifdef BC_AMIGA
     BC_CHECK(mont_variant_ok(bc_mont_mul_020));
 #endif

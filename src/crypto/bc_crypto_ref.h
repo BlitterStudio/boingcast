@@ -9,6 +9,10 @@ void bc_chacha20_blocks_c(uint8_t *out, const uint32_t key[8],
 void bc_poly1305_blocks_c(uint32_t h[5], const uint32_t r[5],
                           const uint8_t *m, size_t n, uint32_t hibit);
 
+/* 32-bit-product variants for the 68060 (bc_narrow.c). */
+void bc_poly1305_blocks_n(uint32_t h[5], const uint32_t r[5],
+                          const uint8_t *m, size_t n, uint32_t hibit);
+
 typedef struct bc_poly1305 {
     const bc_kernels *k;
     uint32_t h[5], r[5], pad[4];
