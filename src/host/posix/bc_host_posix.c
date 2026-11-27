@@ -43,6 +43,7 @@ struct bc_host {
     char store[512];
     unsigned long udp_failed;
     unsigned long fail_every, audio_sent;   /* test hook: BOINGCAST_FAIL_AUDIO_EVERY */
+    unsigned long slow_us;                  /* test hook: BOINGCAST_SLOW_AUDIO_US (a slow link) */
 };
 
 static volatile sig_atomic_t g_break;
@@ -161,6 +162,8 @@ static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t 
     struct sockaddr_in a = sin_of(to->addr, to->port);
     int fd = h->udp[s];
     if (fd < 0) return;
+    if (s == BC_UDP_AUDIO && h->slow_us)
+        usleep((useconds_t)h->slow_us);
     if (s == BC_UDP_AUDIO && h->fail_every && ++h->audio_sent % h->fail_every == 0) {
         h->udp_failed++;
         return;
@@ -282,6 +285,8 @@ bc_host *bc_host_open(char *err, size_t errcap)
         snprintf(err, errcap, "out of memory");
         return NULL;
     }
+    if (getenv("BOINGCAST_SLOW_AUDIO_US"))
+        h->slow_us = strtoul(getenv("BOINGCAST_SLOW_AUDIO_US"), NULL, 10);
     if (getenv("BOINGCAST_FAIL_AUDIO_EVERY"))
         h->fail_every = strtoul(getenv("BOINGCAST_FAIL_AUDIO_EVERY"), NULL, 10);
     for (i = 0; i < BC_TCP_COUNT; i++) {

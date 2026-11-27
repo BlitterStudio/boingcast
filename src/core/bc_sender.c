@@ -1426,6 +1426,14 @@ void bc_sender_stats(const bc_sender *s, unsigned long *packets,
     *underruns = s->st_underruns;
 }
 
+unsigned long bc_sender_frames_behind(const bc_sender *s)
+{
+    uint64_t target;
+    if (s->state != BC_ST_STREAMING) return 0;
+    target = (now_us((bc_sender *)s) - s->clock_start) * RATE / 1000000UL;
+    return target > s->frames_sent ? (unsigned long)(target - s->frames_sent) : 0;
+}
+
 static void send_audio_packet(bc_sender *s)
 {
     int16_t frames[FRAMES * 2];

@@ -165,7 +165,10 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
         }
         if (bc_engine_wav_done(eng)) break;
         if (x.failed) {
-            fprintf(stderr, "\n%s: %s\n", o->receiver, x.detail[0] ? x.detail : bc_error_text(x.err));
+            if (x.detail[0])
+                fprintf(stderr, "\n%s: %s (%s)\n", o->receiver, bc_error_text(x.err), x.detail);
+            else
+                fprintf(stderr, "\n%s: %s\n", o->receiver, bc_error_text(x.err));
             rc = 20;
             break;
         }

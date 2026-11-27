@@ -7,6 +7,14 @@
 
 #define RING_FRAMES (1UL << 17)     /* about 3 s */
 #define AHEAD_FRAMES 44100UL        /* keep 1 s queued from a WAV */
+/* Too slow: checked once a second over the last WATCH_S seconds. The stream
+ * is given up when the sender is more than LAG_MAX frames behind the clock
+ * and the lag grew by more than GROW_MIN frames a second (under ~97 % of
+ * real time). Short stalls (a disk access, a busy moment) catch up. */
+#define WATCH_S      4
+#define LAG_MAX      44100UL        /* 1 s */
+#define GROW_MIN     1323UL         /* 3 % of 44100 */
+#define PKT_BYTES    1448UL         /* one encrypted ALAC packet on the wire */
 
 struct bc_engine {
     bc_host *h;
@@ -22,6 +30,9 @@ struct bc_engine {
     unsigned long fail_base;
     bc_wav wav;
     uint64_t drain_until;
+    uint64_t watch_at;
+    unsigned long lag[WATCH_S + 1];
+    int lag_n;
     int volume;
     char name[64], key[40];
     bc_bool airplay2;
@@ -99,7 +110,10 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     bc_sender_attach_ring(e->s, &e->ring);
     bc_host_publish_ring(h, &e->ring);      /* the AHI driver may feed it */
 #ifdef BC_AMIGA
-    bc_sender_set_pacing(e->s, 20000UL, 24); /* fewer wake-ups, same rate */
+    /* Fewer wake-ups, same rate: 2.5 packets per 20 ms tick on average. At
+     * most 8 per tick (3x the rate) to catch up after a stall; bigger bursts
+     * flooded the stack on a slow link (#64). */
+    bc_sender_set_pacing(e->s, 20000UL, 8);
 #endif
     e->volume = -1;
     bc_host_attach(h, e->s);
@@ -139,6 +153,8 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     e->launched = BC_FALSE;
     e->drain_until = 0;
     e->fail_base = bc_host_udp_failed(e->h);
+    e->watch_at = 0;
+    e->lag_n = 0;
     if (e->volume >= 0) bc_sender_set_volume(e->s, e->volume);
     set_state(e, BC_ENG_CONNECTING);
     bc_sender_start(e->s, &r);
@@ -196,6 +212,36 @@ void bc_engine_stats(const bc_engine *e, unsigned long *p, unsigned long *r, uns
 unsigned long bc_engine_send_failures(const bc_engine *e) { return bc_host_udp_failed(e->h) - e->fail_base; }
 const char *bc_engine_receiver_name(const bc_engine *e) { return e->name; }
 
+/* Give up with BC_ERR_NET_TOO_SLOW when the stream can't keep real time. */
+static void watch_rate(bc_engine *e)
+{
+    uint64_t now = e->env->now_us(e->env->ctx);
+    unsigned long lag, grow, got, kbs, need;
+    char d[96];
+    int i;
+    if (!e->watch_at) { e->watch_at = now + 1000000UL; return; }
+    if (now < e->watch_at) return;
+    e->watch_at += 1000000UL;
+    lag = bc_sender_frames_behind(e->s);
+    if (e->lag_n <= WATCH_S) e->lag[e->lag_n++] = lag;
+    else {
+        for (i = 0; i < WATCH_S; i++) e->lag[i] = e->lag[i + 1];
+        e->lag[WATCH_S] = lag;
+    }
+    if (e->lag_n <= WATCH_S || lag <= LAG_MAX || lag <= e->lag[0]) return;
+    grow = (lag - e->lag[0]) / WATCH_S;
+    if (grow <= GROW_MIN) return;
+    got = grow < 44100UL ? 44100UL - grow : 0;              /* frames a second that went out */
+    kbs = got / 352UL * PKT_BYTES / 1000UL;
+    need = 44100UL / 352UL * PKT_BYTES / 1000UL;
+    sprintf(d, "about %lu of %lu KB/s got out", kbs, need);
+    bc_sender_stop(e->s);
+    for (i = 0; i < 10; i++)
+        bc_host_poll(e->h, 10000);
+    e->launched = BC_FALSE;
+    ev_failed(e, BC_ERR_NET_TOO_SLOW, d);
+}
+
 int bc_engine_poll(bc_engine *e, long max_us)
 {
     long dl = bc_sender_next_deadline_us(e->s);
@@ -220,6 +266,7 @@ int bc_engine_poll(bc_engine *e, long max_us)
             }
         }
     }
+    if (e->launched) watch_rate(e);
     bc_sender_tick(e->s);
     return 0;
 }

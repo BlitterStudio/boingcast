@@ -99,6 +99,10 @@ void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_t
  * packets filled (partly) with silence because the ring ran dry. */
 void bc_sender_stats(const bc_sender *s, unsigned long *packets,
                      unsigned long *retransmits, unsigned long *underruns);
+/* While streaming: how many frames the sender is behind the clock (0 when on
+ * time or not streaming). A lag that keeps growing means the network or the
+ * CPU cannot keep up. */
+unsigned long bc_sender_frames_behind(const bc_sender *s);
 /* Microseconds until the next timer, or -1 when none is armed. */
 long bc_sender_next_deadline_us(const bc_sender *s);
 
