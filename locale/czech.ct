@@ -1,0 +1,237 @@
+## version $VER: BoingCast.catalog 1.0 (27.11.2026)
+## language czech
+## codeset ISO-8859-2
+; draft translation: to be read by a native speaker
+;
+MSG_MENU_ITEM
+BoingCast...
+; BoingCast...
+;
+MSG_POPUP_TITLE
+BoingCast
+; BoingCast
+;
+MSG_VOLUME
+Hlasitost
+; Volume
+;
+MSG_STOP
+Stop
+; Stop
+;
+MSG_SEARCH
+Hledat
+; Search
+;
+MSG_ADDRESS
+Adresa...
+; Address...
+;
+MSG_ABOUT
+O programu...
+; About...
+;
+MSG_STATE_IDLE
+Připraveno
+; Ready
+;
+MSG_STATE_SEARCHING
+Hledám...
+; Searching...
+;
+MSG_STATE_CONNECTING
+Připojuji k %s...
+; Connecting to %s...
+;
+MSG_STATE_PAIRING
+Páruji s %s...
+; Pairing with %s...
+;
+MSG_STATE_STREAMING
+Vysílám do %s
+; Streaming to %s
+;
+MSG_STATE_FAILED
+Chyba: %s
+; Error: %s
+;
+MSG_NO_RECEIVERS
+Nenalezen žádný přijímač
+; No receivers found
+;
+MSG_KIND_AP2
+AirPlay 2
+; AirPlay 2
+;
+MSG_KIND_AP2_CODE
+AirPlay 2, kód
+; AirPlay 2, code
+;
+MSG_KIND_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_PASSWORD
+heslo
+; password
+;
+MSG_KIND_UNSUPPORTED
+nepodporováno
+; not supported
+;
+MSG_PIN_TEXT
+"%s" ukazuje čtyřmístný kód.\nZadejte jej zde:
+; "%s" shows a four-digit code.\nPlease enter it here:
+;
+MSG_PIN_LABEL
+Kód
+; Code
+;
+MSG_PAIR
+Spárovat
+; Pair
+;
+MSG_CANCEL
+Zrušit
+; Cancel
+;
+MSG_PAIRING_TEXT
+Párování s "%s"...
+; Pairing with "%s"...
+;
+MSG_ADDR_TITLE
+BoingCast: přidat přijímač
+; BoingCast: Add receiver
+;
+MSG_ADDR_NAME
+Název
+; Name
+;
+MSG_ADDR_ADDRESS
+Adresa
+; Address
+;
+MSG_ADDR_PORT
+Port
+; Port
+;
+MSG_ADDR_KIND
+Druh
+; Kind
+;
+MSG_KIND_CHOICE_ATV
+Apple TV (kód)
+; Apple TV (code)
+;
+MSG_KIND_CHOICE_HOMEPOD
+HomePod, Mac
+; HomePod, Mac
+;
+MSG_KIND_CHOICE_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_CHOICE_AP1PW
+AirPlay 1, heslo
+; AirPlay 1, password
+;
+MSG_SAVE
+Uložit
+; Save
+;
+MSG_OK
+OK
+; OK
+;
+MSG_RETRY_OK
+Znovu|OK
+; Retry|OK
+;
+MSG_ABOUT_TITLE
+O BoingCast
+; About BoingCast
+;
+MSG_PAGE_BOINGCAST
+BoingCast
+; BoingCast
+;
+MSG_PAGE_AMIGA
+Tato Amiga
+; This Amiga
+;
+MSG_PAGE_CONNECTION
+Spojení
+; Connection
+;
+MSG_PAGE_KEYS
+Klávesy, ARexx
+; Keys and ARexx
+;
+MSG_COPY
+Kopírovat
+; Copy
+;
+MSG_CLOSE
+Zavřít
+; Close
+;
+MSG_ERR_NO_SOCKETS
+Neběží žádný TCP/IP stack.
+; No TCP/IP stack is running.
+;
+MSG_ERR_CONNECT
+Přijímač je nedostupný.
+; Cannot reach the receiver.
+;
+MSG_ERR_CLOSED
+Přijímač ukončil spojení.
+; The receiver closed the connection.
+;
+MSG_ERR_TIMEOUT
+Přijímač neodpovídá.
+; The receiver does not answer.
+;
+MSG_ERR_PROTOCOL
+Neočekávaná odpověď přijímače.
+; The receiver sent something unexpected.
+;
+MSG_ERR_AUTH_REFUSED
+Přijímač odmítl párování. Povolte AirPlay všem ve stejné síti.
+; The receiver refused pairing. Allow AirPlay for everyone on the same network.
+;
+MSG_ERR_PIN_WRONG
+Kód byl chybný.
+; The code was wrong.
+;
+MSG_ERR_AUTH_UNSUPPORTED
+Tento přijímač používá nepodporované párování.
+; This receiver uses a pairing BoingCast does not support.
+;
+MSG_ERR_CRYPTO
+Kontrola šifrování selhala.
+; The encryption check failed.
+;
+MSG_ERR_NET_TOO_SLOW
+Síť je pro přenos příliš pomalá.
+; The network is too slow for the stream.
+;
+MSG_ERR_CPU_TOO_SLOW
+Tato Amiga je pro tento přijímač příliš pomalá.
+; This Amiga is too slow for this receiver.
+;
+MSG_ERR_NOMEM
+Nedostatek paměti.
+; Not enough memory.
+;
+MSG_ALSO_HERE
+Hrát i zde
+; Also play here
+;
+MSG_IN_SYNC
+synchronně
+; in sync
+;
+MSG_DIRECT
+přímo
+; direct
+;

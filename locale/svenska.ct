@@ -1,0 +1,237 @@
+## version $VER: BoingCast.catalog 1.0 (27.11.2026)
+## language svenska
+## codeset ISO-8859-1
+; draft translation: to be read by a native speaker
+;
+MSG_MENU_ITEM
+BoingCast...
+; BoingCast...
+;
+MSG_POPUP_TITLE
+BoingCast
+; BoingCast
+;
+MSG_VOLUME
+Volym
+; Volume
+;
+MSG_STOP
+Stopp
+; Stop
+;
+MSG_SEARCH
+Sök
+; Search
+;
+MSG_ADDRESS
+Adress...
+; Address...
+;
+MSG_ABOUT
+Om...
+; About...
+;
+MSG_STATE_IDLE
+Klar
+; Ready
+;
+MSG_STATE_SEARCHING
+Söker...
+; Searching...
+;
+MSG_STATE_CONNECTING
+Ansluter till %s...
+; Connecting to %s...
+;
+MSG_STATE_PAIRING
+Parkopplar med %s...
+; Pairing with %s...
+;
+MSG_STATE_STREAMING
+Strömmar till %s
+; Streaming to %s
+;
+MSG_STATE_FAILED
+Fel: %s
+; Error: %s
+;
+MSG_NO_RECEIVERS
+Inga mottagare hittades
+; No receivers found
+;
+MSG_KIND_AP2
+AirPlay 2
+; AirPlay 2
+;
+MSG_KIND_AP2_CODE
+AirPlay 2, kod
+; AirPlay 2, code
+;
+MSG_KIND_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_PASSWORD
+lösenord
+; password
+;
+MSG_KIND_UNSUPPORTED
+stöds inte
+; not supported
+;
+MSG_PIN_TEXT
+"%s" visar en fyrsiffrig kod.\nSkriv in den här:
+; "%s" shows a four-digit code.\nPlease enter it here:
+;
+MSG_PIN_LABEL
+Kod
+; Code
+;
+MSG_PAIR
+Parkoppla
+; Pair
+;
+MSG_CANCEL
+Avbryt
+; Cancel
+;
+MSG_PAIRING_TEXT
+Parkopplar med "%s"...
+; Pairing with "%s"...
+;
+MSG_ADDR_TITLE
+BoingCast: lägg till mottagare
+; BoingCast: Add receiver
+;
+MSG_ADDR_NAME
+Namn
+; Name
+;
+MSG_ADDR_ADDRESS
+Adress
+; Address
+;
+MSG_ADDR_PORT
+Port
+; Port
+;
+MSG_ADDR_KIND
+Typ
+; Kind
+;
+MSG_KIND_CHOICE_ATV
+Apple TV (kod)
+; Apple TV (code)
+;
+MSG_KIND_CHOICE_HOMEPOD
+HomePod, Mac
+; HomePod, Mac
+;
+MSG_KIND_CHOICE_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_CHOICE_AP1PW
+AirPlay 1, lösenord
+; AirPlay 1, password
+;
+MSG_SAVE
+Spara
+; Save
+;
+MSG_OK
+OK
+; OK
+;
+MSG_RETRY_OK
+Försök igen|OK
+; Retry|OK
+;
+MSG_ABOUT_TITLE
+Om BoingCast
+; About BoingCast
+;
+MSG_PAGE_BOINGCAST
+BoingCast
+; BoingCast
+;
+MSG_PAGE_AMIGA
+Denna Amiga
+; This Amiga
+;
+MSG_PAGE_CONNECTION
+Anslutning
+; Connection
+;
+MSG_PAGE_KEYS
+Tangenter, ARexx
+; Keys and ARexx
+;
+MSG_COPY
+Kopiera
+; Copy
+;
+MSG_CLOSE
+Stäng
+; Close
+;
+MSG_ERR_NO_SOCKETS
+Ingen TCP/IP-stack körs.
+; No TCP/IP stack is running.
+;
+MSG_ERR_CONNECT
+Kan inte nå mottagaren.
+; Cannot reach the receiver.
+;
+MSG_ERR_CLOSED
+Mottagaren stängde anslutningen.
+; The receiver closed the connection.
+;
+MSG_ERR_TIMEOUT
+Mottagaren svarar inte.
+; The receiver does not answer.
+;
+MSG_ERR_PROTOCOL
+Oväntat svar från mottagaren.
+; The receiver sent something unexpected.
+;
+MSG_ERR_AUTH_REFUSED
+Mottagaren nekade parkoppling. Tillåt AirPlay för alla i samma nätverk.
+; The receiver refused pairing. Allow AirPlay for everyone on the same network.
+;
+MSG_ERR_PIN_WRONG
+Koden var fel.
+; The code was wrong.
+;
+MSG_ERR_AUTH_UNSUPPORTED
+Mottagaren använder en parkoppling som inte stöds.
+; This receiver uses a pairing BoingCast does not support.
+;
+MSG_ERR_CRYPTO
+Krypteringskontrollen misslyckades.
+; The encryption check failed.
+;
+MSG_ERR_NET_TOO_SLOW
+Nätverket är för långsamt för strömmen.
+; The network is too slow for the stream.
+;
+MSG_ERR_CPU_TOO_SLOW
+Denna Amiga är för långsam för mottagaren.
+; This Amiga is too slow for this receiver.
+;
+MSG_ERR_NOMEM
+Inte tillräckligt med minne.
+; Not enough memory.
+;
+MSG_ALSO_HERE
+Spela även här
+; Also play here
+;
+MSG_IN_SYNC
+synkront
+; in sync
+;
+MSG_DIRECT
+direkt
+; direct
+;

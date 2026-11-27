@@ -1,0 +1,237 @@
+## version $VER: BoingCast.catalog 1.0 (27.11.2026)
+## language español
+## codeset ISO-8859-1
+; draft translation: to be read by a native speaker
+;
+MSG_MENU_ITEM
+BoingCast...
+; BoingCast...
+;
+MSG_POPUP_TITLE
+BoingCast
+; BoingCast
+;
+MSG_VOLUME
+Volumen
+; Volume
+;
+MSG_STOP
+Parar
+; Stop
+;
+MSG_SEARCH
+Buscar
+; Search
+;
+MSG_ADDRESS
+Dirección...
+; Address...
+;
+MSG_ABOUT
+Acerca de...
+; About...
+;
+MSG_STATE_IDLE
+Listo
+; Ready
+;
+MSG_STATE_SEARCHING
+Buscando...
+; Searching...
+;
+MSG_STATE_CONNECTING
+Conectando con %s...
+; Connecting to %s...
+;
+MSG_STATE_PAIRING
+Emparejando con %s...
+; Pairing with %s...
+;
+MSG_STATE_STREAMING
+Emitiendo a %s
+; Streaming to %s
+;
+MSG_STATE_FAILED
+Error: %s
+; Error: %s
+;
+MSG_NO_RECEIVERS
+No se encontraron receptores
+; No receivers found
+;
+MSG_KIND_AP2
+AirPlay 2
+; AirPlay 2
+;
+MSG_KIND_AP2_CODE
+AirPlay 2, código
+; AirPlay 2, code
+;
+MSG_KIND_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_PASSWORD
+contraseña
+; password
+;
+MSG_KIND_UNSUPPORTED
+no soportado
+; not supported
+;
+MSG_PIN_TEXT
+"%s" muestra un código de cuatro cifras.\nIntrodúzcalo aquí:
+; "%s" shows a four-digit code.\nPlease enter it here:
+;
+MSG_PIN_LABEL
+Código
+; Code
+;
+MSG_PAIR
+Emparejar
+; Pair
+;
+MSG_CANCEL
+Cancelar
+; Cancel
+;
+MSG_PAIRING_TEXT
+Emparejando con "%s"...
+; Pairing with "%s"...
+;
+MSG_ADDR_TITLE
+BoingCast: añadir receptor
+; BoingCast: Add receiver
+;
+MSG_ADDR_NAME
+Nombre
+; Name
+;
+MSG_ADDR_ADDRESS
+Dirección
+; Address
+;
+MSG_ADDR_PORT
+Puerto
+; Port
+;
+MSG_ADDR_KIND
+Tipo
+; Kind
+;
+MSG_KIND_CHOICE_ATV
+Apple TV (código)
+; Apple TV (code)
+;
+MSG_KIND_CHOICE_HOMEPOD
+HomePod, Mac
+; HomePod, Mac
+;
+MSG_KIND_CHOICE_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_CHOICE_AP1PW
+AirPlay 1, contraseña
+; AirPlay 1, password
+;
+MSG_SAVE
+Guardar
+; Save
+;
+MSG_OK
+OK
+; OK
+;
+MSG_RETRY_OK
+Reintentar|OK
+; Retry|OK
+;
+MSG_ABOUT_TITLE
+Acerca de BoingCast
+; About BoingCast
+;
+MSG_PAGE_BOINGCAST
+BoingCast
+; BoingCast
+;
+MSG_PAGE_AMIGA
+Este Amiga
+; This Amiga
+;
+MSG_PAGE_CONNECTION
+Conexión
+; Connection
+;
+MSG_PAGE_KEYS
+Teclas, ARexx
+; Keys and ARexx
+;
+MSG_COPY
+Copiar
+; Copy
+;
+MSG_CLOSE
+Cerrar
+; Close
+;
+MSG_ERR_NO_SOCKETS
+No hay pila TCP/IP activa.
+; No TCP/IP stack is running.
+;
+MSG_ERR_CONNECT
+No se puede alcanzar el receptor.
+; Cannot reach the receiver.
+;
+MSG_ERR_CLOSED
+El receptor cerró la conexión.
+; The receiver closed the connection.
+;
+MSG_ERR_TIMEOUT
+El receptor no responde.
+; The receiver does not answer.
+;
+MSG_ERR_PROTOCOL
+Respuesta inesperada del receptor.
+; The receiver sent something unexpected.
+;
+MSG_ERR_AUTH_REFUSED
+El receptor rechazó el emparejamiento. Permita AirPlay a todos en la red.
+; The receiver refused pairing. Allow AirPlay for everyone on the same network.
+;
+MSG_ERR_PIN_WRONG
+El código era incorrecto.
+; The code was wrong.
+;
+MSG_ERR_AUTH_UNSUPPORTED
+Este receptor usa un emparejamiento no soportado.
+; This receiver uses a pairing BoingCast does not support.
+;
+MSG_ERR_CRYPTO
+Falló la comprobación del cifrado.
+; The encryption check failed.
+;
+MSG_ERR_NET_TOO_SLOW
+La red es demasiado lenta para el flujo.
+; The network is too slow for the stream.
+;
+MSG_ERR_CPU_TOO_SLOW
+Este Amiga es demasiado lento para este receptor.
+; This Amiga is too slow for this receiver.
+;
+MSG_ERR_NOMEM
+Memoria insuficiente.
+; Not enough memory.
+;
+MSG_ALSO_HERE
+Sonar también aquí
+; Also play here
+;
+MSG_IN_SYNC
+sincronizado
+; in sync
+;
+MSG_DIRECT
+directo
+; direct
+;

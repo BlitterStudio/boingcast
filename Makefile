@@ -66,6 +66,15 @@ $(AM_DIR)/boingcast.audio: src/ahi/boingcast_audio.c src/ahi/bc_audio_port.h src
 	@mkdir -p $(AM_DIR)
 	$(VC) $(AFLAGS) -nostdlib $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/ahi/boingcast_audio.c src/audio/bc_ring.c \
 	  -L$(VBCC)/targets/m68k-amigaos/lib -lvc -lamiga
+# Catalogs for LOCALE:Catalogs/<language>/ (folder names in UTF-8 here; the
+# installer copies them under their Latin-1 names).
+CT_FILES := $(wildcard locale/*.ct)
+.PHONY: catalogs
+catalogs: src/cx/bc_strings.h
+	python3 -I tools/catalog.py check locale/BoingCast.cd $(CT_FILES)
+	python3 -I tools/build_catalogs.py $(AM_DIR)/catalogs $(CT_FILES)
+src/cx/bc_strings.h: locale/BoingCast.cd tools/catalog.py
+	python3 -I tools/catalog.py header locale/BoingCast.cd $@
 $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 	@mkdir -p $(AM_DIR)
 	python3 -I tools/make_audiomode.py $(AHIDEV)/include/C/devices/ahi.h $@

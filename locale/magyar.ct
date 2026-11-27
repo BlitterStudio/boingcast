@@ -1,0 +1,237 @@
+## version $VER: BoingCast.catalog 1.0 (27.11.2026)
+## language magyar
+## codeset ISO-8859-2
+; draft translation: to be read by a native speaker
+;
+MSG_MENU_ITEM
+BoingCast...
+; BoingCast...
+;
+MSG_POPUP_TITLE
+BoingCast
+; BoingCast
+;
+MSG_VOLUME
+Hangerő
+; Volume
+;
+MSG_STOP
+Állj
+; Stop
+;
+MSG_SEARCH
+Keresés
+; Search
+;
+MSG_ADDRESS
+Cím...
+; Address...
+;
+MSG_ABOUT
+Névjegy...
+; About...
+;
+MSG_STATE_IDLE
+Kész
+; Ready
+;
+MSG_STATE_SEARCHING
+Keresés...
+; Searching...
+;
+MSG_STATE_CONNECTING
+Kapcsolódás: %s...
+; Connecting to %s...
+;
+MSG_STATE_PAIRING
+Párosítás: %s...
+; Pairing with %s...
+;
+MSG_STATE_STREAMING
+Közvetítés: %s
+; Streaming to %s
+;
+MSG_STATE_FAILED
+Hiba: %s
+; Error: %s
+;
+MSG_NO_RECEIVERS
+Nincs vevő
+; No receivers found
+;
+MSG_KIND_AP2
+AirPlay 2
+; AirPlay 2
+;
+MSG_KIND_AP2_CODE
+AirPlay 2, kód
+; AirPlay 2, code
+;
+MSG_KIND_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_PASSWORD
+jelszó
+; password
+;
+MSG_KIND_UNSUPPORTED
+nem támogatott
+; not supported
+;
+MSG_PIN_TEXT
+"%s" négyjegyű kódot mutat.\nÍrja be ide:
+; "%s" shows a four-digit code.\nPlease enter it here:
+;
+MSG_PIN_LABEL
+Kód
+; Code
+;
+MSG_PAIR
+Párosít
+; Pair
+;
+MSG_CANCEL
+Mégse
+; Cancel
+;
+MSG_PAIRING_TEXT
+Párosítás: "%s"...
+; Pairing with "%s"...
+;
+MSG_ADDR_TITLE
+BoingCast: vevő hozzáadása
+; BoingCast: Add receiver
+;
+MSG_ADDR_NAME
+Név
+; Name
+;
+MSG_ADDR_ADDRESS
+Cím
+; Address
+;
+MSG_ADDR_PORT
+Port
+; Port
+;
+MSG_ADDR_KIND
+Fajta
+; Kind
+;
+MSG_KIND_CHOICE_ATV
+Apple TV (kód)
+; Apple TV (code)
+;
+MSG_KIND_CHOICE_HOMEPOD
+HomePod, Mac
+; HomePod, Mac
+;
+MSG_KIND_CHOICE_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_CHOICE_AP1PW
+AirPlay 1, jelszó
+; AirPlay 1, password
+;
+MSG_SAVE
+Mentés
+; Save
+;
+MSG_OK
+OK
+; OK
+;
+MSG_RETRY_OK
+Újra|OK
+; Retry|OK
+;
+MSG_ABOUT_TITLE
+A BoingCast névjegye
+; About BoingCast
+;
+MSG_PAGE_BOINGCAST
+BoingCast
+; BoingCast
+;
+MSG_PAGE_AMIGA
+Ez az Amiga
+; This Amiga
+;
+MSG_PAGE_CONNECTION
+Kapcsolat
+; Connection
+;
+MSG_PAGE_KEYS
+Billentyűk, ARexx
+; Keys and ARexx
+;
+MSG_COPY
+Másolás
+; Copy
+;
+MSG_CLOSE
+Bezárás
+; Close
+;
+MSG_ERR_NO_SOCKETS
+Nem fut TCP/IP verem.
+; No TCP/IP stack is running.
+;
+MSG_ERR_CONNECT
+A vevő nem érhető el.
+; Cannot reach the receiver.
+;
+MSG_ERR_CLOSED
+A vevő bontotta a kapcsolatot.
+; The receiver closed the connection.
+;
+MSG_ERR_TIMEOUT
+A vevő nem válaszol.
+; The receiver does not answer.
+;
+MSG_ERR_PROTOCOL
+Váratlan válasz a vevőtől.
+; The receiver sent something unexpected.
+;
+MSG_ERR_AUTH_REFUSED
+A vevő elutasította a párosítást. Engedélyezze az AirPlayt mindenkinek a hálózaton.
+; The receiver refused pairing. Allow AirPlay for everyone on the same network.
+;
+MSG_ERR_PIN_WRONG
+A kód hibás volt.
+; The code was wrong.
+;
+MSG_ERR_AUTH_UNSUPPORTED
+Ez a vevő nem támogatott párosítást használ.
+; This receiver uses a pairing BoingCast does not support.
+;
+MSG_ERR_CRYPTO
+A titkosítás ellenőrzése sikertelen.
+; The encryption check failed.
+;
+MSG_ERR_NET_TOO_SLOW
+A hálózat túl lassú a közvetítéshez.
+; The network is too slow for the stream.
+;
+MSG_ERR_CPU_TOO_SLOW
+Ez az Amiga túl lassú ehhez a vevőhöz.
+; This Amiga is too slow for this receiver.
+;
+MSG_ERR_NOMEM
+Nincs elég memória.
+; Not enough memory.
+;
+MSG_ALSO_HERE
+Itt is szóljon
+; Also play here
+;
+MSG_IN_SYNC
+szinkronban
+; in sync
+;
+MSG_DIRECT
+közvetlenül
+; direct
+;

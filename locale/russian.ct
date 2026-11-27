@@ -1,0 +1,237 @@
+## version $VER: BoingCast.catalog 1.0 (27.11.2026)
+## language russian
+## codeset Amiga-1251
+; draft translation: to be read by a native speaker
+;
+MSG_MENU_ITEM
+BoingCast...
+; BoingCast...
+;
+MSG_POPUP_TITLE
+BoingCast
+; BoingCast
+;
+MSG_VOLUME
+Громкость
+; Volume
+;
+MSG_STOP
+Стоп
+; Stop
+;
+MSG_SEARCH
+Поиск
+; Search
+;
+MSG_ADDRESS
+Адрес...
+; Address...
+;
+MSG_ABOUT
+О программе...
+; About...
+;
+MSG_STATE_IDLE
+Готов
+; Ready
+;
+MSG_STATE_SEARCHING
+Поиск...
+; Searching...
+;
+MSG_STATE_CONNECTING
+Подключение к %s...
+; Connecting to %s...
+;
+MSG_STATE_PAIRING
+Сопряжение с %s...
+; Pairing with %s...
+;
+MSG_STATE_STREAMING
+Трансляция на %s
+; Streaming to %s
+;
+MSG_STATE_FAILED
+Ошибка: %s
+; Error: %s
+;
+MSG_NO_RECEIVERS
+Приёмники не найдены
+; No receivers found
+;
+MSG_KIND_AP2
+AirPlay 2
+; AirPlay 2
+;
+MSG_KIND_AP2_CODE
+AirPlay 2, код
+; AirPlay 2, code
+;
+MSG_KIND_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_PASSWORD
+пароль
+; password
+;
+MSG_KIND_UNSUPPORTED
+не поддерж.
+; not supported
+;
+MSG_PIN_TEXT
+"%s" показывает четырёхзначный код.\nВведите его здесь:
+; "%s" shows a four-digit code.\nPlease enter it here:
+;
+MSG_PIN_LABEL
+Код
+; Code
+;
+MSG_PAIR
+Связать
+; Pair
+;
+MSG_CANCEL
+Отмена
+; Cancel
+;
+MSG_PAIRING_TEXT
+Сопряжение с "%s"...
+; Pairing with "%s"...
+;
+MSG_ADDR_TITLE
+BoingCast: добавить приёмник
+; BoingCast: Add receiver
+;
+MSG_ADDR_NAME
+Имя
+; Name
+;
+MSG_ADDR_ADDRESS
+Адрес
+; Address
+;
+MSG_ADDR_PORT
+Порт
+; Port
+;
+MSG_ADDR_KIND
+Тип
+; Kind
+;
+MSG_KIND_CHOICE_ATV
+Apple TV (код)
+; Apple TV (code)
+;
+MSG_KIND_CHOICE_HOMEPOD
+HomePod, Mac
+; HomePod, Mac
+;
+MSG_KIND_CHOICE_AP1
+AirPlay 1
+; AirPlay 1
+;
+MSG_KIND_CHOICE_AP1PW
+AirPlay 1, пароль
+; AirPlay 1, password
+;
+MSG_SAVE
+Сохранить
+; Save
+;
+MSG_OK
+OK
+; OK
+;
+MSG_RETRY_OK
+Повтор|OK
+; Retry|OK
+;
+MSG_ABOUT_TITLE
+О BoingCast
+; About BoingCast
+;
+MSG_PAGE_BOINGCAST
+BoingCast
+; BoingCast
+;
+MSG_PAGE_AMIGA
+Эта Amiga
+; This Amiga
+;
+MSG_PAGE_CONNECTION
+Соединение
+; Connection
+;
+MSG_PAGE_KEYS
+Клавиши, ARexx
+; Keys and ARexx
+;
+MSG_COPY
+Копировать
+; Copy
+;
+MSG_CLOSE
+Закрыть
+; Close
+;
+MSG_ERR_NO_SOCKETS
+Стек TCP/IP не запущен.
+; No TCP/IP stack is running.
+;
+MSG_ERR_CONNECT
+Приёмник недоступен.
+; Cannot reach the receiver.
+;
+MSG_ERR_CLOSED
+Приёмник закрыл соединение.
+; The receiver closed the connection.
+;
+MSG_ERR_TIMEOUT
+Приёмник не отвечает.
+; The receiver does not answer.
+;
+MSG_ERR_PROTOCOL
+Неожиданный ответ приёмника.
+; The receiver sent something unexpected.
+;
+MSG_ERR_AUTH_REFUSED
+Приёмник отклонил сопряжение. Разрешите AirPlay для всех в этой сети.
+; The receiver refused pairing. Allow AirPlay for everyone on the same network.
+;
+MSG_ERR_PIN_WRONG
+Неверный код.
+; The code was wrong.
+;
+MSG_ERR_AUTH_UNSUPPORTED
+Приёмник использует неподдерживаемое сопряжение.
+; This receiver uses a pairing BoingCast does not support.
+;
+MSG_ERR_CRYPTO
+Проверка шифрования не удалась.
+; The encryption check failed.
+;
+MSG_ERR_NET_TOO_SLOW
+Сеть слишком медленная для потока.
+; The network is too slow for the stream.
+;
+MSG_ERR_CPU_TOO_SLOW
+Эта Amiga слишком медленная для приёмника.
+; This Amiga is too slow for this receiver.
+;
+MSG_ERR_NOMEM
+Недостаточно памяти.
+; Not enough memory.
+;
+MSG_ALSO_HERE
+Играть и здесь
+; Also play here
+;
+MSG_IN_SYNC
+синхронно
+; in sync
+;
+MSG_DIRECT
+напрямую
+; direct
+;
