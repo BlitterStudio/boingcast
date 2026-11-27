@@ -9,6 +9,7 @@
  *   STOP                  stop streaming
  *   VOLUME <0..100>       volume; without a number: the current one
  *   STATUS                idle / connecting to X / streaming to X ...
+ *   UITEST PIN|PAIRING|ERROR|CLOSE   open a requester with sample data (look tests)
  *   QUIT                  end BoingCast
  * The frontend (bc_gui.c): title-bar button (tooltype BUTTON=NO hides it),
  * popup, requesters, Tools menu item, About window. The engine and its
@@ -340,6 +341,15 @@ static int command(cx *x, char *line)
     if (*arg == '"') {                  /* strip one pair of quotes */
         char *e = strrchr(++arg, '"');
         if (e) *e = 0;
+    }
+    if (ieq(line, "UITEST")) {          /* open a requester with sample data (look tests) */
+        if (!x->gui) return 10;
+        if (ieq(arg, "PIN")) bc_gui_ask_pin(x->gui, "Living Room");
+        else if (ieq(arg, "PAIRING")) bc_gui_pairing(x->gui, "Living Room", 40);
+        else if (ieq(arg, "ERROR")) bc_gui_error(x->gui, error_msg(BC_ERR_NET_TOO_SLOW), "about 62 of 181 KB/s got out");
+        else if (ieq(arg, "CLOSE")) { bc_gui_pairing(x->gui, NULL, -1); }
+        else return 10;
+        return 0;
     }
     if (ieq(line, "LIST")) return do_list(x);
     if (ieq(line, "CONNECT")) return *arg ? do_connect(x, arg) : 10;

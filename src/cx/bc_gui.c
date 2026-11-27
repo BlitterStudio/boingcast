@@ -103,7 +103,8 @@ struct bc_gui {
     struct MsgPort *appport;
     struct AppMenuItem *menu;
     bc_gui_info info;
-    char status[120], pin_for[64], pair_text[120];
+    char status[120], pin_for[64], pair_text[120], pin_hint[2][100];
+    WORD pin_hw, pin_hh;
     int pair_pct;
     bc_gui_action pending;
     bc_bool have_pending;
@@ -364,40 +365,111 @@ static void refresh_popup(bc_gui *g)
 
 /* ------------------------------------------------------------ requesters */
 
+/* The code requester: a framed head with the speaker, the receiver's name in
+ * bold and the hint; a field four digits wide in the middle, which pairs by
+ * itself once four digits are in; Pair and Cancel of equal width. Every size
+ * comes from the screen font. */
+static void draw_pin_head(bc_gui *g)
+{
+    struct RastPort *rp;
+    struct TextFont *f;
+    glyph_ctx k;
+    WORD l, t, gx, tx;
+    UWORD *pens = g->dri->dri_Pens;
+    int gh = 2 * g->fh;
+    if (!g->pin.w) return;
+    rp = g->pin.w->RPort;
+    l = (WORD)(g->pin.w->BorderLeft + 4);
+    t = (WORD)(g->pin.w->BorderTop + 4);
+    DrawBevelBox(rp, l, t, g->pin_hw, g->pin_hh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
+    k.rp = rp;
+    k.pen[BC_INK_BODY] = pens[TEXTPEN];
+    k.pen[BC_INK_WAVE] = g->pen_orange >= 0 ? g->pen_orange : pens[FILLPEN];
+    k.pen[BC_INK_DIM] = g->pen_dim >= 0 ? g->pen_dim : pens[SHADOWPEN];
+    k.pen[BC_INK_CROSS] = k.pen[BC_INK_WAVE];
+    gx = (WORD)(l + 8);
+    bc_glyph_speaker(gx, t + (g->pin_hh - gh) / 2, gh, 2, glyph_fill, &k);
+    tx = (WORD)(gx + bc_glyph_width(gh) + 8);
+    f = OpenFont(g->ta);
+    if (f) SetFont(rp, f);
+    SetAPen(rp, pens[TEXTPEN]);
+    SetDrMd(rp, JAM1);
+    SetSoftStyle(rp, FSF_BOLD, AskSoftStyle(rp));
+    Move(rp, tx, (WORD)(t + 6 + rp->TxBaseline));
+    Text(rp, (STRPTR)g->pin_for, (UWORD)strlen(g->pin_for));
+    SetSoftStyle(rp, FS_NORMAL, AskSoftStyle(rp));
+    Move(rp, tx, (WORD)(t + 6 + g->fh + 3 + rp->TxBaseline));
+    Text(rp, (STRPTR)g->pin_hint[0], (UWORD)strlen(g->pin_hint[0]));
+    Move(rp, tx, (WORD)(t + 6 + 2 * (g->fh + 3) + rp->TxBaseline));
+    Text(rp, (STRPTR)g->pin_hint[1], (UWORD)strlen(g->pin_hint[1]));
+    if (f) CloseFont(f);
+}
+
 void bc_gui_ask_pin(bc_gui *g, const char *receiver)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    char line1[120];
-    WORD w = 40 * 8, top;
-    const char *nl;
+    char text[160], *nl, *q;
+    WORD w, top, tw, fw, bw, gw;
+    int gh = 2 * g->fh;
     close_win(&g->pin);
     strncpy(g->pin_for, receiver ? receiver : "", sizeof g->pin_for - 1);
-    sprintf(line1, bc_str(MSG_PIN_TEXT), g->pin_for);
-    nl = strchr(line1, '\n');
+    /* the hint without the name: the catalog text is '"%s" shows ...\n...' */
+    sprintf(text, bc_str(MSG_PIN_TEXT), g->pin_for);
+    q = strstr(text, g->pin_for);
+    if (q && g->pin_for[0]) {
+        q += strlen(g->pin_for);
+        if (*q == '"') q++;
+        while (*q == ' ') q++;
+    } else q = text;
+    nl = strchr(q, '\n');
+    if (nl) *nl = 0;
+    strncpy(g->pin_hint[0], q, sizeof g->pin_hint[0] - 1);
+    strncpy(g->pin_hint[1], nl ? nl + 1 : "", sizeof g->pin_hint[1] - 1);
+    /* sizes */
+    gw = (WORD)bc_glyph_width(gh);
+    tw = tlen(g, g->pin_for);
+    if (tlen(g, g->pin_hint[0]) > tw) tw = tlen(g, g->pin_hint[0]);
+    if (tlen(g, g->pin_hint[1]) > tw) tw = tlen(g, g->pin_hint[1]);
+    w = (WORD)(8 + gw + 8 + tw + 12);
+    bw = tlen(g, bc_str(MSG_PAIR));
+    if (tlen(g, bc_str(MSG_CANCEL)) > bw) bw = tlen(g, bc_str(MSG_CANCEL));
+    bw = (WORD)(bw + 32);
+    if (w < 2 * bw + 40) w = (WORD)(2 * bw + 40);
+    if (w < 240) w = 240;
+    g->pin_hw = w;
+    g->pin_hh = (WORD)(12 + 3 * g->fh + 6);
+    if (g->pin_hh < gh + 8) g->pin_hh = (WORD)(gh + 8);
     gad = CreateContext(&g->pin.glist);
-    ng_init(g, &ng, 4, 4, w, (WORD)(g->fh + 2), NULL, 0, 0);
-    gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)line1, GTTX_CopyText, TRUE, TAG_DONE);
-    if (nl) {
-        line1[nl - line1] = 0;
-        GT_SetGadgetAttrs(gad, NULL, NULL, GTTX_Text, (ULONG)line1, TAG_DONE);
-        ng_init(g, &ng, 4, (WORD)(6 + g->fh), w, (WORD)(g->fh + 2), NULL, 0, 0);
-        gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)(nl + 1), GTTX_CopyText, TRUE, TAG_DONE);
-    }
-    top = (WORD)(12 + 2 * g->fh);
-    ng_init(g, &ng, (WORD)(tlen(g, bc_str(MSG_PIN_LABEL)) + 12), top, (WORD)(10 * 8), (WORD)(g->fh + 6),
-            bc_str(MSG_PIN_LABEL), G_PIN, PLACETEXT_LEFT);
-    g->g_pin = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 8, TAG_DONE);
-    top = (WORD)(top + g->fh + 12);
-    ng_init(g, &ng, 4, top, (WORD)(tlen(g, bc_str(MSG_PAIR)) + 24), (WORD)(g->fh + 6), bc_str(MSG_PAIR), G_PAIR, PLACETEXT_IN);
+    top = (WORD)(g->pin_hh + 12);
+    fw = (WORD)(tlen(g, "0000") + 24);
+    ng_init(g, &ng, (WORD)((w - fw) / 2 + 4), top, fw, (WORD)(g->fh + 6), bc_str(MSG_PIN_LABEL), G_PIN, PLACETEXT_LEFT);
+    ng.ng_TopEdge = (WORD)(g->scr->WBorTop + g->fh + 1 + top);
+    g->g_pin = gad = CreateGadget(STRING_KIND, gad, &ng, GTST_MaxChars, 4,
+                                  STRINGA_Justification, GACT_STRINGCENTER, TAG_DONE);
+    top = (WORD)(top + g->fh + 16);
+    ng_init(g, &ng, 4, top, bw, (WORD)(g->fh + 6), bc_str(MSG_PAIR), G_PAIR, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
-    ng_init(g, &ng, (WORD)(w - tlen(g, bc_str(MSG_CANCEL)) - 24), top, (WORD)(tlen(g, bc_str(MSG_CANCEL)) + 24),
-            (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_CANCEL, PLACETEXT_IN);
+    ng_init(g, &ng, (WORD)(w + 4 - bw), top, bw, (WORD)(g->fh + 6), bc_str(MSG_CANCEL), G_CANCEL, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->pin); return; }
     if (open_win(g, &g->pin, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 3), (WORD)(w + 8),
-                 (WORD)(top + g->fh + 10), bc_str(MSG_POPUP_TITLE), STRINGIDCMP | BUTTONIDCMP))
+                 (WORD)(top + g->fh + 10), bc_str(MSG_POPUP_TITLE), STRINGIDCMP | BUTTONIDCMP | IDCMP_INTUITICKS)) {
+        draw_pin_head(g);
         ActivateGadget(g->g_pin, g->pin.w, NULL);
+    }
+}
+
+/* Four digits typed: the code is complete. */
+static bc_bool pin_complete(bc_gui *g)
+{
+    const char *b;
+    int i;
+    if (!g->g_pin) return BC_FALSE;
+    b = (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer;
+    for (i = 0; i < 4; i++)
+        if (b[i] < '0' || b[i] > '9') return BC_FALSE;
+    return b[4] == 0;
 }
 
 static void draw_bar(bc_gui *g)
@@ -795,6 +867,17 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             GT_BeginRefresh(x->w);
             GT_EndRefresh(x->w, TRUE);
             if (which == 2) draw_bar(g);
+            if (which == 1) draw_pin_head(g);
+            continue;
+        }
+        if (cls == IDCMP_INTUITICKS) {
+            if (which == 1 && pin_complete(g)) {      /* four digits: pair */
+                a->act = BC_ACT_PIN;
+                strncpy(a->text, (const char *)((struct StringInfo *)g->g_pin->SpecialInfo)->Buffer, sizeof a->text - 1);
+                close = BC_TRUE;
+                got = 1;
+                break;
+            }
             continue;
         }
         if (cls == IDCMP_CLOSEWINDOW || (cls == IDCMP_VANILLAKEY && code == 27) ||
