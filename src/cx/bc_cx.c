@@ -288,6 +288,12 @@ static int do_connect(cx *x, const char *who)
         for (i = 0; i < x->nrs; i++)
             if (ieq(x->rs[i].name, who)) break;
     }
+    if (i == x->nrs) {                  /* an address of a receiver already listed? */
+        uint32_t ip;
+        if (bc_host_resolve(x->h, who, &ip) == 0)
+            for (i = 0; i < x->nrs; i++)
+                if (x->rs[i].ip == ip) break;
+    }
     r.name = who;
     if (i < x->nrs && x->rs[i].ip) {
         r.addr = x->rs[i].ip;
