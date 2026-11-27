@@ -229,15 +229,22 @@ void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac);
 void bc_disable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
-    if (d) d->disable_count++;
+    if (!d) return;
+    Disable();                        /* the count is changed from several tasks */
+    d->disable_count++;
+    Enable();
 }
 
 void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
     struct Process *p;
-    if (!d || d->disable_count <= 0) return;
-    if (--d->disable_count == 0) {
+    BOOL wake = FALSE;
+    if (!d) return;
+    Disable();
+    if (d->disable_count > 0 && --d->disable_count == 0) wake = TRUE;
+    Enable();
+    if (wake) {
         p = d->slave;
         if (p && d->enable_sig >= 0) Signal(&p->pr_Task, 1UL << d->enable_sig);
     }

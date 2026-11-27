@@ -496,6 +496,12 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
             if (!match || same) { match = a; mi = ai[j]; }
             if (same) break;
         }
+        /* host renamed (a sleeping Apple TV, a name conflict): the same
+         * name on another host is still the same receiver */
+        for (j = 0; !match && j < na; j++) {
+            const bc_mdns_service *a = &c->airplay[ai[j]];
+            if (a->have_srv && !used_ap[ai[j]] && ieq(a->display, r->name)) { match = a; mi = ai[j]; }
+        }
         if (match) {
             used_ap[mi] = BC_TRUE;
             r->airplay_port = match->port;
