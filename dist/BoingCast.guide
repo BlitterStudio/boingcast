@@ -112,6 +112,8 @@ Without arguments, or with tooltypes as arguments (for example BoingCast APPICON
 
 @{b}"The receiver refused pairing":@{ub} on the Apple TV or Mac, allow AirPlay for everyone on the same network. Right after a code that was not accepted or came too late, a Mac refuses for a short while: wait half a minute, then connect again.
 
+@{b}A Mac no longer answers ("Timed out waiting for the device"):@{ub} its AirPlay receiver can hang after a session. On the Mac, switch "AirPlay Receiver" off and on (System Settings, General, AirDrop & Handoff), then connect again.
+
 @{b}A Mac asks for a code:@{ub} with "Allow AirPlay for: Current User" (or a password) a Mac shows a code like an Apple TV. Type it soon: the Mac drops it after a short time ("Timed out waiting for the device"). With "Anyone on the same network" it connects without a code.
 
 @{b}Sound stutters:@{ub} the network is too slow (a plipbox carries at most about 50 KB/s, the stream needs 180).
