@@ -493,6 +493,7 @@ static void handle_rexx(cx *x)
             strncpy(line, (const char *)rm->rm_Args[0], sizeof line - 1);
             line[sizeof line - 1] = 0;
             rc = command(x, line);
+            gui_info(x);                /* a script may have changed what the windows show */
         }
         rm->rm_Result1 = rc;
         rm->rm_Result2 = 0;
