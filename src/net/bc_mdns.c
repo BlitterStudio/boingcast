@@ -539,6 +539,20 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
             }
         }
     }
+    /* one entry per name: a device on two interfaces, or a stale record
+     * next to the fresh one, shows up twice; keep the better one (with an
+     * address and the _airplay record) */
+    for (i = 1; i < n; ) {
+        if (ieq(out[i - 1].name, out[i].name)) {
+            int better = (out[i].ip && !out[i - 1].ip) ||
+                         (out[i].airplay_txt_len && !out[i - 1].airplay_txt_len);
+            if (better) out[i - 1] = out[i];
+            for (j = i + 1; j < n; j++) out[j - 1] = out[j];
+            n--;
+        } else {
+            i++;
+        }
+    }
     return n;
 }
 
