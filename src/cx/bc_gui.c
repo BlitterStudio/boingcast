@@ -1104,11 +1104,22 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
         struct AppMessage *m;
         while ((m = (struct AppMessage *)GetMsg(g->appport)) != NULL) {
             bc_bool play = BC_FALSE;
-            if (m->am_Type == AMTYPE_APPICON && m->am_NumArgs > 0 && m->am_ArgList[0].wa_Lock) {
+            /* a file dropped on the icon. Workbench sends the folder's lock
+             * and the name; other desktops (Directory Opus) may send no lock
+             * and the whole path as the name. */
+            if (m->am_NumArgs > 0 && m->am_ArgList) {
+                struct WBArg *wa = &m->am_ArgList[0];
                 a->path[0] = 0;
-                if (NameFromLock(m->am_ArgList[0].wa_Lock, (STRPTR)a->path, sizeof a->path) &&
-                    AddPart((STRPTR)a->path, m->am_ArgList[0].wa_Name, sizeof a->path))
+                if (wa->wa_Lock) {
+                    if (NameFromLock(wa->wa_Lock, (STRPTR)a->path, sizeof a->path) &&
+                        (!wa->wa_Name || !wa->wa_Name[0] ||
+                         AddPart((STRPTR)a->path, wa->wa_Name, sizeof a->path)))
+                        play = BC_TRUE;
+                } else if (wa->wa_Name && wa->wa_Name[0]) {
+                    strncpy(a->path, (const char *)wa->wa_Name, sizeof a->path - 1);
+                    a->path[sizeof a->path - 1] = 0;
                     play = BC_TRUE;
+                }
             }
             ReplyMsg((struct Message *)m);
             if (play) { a->act = BC_ACT_PLAY; return 1; }
