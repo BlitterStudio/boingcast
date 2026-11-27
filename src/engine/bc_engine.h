@@ -47,6 +47,8 @@ bc_bool bc_engine_wav_done(const bc_engine *e);
 int bc_engine_poll(bc_engine *e, long max_us);
 
 bc_engine_state bc_engine_state_of(const bc_engine *e);
+void bc_engine_stats(const bc_engine *e, unsigned long *packets, unsigned long *retransmits,
+                     unsigned long *underruns);
 const char *bc_engine_receiver_name(const bc_engine *e);
 /* "streaming to Kitchen (AirPlay 2)" and similar, for STATUS and the GUI. */
 void bc_engine_status(const bc_engine *e, char *out, size_t cap);

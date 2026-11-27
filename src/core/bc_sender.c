@@ -130,6 +130,7 @@ struct bc_sender {
     uint8_t pkt[PKT_MAX + 4];
     uint8_t copy[RX_MAX];       /* response handed to a handler */
     uint32_t frames_tmp[FRAMES];
+    unsigned long st_packets, st_resent, st_underruns;
 
     /* now playing (AirPlay 1 and 2 SET_PARAMETER) */
     char np_title[128], np_artist[128], np_album[128], np_mime[40];
@@ -631,6 +632,7 @@ void bc_sender_start(bc_sender *s, const bc_receiver *r)
     s->server_port = s->control_port = s->timing_port = s->event_port = 0;
     s->frames_sent = 0;
     s->first_audio = BC_TRUE;
+    s->st_packets = s->st_resent = s->st_underruns = 0;
     clear_backlog(s);
     s->volume_pending = BC_FALSE;
     s->stage = ST_NONE;
@@ -1402,8 +1404,18 @@ static void fill_frames(bc_sender *s, int16_t *dst)
         dst[2 * i] = (int16_t)(tmp[i] >> 16);
         dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);
     }
+    if (got < FRAMES)
+        s->st_underruns++;
     for (; i < FRAMES; i++)
         dst[2 * i] = dst[2 * i + 1] = 0;
+}
+
+void bc_sender_stats(const bc_sender *s, unsigned long *packets,
+                     unsigned long *retransmits, unsigned long *underruns)
+{
+    *packets = s->st_packets;
+    *retransmits = s->st_resent;
+    *underruns = s->st_underruns;
 }
 
 static void send_audio_packet(bc_sender *s)
@@ -1446,6 +1458,7 @@ static void send_audio_packet(bc_sender *s)
     s->bl_len[slot] = (uint16_t)len;
     s->bl_seq[slot] = s->seq;
     s->first_audio = BC_FALSE;
+    s->st_packets++;
     s->seq = (uint16_t)(s->seq + 1);
     s->frames_sent += FRAMES;
 }
@@ -1706,6 +1719,7 @@ void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
             put_be16(s->pkt + 2, sq);
             memcpy(s->pkt + 4, s->backlog[slot], s->bl_len[slot]);
             s->io->udp_send(s->io->ctx, BC_UDP_CONTROL, from, s->pkt, 4 + (size_t)s->bl_len[slot]);
+            s->st_resent++;
         }
     } else if (sock == BC_UDP_TIMING) {
         uint8_t r[32];

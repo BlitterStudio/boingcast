@@ -10,9 +10,9 @@
  *   VOLUME <0..100>       volume; without a number: the current one
  *   STATUS                idle / connecting to X / streaming to X ...
  *   QUIT                  end BoingCast
- * Until the title-bar button and popup exist (M6), the hotkey shows the
- * state in a requester. The engine and its buffers exist only while a
- * receiver is connected. */
+ * The frontend (bc_gui.c): title-bar button (tooltype BUTTON=NO hides it),
+ * popup, requesters, Tools menu item, About window. The engine and its
+ * buffers exist only while a receiver is connected. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/ports.h>
@@ -35,6 +35,9 @@
 
 #include "../engine/bc_engine.h"
 #include "bc_cx.h"
+#include "bc_gui.h"
+#include "../crypto/bc_dispatch.h"
+#include "bc_strings.h"
 
 struct Library *CxBase;
 struct Library *IconBase;
@@ -44,9 +47,23 @@ struct IntuitionBase *IntuitionBase;
 #define EVT_POPKEY 1
 #define PORT_NAME "BOINGCAST"
 
+#define MAX_MANUAL 8
+
+typedef struct manual {
+    char name[64], addr[64];
+    int port, kind;
+} manual;
+
 typedef struct cx {
     bc_host *h;
     bc_engine *eng;
+    bc_gui *gui;
+    manual man[MAX_MANUAL];
+    int nman;
+    char how[48], connected[64], hotkey[40];
+    bc_engine_state shown;
+    int volume;
+    unsigned long last_update;
     struct MsgPort *cxport, *rexx;
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
@@ -56,12 +73,103 @@ typedef struct cx {
     char result[1024];
 } cx;
 
-static void on_pin(void *c) { ((cx *)c)->want_pin = BC_TRUE; }
+static int error_msg(bc_error e)
+{
+    switch (e) {
+    case BC_ERR_NOMEM: return MSG_ERR_NOMEM;
+    case BC_ERR_NO_SOCKETS: return MSG_ERR_NO_SOCKETS;
+    case BC_ERR_CONNECT: return MSG_ERR_CONNECT;
+    case BC_ERR_CLOSED: return MSG_ERR_CLOSED;
+    case BC_ERR_TIMEOUT: return MSG_ERR_TIMEOUT;
+    case BC_ERR_AUTH_REFUSED: return MSG_ERR_AUTH_REFUSED;
+    case BC_ERR_PIN_WRONG: return MSG_ERR_PIN_WRONG;
+    case BC_ERR_AUTH_UNSUPPORTED: return MSG_ERR_AUTH_UNSUPPORTED;
+    case BC_ERR_CRYPTO: return MSG_ERR_CRYPTO;
+    case BC_ERR_NET_TOO_SLOW: return MSG_ERR_NET_TOO_SLOW;
+    case BC_ERR_CPU_TOO_SLOW: return MSG_ERR_CPU_TOO_SLOW;
+    default: return MSG_ERR_PROTOCOL;
+    }
+}
+
+static void on_pin(void *c)
+{
+    cx *x = (cx *)c;
+    if (x->gui) bc_gui_ask_pin(x->gui, x->connected);
+    else x->want_pin = BC_TRUE;
+}
+static void on_progress(void *c, int pct)
+{
+    cx *x = (cx *)c;
+    if (x->gui) bc_gui_pairing(x->gui, x->connected, pct);
+}
 static void on_failed(void *c, bc_error e, const char *d)
 {
     cx *x = (cx *)c;
-    (void)e;
     strncpy(x->last_error, d ? d : "", sizeof x->last_error - 1);
+    if (x->gui) {
+        bc_gui_pairing(x->gui, NULL, -1);
+        bc_gui_error(x->gui, error_msg(e), d);
+    }
+}
+
+/* Manual receivers: ENVARC:BoingCast/receivers, "name\taddr\tport\tkind" lines. */
+static void load_manual(cx *x)
+{
+    const bc_env *env = bc_host_env(x->h);
+    static uint8_t buf[2048];
+    long n = env->store_get(env->ctx, "receivers", buf, sizeof buf - 1);
+    char *p, *line;
+    x->nman = 0;
+    if (n <= 0) return;
+    buf[n] = 0;
+    for (line = (char *)buf; line && *line && x->nman < MAX_MANUAL; line = p) {
+        char *f[4];
+        int k = 0;
+        p = strchr(line, '\n');
+        if (p) *p++ = 0;
+        f[0] = line;
+        while (k < 3 && f[k] && (f[k + 1] = strchr(f[k], '\t')) != NULL) { *f[k + 1]++ = 0; k++; }
+        if (k == 3) {
+            manual *m = &x->man[x->nman++];
+            strncpy(m->name, f[0], sizeof m->name - 1);
+            strncpy(m->addr, f[1], sizeof m->addr - 1);
+            m->port = atoi(f[2]);
+            m->kind = atoi(f[3]);
+        }
+    }
+}
+
+static void save_manual(cx *x)
+{
+    const bc_env *env = bc_host_env(x->h);
+    static char buf[2048];
+    size_t n = 0;
+    int i;
+    for (i = 0; i < x->nman && n + 160 < sizeof buf; i++)
+        n += (size_t)sprintf(buf + n, "%s\t%s\t%d\t%d\n", x->man[i].name, x->man[i].addr, x->man[i].port, x->man[i].kind);
+    env->store_put(env->ctx, "receivers", (const uint8_t *)buf, n);
+}
+
+/* Add the manual receivers to the list (those not found by mDNS). */
+static void merge_manual(cx *x)
+{
+    int i, j;
+    for (i = 0; i < x->nman && x->nrs < 16; i++) {
+        bc_mdns_receiver *r;
+        uint32_t ip;
+        for (j = 0; j < x->nrs; j++)
+            if (!strcmp(x->rs[j].name, x->man[i].name)) break;
+        if (j < x->nrs || bc_host_resolve(x->h, x->man[i].addr, &ip)) continue;
+        r = &x->rs[x->nrs++];
+        memset(r, 0, sizeof *r);
+        strncpy(r->name, x->man[i].name, sizeof r->name - 1);
+        strcpy(r->model, "manual");
+        r->ip = ip;
+        r->raop_port = (uint16_t)x->man[i].port;
+        r->airplay2 = x->man[i].kind <= 1;
+        r->auth = x->man[i].kind == 0 ? BC_AUTH_PIN : x->man[i].kind == 1 ? BC_AUTH_TRANSIENT :
+                  x->man[i].kind == 2 ? BC_AUTH_NONE : BC_AUTH_PASSWORD;
+    }
 }
 
 static int ieq(const char *a, const char *b)
@@ -82,8 +190,10 @@ static bc_bool engine_up(cx *x)
     memset(&ev, 0, sizeof ev);
     ev.ctx = x;
     ev.pin_wanted = on_pin;
+    ev.progress = on_progress;
     ev.failed = on_failed;
     x->eng = bc_engine_open(x->h, &ev);
+    if (x->eng && x->volume >= 0) bc_engine_set_volume(x->eng, x->volume);
     return x->eng != NULL;
 }
 
@@ -103,6 +213,8 @@ static int do_list(cx *x)
     if (!engine_up(x)) return 20;
     x->nrs = bc_engine_browse(x->eng, NULL, x->rs, 16, how, sizeof how);
     if (x->nrs < 0) { x->nrs = 0; return 20; }
+    strcpy(x->how, how);
+    merge_manual(x);
     x->result[0] = 0;
     for (i = 0; i < x->nrs; i++) {
         size_t l = strlen(x->rs[i].name);
@@ -128,6 +240,8 @@ static int do_connect(cx *x, const char *who)
         char how[48];
         x->nrs = bc_engine_browse(x->eng, NULL, x->rs, 16, how, sizeof how);
         if (x->nrs < 0) x->nrs = 0;
+        strcpy(x->how, how);
+        merge_manual(x);
         for (i = 0; i < x->nrs; i++)
             if (ieq(x->rs[i].name, who)) break;
     }
@@ -146,6 +260,8 @@ static int do_connect(cx *x, const char *who)
         return 10;
     }
     x->last_error[0] = 0;
+    strncpy(x->connected, who, sizeof x->connected - 1);
+    if (i < x->nrs) strncpy(x->connected, x->rs[i].name, sizeof x->connected - 1);
     bc_engine_connect(x->eng, &r);
     return 0;
 }
@@ -223,8 +339,84 @@ static void handle_rexx(cx *x)
     }
 }
 
+static void gui_info(cx *x)
+{
+    bc_gui_info in;
+    static char kern[64];
+    int i;
+    if (!x->gui) return;
+    memset(&in, 0, sizeof in);
+    in.state = x->eng ? bc_engine_state_of(x->eng) : BC_ENG_IDLE;
+    in.receiver = x->connected[0] ? x->connected : NULL;
+    in.error = x->last_error[0] ? x->last_error : NULL;
+    in.volume = x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100);
+    in.list = x->rs;
+    in.count = x->nrs;
+    in.active = -1;
+    if (in.state != BC_ENG_IDLE)
+        for (i = 0; i < x->nrs; i++) if (!strcmp(x->rs[i].name, x->connected)) in.active = i;
+    in.how = x->how;
+    in.hotkey = x->hotkey;
+    if (x->eng) bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
+    {
+        static const char *tn[] = { "C", "68020/030", "68040", "68060", "68060-noFPU", "Emu68", "68080" };
+        const bc_kernels *k = bc_host_kernels(x->h);
+        sprintf(kern, "chacha=%s poly=%s mont=%s", tn[k->chosen[0]], tn[k->chosen[1]], tn[k->chosen[2]]);
+        in.kernels = kern;
+    }
+    x->shown = in.state;
+    bc_gui_update(x->gui, &in);
+}
+
+static void gui_action(cx *x, const bc_gui_action *a)
+{
+    switch (a->act) {
+    case BC_ACT_CONNECT:
+        if (a->index >= 0 && a->index < x->nrs) {
+            if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) bc_engine_stop(x->eng);
+            do_connect(x, x->rs[a->index].name);
+        }
+        break;
+    case BC_ACT_STOP:
+    case BC_ACT_CANCEL_PAIRING:
+        if (x->eng) bc_engine_stop(x->eng);
+        engine_down(x);
+        if (x->gui) bc_gui_pairing(x->gui, NULL, -1);
+        break;
+    case BC_ACT_SEARCH:
+        do_list(x);
+        break;
+    case BC_ACT_VOLUME:
+        x->volume = a->value;
+        if (x->eng) bc_engine_set_volume(x->eng, a->value);
+        break;
+    case BC_ACT_PIN:
+        if (x->eng) bc_engine_submit_pin(x->eng, a->text);
+        break;
+    case BC_ACT_ADD_RECEIVER:
+        if (a->text[0] && a->addr[0] && x->nman < MAX_MANUAL) {
+            manual *m = &x->man[x->nman++];
+            strncpy(m->name, a->text, sizeof m->name - 1);
+            strncpy(m->addr, a->addr, sizeof m->addr - 1);
+            m->port = a->port > 0 ? a->port : 7000;
+            m->kind = a->kind;
+            save_manual(x);
+            merge_manual(x);
+        }
+        break;
+    case BC_ACT_QUIT:
+        x->quit = BC_TRUE;
+        break;
+    default:
+        break;
+    }
+    gui_info(x);
+}
+
 static void show(cx *x)
 {
+    if (x->gui) { gui_info(x); bc_gui_popup(x->gui); return; }
+    {
     struct EasyStruct es;
     char text[400];
     LONG b;
@@ -241,6 +433,7 @@ static void show(cx *x)
     if (b == 0 && x->eng) {
         bc_engine_stop(x->eng);
         engine_down(x);
+    }
     }
 }
 
@@ -286,6 +479,9 @@ int bc_cx_run(int argc, char **argv)
     tt = (STRPTR *)ArgArrayInit(argc, (CONST_STRPTR *)argv);
     pri = ArgInt((CONST_STRPTR *)tt, (STRPTR)"CX_PRIORITY", 0);
     popkey = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"CX_POPKEY", (STRPTR)"ctrl alt b");
+    strncpy(x.hotkey, popkey, sizeof x.hotkey - 1);
+    x.volume = -1;
+    bc_locale_open();
 
     x.cxport = CreateMsgPort();
     if (!x.cxport) { rc = 20; goto out_args; }
@@ -328,10 +524,18 @@ int bc_cx_run(int argc, char **argv)
         rc = 20;
         goto out_ports;
     }
-    bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
-                             (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0));
+    load_manual(&x);
+    {
+        const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
+        x.gui = bc_gui_open(!(b[0] == 'N' || b[0] == 'n'));
+    }
+    gui_info(&x);
 
     while (!x.quit) {
+        bc_gui_action ga;
+        bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
+                                 (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0) |
+                                 (x.gui ? bc_gui_signals(x.gui) : 0));
         if (x.eng) {
             if (bc_engine_poll(x.eng, 20000)) break;
         } else if (bc_host_poll(x.h, 500000)) {
@@ -340,6 +544,12 @@ int bc_cx_run(int argc, char **argv)
         bc_host_signals(x.h);
         handle_cx(&x);
         if (x.rexx) handle_rexx(&x);
+        while (x.gui && bc_gui_handle(x.gui, &ga))
+            gui_action(&x, &ga);
+        if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
+            if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
+            gui_info(&x);
+        }
         if (x.want_pin) {                 /* until the GUI requester (M6) */
             x.want_pin = BC_FALSE;
             strcpy(x.last_error, "the receiver shows a code: send PIN <code> over ARexx");
@@ -350,6 +560,8 @@ int bc_cx_run(int argc, char **argv)
         }
     }
     engine_down(&x);
+    if (x.gui) bc_gui_close(x.gui);
+    bc_locale_close();
     bc_host_close(x.h);
 out_ports:
     if (x.rexx) {

@@ -90,6 +90,10 @@ bc_state bc_sender_state(const bc_sender *s);
 void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *artist,
                                const char *album, const uint8_t *cover,
                                size_t cover_len, const char *mime);
+/* Counters since start: audio packets sent, packets resent on request,
+ * packets filled (partly) with silence because the ring ran dry. */
+void bc_sender_stats(const bc_sender *s, unsigned long *packets,
+                     unsigned long *retransmits, unsigned long *underruns);
 /* Microseconds until the next timer, or -1 when none is armed. */
 long bc_sender_next_deadline_us(const bc_sender *s);
 

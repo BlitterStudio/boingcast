@@ -11,6 +11,7 @@
 #include <proto/dos.h>
 #include <proto/timer.h>
 #include <proto/bsdsocket.h>
+#include <clib/alib_protos.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <netinet/in.h>

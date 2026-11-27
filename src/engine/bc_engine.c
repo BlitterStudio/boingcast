@@ -184,6 +184,10 @@ uint32_t bc_engine_write(bc_engine *e, const uint32_t *f, uint32_t n) { return b
 uint32_t bc_engine_buffered(const bc_engine *e) { return bc_ring_fill(&e->ring); }
 bc_bool bc_engine_wav_done(const bc_engine *e) { return e->wav_done; }
 bc_engine_state bc_engine_state_of(const bc_engine *e) { return e->state; }
+void bc_engine_stats(const bc_engine *e, unsigned long *p, unsigned long *r, unsigned long *u)
+{
+    bc_sender_stats(e->s, p, r, u);
+}
 const char *bc_engine_receiver_name(const bc_engine *e) { return e->name; }
 
 int bc_engine_poll(bc_engine *e, long max_us)
