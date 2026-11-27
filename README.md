@@ -55,6 +55,14 @@ receiver, and whatever is playing on the Amiga plays there.
 AirPlay buffers about two seconds. That suits music and demos, but not
 playing a game by ear.
 
+### Slower Amigas
+
+AirPlay 1 receivers need no encryption and no pairing, so a 68030 can feed
+them: shairport-sync on a small Linux box, or older AirPlay speakers.
+BoingCast recognises them by themselves; from the Shell, `AIRPLAY1` forces
+it. A Raspberry Pi running shairport-sync can pass the sound on to a
+HomePod or Apple TV with OwnTone.
+
 ## Installation
 
 1. Unpack `BoingCast.lha` anywhere.
