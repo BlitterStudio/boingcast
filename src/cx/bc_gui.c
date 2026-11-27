@@ -822,6 +822,16 @@ static void refresh_about(bc_gui *g)
     GT_SetGadgetAttrs(g->g_b_text, g->about.w, NULL, GTLV_Labels, (ULONG)&g->lines, TAG_DONE);
 }
 
+void bc_gui_about(bc_gui *g, int page)
+{
+    if (page >= 0 && page < 4) g->about_page = page;
+    open_about(g);
+    if (g->about.w) {
+        GT_SetGadgetAttrs(g->g_b_page, g->about.w, NULL, GTCY_Active, g->about_page, TAG_DONE);
+        refresh_about(g);
+    }
+}
+
 /* ------------------------------------------------------------ open/close */
 
 bc_gui *bc_gui_open(bc_bool button)

@@ -9,6 +9,8 @@
  *   STOP                  stop streaming
  *   VOLUME <0..100>       volume; without a number: the current one
  *   STATUS                idle / connecting to X / streaming to X ...
+ *   SHOW                  open the popup
+ *   ABOUT [1-4]           open the About window (at a page)
  *   UITEST PIN|PAIRING|ERROR|CLOSE   open a requester with sample data (look tests)
  *   QUIT                  end BoingCast
  * The frontend (bc_gui.c): title-bar button (tooltype BUTTON=NO hides it),
@@ -330,6 +332,8 @@ static int do_connect(cx *x, const char *who)
 }
 
 /* One ARexx command. Returns the rc; x->result holds a result string. */
+static void gui_info(cx *x);
+
 static int command(cx *x, char *line)
 {
     char *arg;
@@ -350,6 +354,18 @@ static int command(cx *x, char *line)
         else if (ieq(arg, "ERROR")) bc_gui_error(x->gui, error_msg(BC_ERR_NET_TOO_SLOW), "Only 62 of 181 KB/s got through.");
         else if (ieq(arg, "CLOSE")) { bc_gui_pairing(x->gui, NULL, -1); }
         else return 10;
+        return 0;
+    }
+    if (ieq(line, "SHOW")) {            /* open the popup */
+        if (!x->gui) return 10;
+        gui_info(x);
+        bc_gui_popup(x->gui);
+        return 0;
+    }
+    if (ieq(line, "ABOUT")) {           /* ABOUT [1-4]: the About window at a page */
+        if (!x->gui) return 10;
+        gui_info(x);
+        bc_gui_about(x->gui, *arg >= '1' && *arg <= '4' ? *arg - '1' : -1);
         return 0;
     }
     if (ieq(line, "LIST")) return do_list(x);

@@ -110,6 +110,8 @@ PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100
 STATUS               idle, connecting, streaming or error, and the receiver
+SHOW                 open the popup
+ABOUT 3              open the About window (page 1-4)
 QUIT                 end BoingCast
 ```
 

@@ -56,6 +56,7 @@ typedef struct bc_gui_info {
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);
 
+void bc_gui_about(bc_gui *g, int page);    /* page 0..3, -1: keep */
 void bc_gui_popup(bc_gui *g);              /* open (or bring to front) */
 /* An icon on the Workbench (tooltype APPICON=YES): a double-click opens the
  * popup, a sound file dropped on it plays (BC_ACT_PLAY). */

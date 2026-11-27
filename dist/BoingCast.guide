@@ -88,6 +88,8 @@ Port @{b}BOINGCAST@{ub} (results in RESULT with OPTIONS RESULTS):
   VOLUME n              volume 0..100 (without n: the current one)
   STOP                  stop streaming
   STATUS                idle, connecting to ..., streaming to ...
+  SHOW                  open the popup
+  ABOUT [1-4]           open the About window (at a page)
   QUIT                  end BoingCast
 
 Example:
