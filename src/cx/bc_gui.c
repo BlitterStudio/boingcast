@@ -330,6 +330,15 @@ void bc_gui_popup(bc_gui *g)
     lh = (WORD)(g->fh * 6 + 4);
     build_items(g);
     status_text(g);
+    {   /* wide enough for the longest receiver (Macs have long names), at most half the screen */
+        struct Node *n;
+        for (n = g->items.lh_Head; n->ln_Succ; n = n->ln_Succ) {
+            WORD t = (WORD)(tlen(g, n->ln_Name) + 28);
+            if (t > w) w = t;
+        }
+        if (tlen(g, g->status) + 8 > w) w = (WORD)(tlen(g, g->status) + 8);
+        if (w > g->scr->Width / 2) w = (WORD)(g->scr->Width / 2);
+    }
     gad = CreateContext(&g->popup.glist);
     ng_init(g, &ng, 4, 4, w, lh, NULL, G_LIST, 0);
     g->g_list = gad = CreateGadget(LISTVIEW_KIND, gad, &ng, GTLV_Labels, (ULONG)&g->items,
