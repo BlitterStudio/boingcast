@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Tento soubor nelze přehrát.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Kód platí jen krátce.
+; The code is only valid for a short time.
+;

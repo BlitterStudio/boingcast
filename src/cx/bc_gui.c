@@ -425,6 +425,9 @@ static void draw_pin_head(bc_gui *g)
     Text(rp, (STRPTR)g->pin_hint[0], (UWORD)strlen(g->pin_hint[0]));
     Move(rp, tx, (WORD)(t + 6 + 2 * (g->fh + 3) + rp->TxBaseline));
     Text(rp, (STRPTR)g->pin_hint[1], (UWORD)strlen(g->pin_hint[1]));
+    SetAPen(rp, pens[SHADOWPEN] != pens[BACKGROUNDPEN] ? pens[SHADOWPEN] : pens[TEXTPEN]);
+    Move(rp, tx, (WORD)(t + 6 + 3 * (g->fh + 3) + rp->TxBaseline));
+    Text(rp, (STRPTR)bc_str(MSG_PIN_SOON), (UWORD)strlen(bc_str(MSG_PIN_SOON)));
     if (f) CloseFont(f);
 }
 
@@ -454,6 +457,7 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     tw = tlen(g, g->pin_for);
     if (tlen(g, g->pin_hint[0]) > tw) tw = tlen(g, g->pin_hint[0]);
     if (tlen(g, g->pin_hint[1]) > tw) tw = tlen(g, g->pin_hint[1]);
+    if (tlen(g, bc_str(MSG_PIN_SOON)) > tw) tw = tlen(g, bc_str(MSG_PIN_SOON));
     w = (WORD)(8 + gw + 8 + tw + 12);
     bw = tlen(g, bc_str(MSG_PAIR));
     if (tlen(g, bc_str(MSG_CANCEL)) > bw) bw = tlen(g, bc_str(MSG_CANCEL));
@@ -461,7 +465,7 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     if (w < 2 * bw + 40) w = (WORD)(2 * bw + 40);
     if (w < 240) w = 240;
     g->pin_hw = w;
-    g->pin_hh = (WORD)(12 + 3 * g->fh + 6);
+    g->pin_hh = (WORD)(12 + 4 * g->fh + 9);
     if (g->pin_hh < gh + 8) g->pin_hh = (WORD)(gh + 8);
     gad = CreateContext(&g->pin.glist);
     top = (WORD)(g->pin_hh + 12);

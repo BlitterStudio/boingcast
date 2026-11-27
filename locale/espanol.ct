@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Este archivo no se puede reproducir.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+El código solo es válido poco tiempo.
+; The code is only valid for a short time.
+;

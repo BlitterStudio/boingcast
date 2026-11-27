@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Αυτό το αρχείο δεν μπορεί να αναπαραχθεί.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Ο κωδικός ισχύει για λίγο.
+; The code is only valid for a short time.
+;

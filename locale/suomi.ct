@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Tätä tiedostoa ei voi toistaa.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Koodi on voimassa vain hetken.
+; The code is only valid for a short time.
+;

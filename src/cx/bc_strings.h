@@ -61,7 +61,8 @@
 #define MSG_IN_SYNC 57
 #define MSG_DIRECT 58
 #define MSG_ERR_FILE 59
-#define BC_MSG_COUNT 60
+#define MSG_PIN_SOON 60
+#define BC_MSG_COUNT 61
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -125,6 +126,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "in sync",
     "direct",
     "This file cannot be played.",
+    "The code is only valid for a short time.",
 };
 #endif
 

@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Этот файл нельзя воспроизвести.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Код действует недолго.
+; The code is only valid for a short time.
+;

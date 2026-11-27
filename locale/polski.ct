@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Tego pliku nie można odtworzyć.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Kod jest ważny tylko przez krótki czas.
+; The code is only valid for a short time.
+;

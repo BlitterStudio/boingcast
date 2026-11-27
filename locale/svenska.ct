@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Filen kan inte spelas upp.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Koden gäller bara en kort stund.
+; The code is only valid for a short time.
+;

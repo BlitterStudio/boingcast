@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Ez a fájl nem játszható le.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+A kód csak rövid ideig érvényes.
+; The code is only valid for a short time.
+;

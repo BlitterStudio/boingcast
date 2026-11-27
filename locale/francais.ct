@@ -239,3 +239,7 @@ MSG_ERR_FILE
 Ce fichier ne peut pas être lu.
 ; This file cannot be played.
 ;
+MSG_PIN_SOON
+Le code n'est valable que peu de temps.
+; The code is only valid for a short time.
+;
