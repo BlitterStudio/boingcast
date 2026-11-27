@@ -55,11 +55,12 @@ typedef struct BCBase {
 /* One per AHIAudioCtrl (ahiac_DriverData). */
 typedef struct drv {
     struct AHIAudioCtrlDrv *ac;
-    struct Process *slave;
+    struct Process *volatile slave;
     struct Task *master;
     BYTE master_sig;
+    volatile BYTE enable_sig;         /* the slave's; -1 while it has none */
+    volatile WORD disable_count;      /* AHIsub_Disable nesting */
     volatile BOOL quit;
-    struct SignalSemaphore mixlock;   /* Disable()/Enable() */
     WORD *mixbuf;
     ULONG mixbuf_size;
     BOOL double_rate;
@@ -146,6 +147,7 @@ static void slave(void)
     }
     TimerBase = (struct Device *)tr->tr_node.io_Device;
     efreq = ReadEClock(&due);
+    d->enable_sig = AllocSignal(-1);
     Signal(d->master, 1UL << d->master_sig);       /* started */
 
     while (!d->quit) {
@@ -153,13 +155,17 @@ static void slave(void)
         ULONG samples, ticks;
         uint64_t t;
 
-        ObtainSemaphore(&d->mixlock);
+        /* AHIsub_Disable: no pass until the matching Enable */
+        while (d->disable_count > 0 && !d->quit) {
+            if (d->enable_sig >= 0) Wait(1UL << d->enable_sig);
+            else Delay(1);
+        }
+        if (d->quit) break;
         call_hook(ac->ahiac_PlayerFunc, ac, NULL);
         samples = ac->ahiac_BuffSamples;
         if (samples * 4 > d->mixbuf_size)
             samples = d->mixbuf_size / 4;
         call_hook(ac->ahiac_MixerFunc, ac, d->mixbuf);
-        ReleaseSemaphore(&d->mixlock);
         if (ac->ahiac_BuffType == AHIST_S16S)        /* the only format we claim (no HiFi) */
             feed(d, samples);
 
@@ -177,6 +183,8 @@ static void slave(void)
     DeleteIORequest((struct IORequest *)tr);
     DeleteMsgPort(tp);
     Forbid();                                       /* no switch until we are gone */
+    if (d->enable_sig >= 0) FreeSignal(d->enable_sig);
+    d->enable_sig = -1;
     d->slave = NULL;
     Signal(d->master, 1UL << d->master_sig);
 }
@@ -193,7 +201,7 @@ static ULONG AllocAudio(__reg("a1") struct TagItem *tags, __reg("a2") struct AHI
     if (!d) return AHISF_ERROR;
     d->ac = ac;
     d->double_rate = id == MODE_22;
-    InitSemaphore(&d->mixlock);
+    d->enable_sig = -1;
     ac->ahiac_DriverData = d;
     ac->ahiac_MixFreq = d->double_rate ? 22050 : 44100;
     return AHISF_MIXING | AHISF_TIMING | AHISF_KNOWSTEREO;
@@ -210,16 +218,29 @@ static void FreeAudio(__reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase
     ac->ahiac_DriverData = NULL;
 }
 
-static void DisableF(__reg("a2") struct AHIAudioCtrlDrv *ac)
+/* AHIsub_Disable/Enable: bc_ahi_regs.s saves all registers around these.
+ * They only count and wake the slave, never block (may come from any task
+ * or from inside the slave's own hooks). */
+void bc_ahisub_disable(void);
+void bc_ahisub_enable(void);
+void bc_disable_c(__reg("a2") struct AHIAudioCtrlDrv *ac);
+void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac);
+
+void bc_disable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
-    if (d) ObtainSemaphore(&d->mixlock);
+    if (d) d->disable_count++;
 }
 
-static void EnableF(__reg("a2") struct AHIAudioCtrlDrv *ac)
+void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
-    if (d) ReleaseSemaphore(&d->mixlock);
+    struct Process *p;
+    if (!d || d->disable_count <= 0) return;
+    if (--d->disable_count == 0) {
+        p = d->slave;
+        if (p && d->enable_sig >= 0) Signal(&p->pr_Task, 1UL << d->enable_sig);
+    }
 }
 
 static ULONG Start(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
@@ -240,7 +261,7 @@ static ULONG Start(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *
     Forbid();
     g_starting = d;
     d->slave = CreateNewProcTags(NP_Entry, (ULONG)slave, NP_Name, (ULONG)"BoingCast AHI",
-                                 NP_Priority, 10, TAG_DONE);
+                                 NP_Priority, 10, NP_StackSize, 16384, TAG_DONE);
     Permit();
     if (d->slave)
         Wait(1UL << d->master_sig);   /* until it has its timer */
@@ -363,7 +384,7 @@ static struct Library *Init(__reg("d0") BCBase *base, __reg("a0") BPTR seg, __re
 
 static const APTR functions[] = {
     (APTR)LibOpen, (APTR)LibClose, (APTR)LibExpunge, (APTR)Reserved,
-    (APTR)AllocAudio, (APTR)FreeAudio, (APTR)DisableF, (APTR)EnableF,
+    (APTR)AllocAudio, (APTR)FreeAudio, (APTR)bc_ahisub_disable, (APTR)bc_ahisub_enable,
     (APTR)Start, (APTR)Update, (APTR)Stop,
     (APTR)Unknown, (APTR)Unknown, (APTR)Unknown, (APTR)Unknown,   /* SetVol, SetFreq, SetSound, SetEffect */
     (APTR)Unknown, (APTR)Unknown,                                 /* LoadSound, UnloadSound */

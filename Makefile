@@ -69,9 +69,9 @@ amiga: version $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/Bo
 
 # The AHI driver: a library without C startup code (needs the AHI 4
 # developer includes, AHIDEV=...), and its mode file for DEVS:AudioModes.
-$(AM_DIR)/boingcast.audio: src/ahi/boingcast_audio.c src/ahi/bc_audio_port.h src/audio/bc_ring.c
+$(AM_DIR)/boingcast.audio: src/ahi/bc_ahi_regs.s src/ahi/boingcast_audio.c src/ahi/bc_audio_port.h src/audio/bc_ring.c
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) -nostdlib $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/ahi/boingcast_audio.c src/audio/bc_ring.c \
+	$(VC) $(AFLAGS) -nostdlib $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/ahi/boingcast_audio.c src/audio/bc_ring.c src/ahi/bc_ahi_regs.s \
 	  -L$(VBCC)/targets/m68k-amigaos/lib -lvc -lamiga
 # Catalogs for LOCALE:Catalogs/<language>/ (folder names in UTF-8 here; the
 # installer copies them under their Latin-1 names).
