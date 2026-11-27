@@ -27,6 +27,8 @@ shutil.copytree(os.path.join(build, "catalogs"), os.path.join(stage, "Catalogs")
 shutil.copy(os.path.join(root, "dist", "Install.installer"), os.path.join(stage, "Install"))
 icon("project", os.path.join(stage, "Install.info"), "SYS:Utilities/Installer", "APPNAME=BoingCast",
      "MINUSER=AVERAGE")
+shutil.copy(os.path.join(root, "dist", "BoingCast.guide"), stage)
+icon("project", os.path.join(stage, "BoingCast.guide.info"), "SYS:Utilities/MultiView")
 for f in ("LICENSE", "NOTICE"):
     shutil.copy(os.path.join(root, f), stage)
 shutil.copy(os.path.join(root, "licenses", "THIRD-PARTY-NOTICES.txt"), stage)
