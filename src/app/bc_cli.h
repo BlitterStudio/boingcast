@@ -1,0 +1,23 @@
+/* bc_cli.h - "BoingCast <receiver> <file.wav>": the portable part of the
+ * command-line player. The platform's main() fills the options. */
+#ifndef BC_CLI_H
+#define BC_CLI_H
+
+#include "../host/bc_host.h"
+
+typedef struct bc_cli_opts {
+    const char *receiver;       /* address or host name */
+    const char *file;           /* WAV, 16-bit, 44.1 kHz */
+    unsigned port;              /* 7000 */
+    bc_auth auth;               /* transient by default (falls back to PIN) */
+    bc_bool airplay1;           /* plain AirPlay 1 transport */
+    int volume;                 /* 0..100, -1 = leave */
+    const char *password;       /* AirPlay 1 digest */
+    const char *pin;            /* skip the prompt */
+} bc_cli_opts;
+
+/* Returns 0, 5 (warn: stopped by the user) or 10/20 (error), the AmigaOS
+ * return codes. */
+int bc_cli_run(bc_host *h, const bc_cli_opts *o);
+
+#endif

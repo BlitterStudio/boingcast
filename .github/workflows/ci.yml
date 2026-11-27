@@ -12,6 +12,8 @@ jobs:
         run: make CC=${{ matrix.cc }} test-pc
       - name: tests with sanitizers
         run: make clean && make CC=${{ matrix.cc }} SANITIZE=1 test-pc
+      - name: end-to-end over sockets (fake receiver)
+        run: pip install cryptography && make CC=${{ matrix.cc }} e2e
   oracle:
     runs-on: ubuntu-latest
     steps:

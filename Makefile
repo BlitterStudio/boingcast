@@ -22,7 +22,9 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
-            src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c
+            src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
+            src/core/bc_rng.c
+APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
 TESTS    := test_basics test_crypto test_hash test_srp test_codec
@@ -42,7 +44,11 @@ $(AM_DIR)/tp/%.o: third_party/%.c
 .PHONY: all pc amiga test-pc clean
 all: pc
 
-pc: $(addprefix $(PC_DIR)/,$(TESTS))
+pc: $(addprefix $(PC_DIR)/,$(TESTS)) $(PC_DIR)/boingcast-pc
+
+$(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
+	@mkdir -p $(PC_DIR)
+	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
 amiga: $(addprefix $(AM_DIR)/,$(TESTS))
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
@@ -79,3 +85,9 @@ $(PC_DIR)/oracle_tests: tests/oracle/oracle_tests.cpp tests/oracle/raop_sender.h
 	  -o $@ tests/oracle/oracle_tests.cpp $(ORACLE_OBJ) \
 	  $(SENDER_BUILD)/libairplay_crypto.a $(SENDER_BUILD)/libed25519.a \
 	  $(SENDER_BUILD)/_deps/mbedtls-build/library/libmbedcrypto.a
+
+# End-to-end over real sockets against the Python fake receiver (AirPlay 1
+# and AirPlay 2 transient); needs python3 with pyca/cryptography.
+.PHONY: e2e
+e2e: $(PC_DIR)/boingcast-pc
+	sh tests/e2e/run_e2e.sh $(PC_DIR)/boingcast-pc
