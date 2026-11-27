@@ -1,0 +1,99 @@
+/* main_amiga.c - the BoingCast CLI on AmigaOS.
+ *
+ *   BoingCast RECEIVER/A,FILE/A,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N
+ *
+ * AUTH: TRANSIENT (default, falls back to the on-screen PIN), PIN, NONE,
+ * PASSWORD. Runs on a 64 KB stack of its own. */
+#include <exec/types.h>
+#include <exec/tasks.h>
+#include <dos/dos.h>
+#include <dos/rdargs.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <string.h>
+#include "bc_cli.h"
+
+static const char version[] = "$VER: BoingCast 0.1 (27.11.2026)";
+
+#define TEMPLATE "RECEIVER/A,FILE/A,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N"
+enum { A_RECEIVER, A_FILE, A_PORT, A_AUTH, A_AP1, A_PASSWORD, A_PIN, A_VOLUME, A_COUNT };
+
+#define STACK_SIZE 65536
+
+static int rc_out;
+
+static int ieq(const char *a, const char *b)
+{
+    while (*a && *b) {
+        char x = *a++, y = *b++;
+        if (x >= 'a' && x <= 'z') x = (char)(x - 32);
+        if (y >= 'a' && y <= 'z') y = (char)(y - 32);
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+
+static void run(void)
+{
+    LONG args[A_COUNT];
+    struct RDArgs *rd;
+    bc_cli_opts o;
+    bc_host *h;
+    char err[128];
+
+    memset(args, 0, sizeof args);
+    rd = ReadArgs((STRPTR)TEMPLATE, args, NULL);
+    if (!rd) {
+        PrintFault(IoErr(), (STRPTR)"BoingCast");
+        rc_out = RETURN_FAIL;
+        return;
+    }
+    memset(&o, 0, sizeof o);
+    o.receiver = (const char *)args[A_RECEIVER];
+    o.file = (const char *)args[A_FILE];
+    o.port = args[A_PORT] ? (unsigned)*(LONG *)args[A_PORT] : 7000;
+    o.auth = BC_AUTH_TRANSIENT;
+    if (args[A_AUTH]) {
+        const char *m = (const char *)args[A_AUTH];
+        if (ieq(m, "PIN")) o.auth = BC_AUTH_PIN;
+        else if (ieq(m, "NONE")) o.auth = BC_AUTH_NONE;
+        else if (ieq(m, "PASSWORD")) o.auth = BC_AUTH_PASSWORD;
+    }
+    o.airplay1 = args[A_AP1] ? BC_TRUE : BC_FALSE;
+    o.password = (const char *)args[A_PASSWORD];
+    o.pin = (const char *)args[A_PIN];
+    o.volume = args[A_VOLUME] ? (int)*(LONG *)args[A_VOLUME] : -1;
+    if (o.airplay1 && o.auth == BC_AUTH_TRANSIENT)
+        o.auth = o.password ? BC_AUTH_PASSWORD : BC_AUTH_NONE;
+
+    h = bc_host_open(err, sizeof err);
+    if (!h) {
+        PutStr((STRPTR)"BoingCast: ");
+        PutStr((STRPTR)err);
+        PutStr((STRPTR)"\n");
+        rc_out = RETURN_FAIL;
+    } else {
+        rc_out = bc_cli_run(h, &o);
+        bc_host_close(h);
+    }
+    FreeArgs(rd);
+}
+
+int main(void)
+{
+    struct StackSwapStruct sss;
+    APTR stack = AllocVec(STACK_SIZE, MEMF_ANY);
+    (void)version;
+    if (!stack) {
+        run();
+        return rc_out;
+    }
+    sss.stk_Lower = stack;
+    sss.stk_Upper = (ULONG)stack + STACK_SIZE;
+    sss.stk_Pointer = (APTR)sss.stk_Upper;
+    StackSwap(&sss);
+    run();
+    StackSwap(&sss);
+    FreeVec(stack);
+    return rc_out;
+}

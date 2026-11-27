@@ -6,6 +6,8 @@
 # VBCC points at a vbcc built from source (vc, vbccm68k, vasm, vlink).
 
 VBCC     ?= /opt/vbcc
+NDK      ?= /opt/ndk-dl
+NDK_INC  := -I$(NDK)/SANA+RoadshowTCP-IP/netinclude -I$(NDK)/Include_H
 comma    := ,
 CC       ?= cc
 CFLAGS   ?= -O2
@@ -49,7 +51,13 @@ pc: $(addprefix $(PC_DIR)/,$(TESTS)) $(PC_DIR)/boingcast-pc
 $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
-amiga: $(addprefix $(AM_DIR)/,$(TESTS))
+amiga: $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast
+
+# The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
+# kept outside the repository (NDK=...).
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+	@mkdir -p $(AM_DIR)
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ src/app/main_amiga.c src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)

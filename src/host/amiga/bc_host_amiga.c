@@ -1,0 +1,508 @@
+/* bc_host_amiga.c - AmigaOS 3.x host: bsdsocket.library (Roadshow, or any
+ * stack with the same API), timer.device (E-clock), dos.library (ENV:,
+ * ENVARC:), exec memory. Built with vbcc, the NDK 3.2 includes and the
+ * Roadshow netinclude. */
+#include <exec/types.h>
+#include <exec/memory.h>
+#include <exec/execbase.h>
+#include <devices/timer.h>
+#include <dos/dos.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/timer.h>
+#include <proto/bsdsocket.h>
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <netdb.h>
+#include <string.h>
+#include <stdio.h>
+
+#include "../bc_host.h"
+#include "../../core/bc_rng.h"
+
+#define QMAX (64 * 1024)
+#define RXMAX 16384
+
+struct Library *SocketBase;
+struct Device *TimerBase;
+
+typedef struct tcpslot {
+    LONG fd;
+    bc_bool connecting, close_after_flush;
+    uint8_t *q;
+    size_t qlen;
+} tcpslot;
+
+struct bc_host {
+    bc_io io;
+    bc_env env;
+    bc_sender *s;
+    tcpslot tcp[BC_TCP_COUNT];
+    LONG udp[BC_UDP_COUNT];
+    bc_kernels k;
+    bc_rng rng;
+    struct MsgPort *tport;
+    struct timerequest *treq;
+    ULONG efreq;
+    uint8_t rx[RXMAX];
+};
+
+static struct sockaddr_in sin_of(uint32_t addr, uint16_t port)
+{
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_len = sizeof a;
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = addr;           /* big-endian host: network order already */
+    a.sin_port = port;
+    return a;
+}
+
+static void nonblock(LONG fd)
+{
+    LONG one = 1;
+    IoctlSocket(fd, FIONBIO, (char *)&one);
+}
+
+/* ---- io seam ---- */
+
+static void tcp_close_now(bc_host *h, bc_tcp ch)
+{
+    tcpslot *t = &h->tcp[ch];
+    if (t->fd >= 0)
+        CloseSocket(t->fd);
+    t->fd = -1;
+    t->connecting = t->close_after_flush = BC_FALSE;
+    t->qlen = 0;
+}
+
+static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
+{
+    bc_host *h = (bc_host *)c;
+    tcpslot *t = &h->tcp[ch];
+    struct sockaddr_in a = sin_of(addr, port);
+    LONG one = 1;
+    tcp_close_now(h, ch);
+    t->fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (t->fd < 0) {
+        if (h->s) bc_sender_on_tcp_failed(h->s, ch, "cannot create a socket");
+        return;
+    }
+    setsockopt(t->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    nonblock(t->fd);
+    if (connect(t->fd, (struct sockaddr *)&a, sizeof a) < 0 && Errno() != EINPROGRESS) {
+        tcp_close_now(h, ch);
+        if (h->s) bc_sender_on_tcp_failed(h->s, ch, "connection failed");
+        return;
+    }
+    t->connecting = BC_TRUE;
+}
+
+static void flush_tcp(bc_host *h, bc_tcp ch)
+{
+    tcpslot *t = &h->tcp[ch];
+    while (t->fd >= 0 && !t->connecting && t->qlen) {
+        LONG n = send(t->fd, t->q, (LONG)t->qlen, 0);
+        if (n <= 0)
+            break;
+        memmove(t->q, t->q + n, t->qlen - (size_t)n);
+        t->qlen -= (size_t)n;
+    }
+    if (t->fd >= 0 && t->close_after_flush && t->qlen == 0)
+        tcp_close_now(h, ch);
+}
+
+static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
+{
+    bc_host *h = (bc_host *)c;
+    tcpslot *t = &h->tcp[ch];
+    if (t->fd < 0 || t->qlen + n > QMAX)
+        return;
+    memcpy(t->q + t->qlen, d, n);
+    t->qlen += n;
+    flush_tcp(h, ch);
+}
+
+static void io_tcp_close(void *c, bc_tcp ch, bc_bool flush)
+{
+    bc_host *h = (bc_host *)c;
+    if (h->tcp[ch].fd < 0)
+        return;
+    if (flush && h->tcp[ch].qlen) {
+        h->tcp[ch].close_after_flush = BC_TRUE;
+        flush_tcp(h, ch);
+    } else {
+        tcp_close_now(h, ch);
+    }
+}
+
+static uint16_t io_udp_bind(void *c, bc_udp s)
+{
+    bc_host *h = (bc_host *)c;
+    struct sockaddr_in a = sin_of(INADDR_ANY, 0);
+    socklen_t al = sizeof a;
+    if (h->udp[s] >= 0)
+        CloseSocket(h->udp[s]);
+    h->udp[s] = socket(AF_INET, SOCK_DGRAM, 0);
+    if (h->udp[s] < 0)
+        return 0;
+    if (bind(h->udp[s], (struct sockaddr *)&a, sizeof a) < 0 ||
+        getsockname(h->udp[s], (struct sockaddr *)&a, &al) < 0) {
+        CloseSocket(h->udp[s]);
+        h->udp[s] = -1;
+        return 0;
+    }
+    nonblock(h->udp[s]);
+    return a.sin_port;
+}
+
+static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t *d, size_t n)
+{
+    bc_host *h = (bc_host *)c;
+    struct sockaddr_in a = sin_of(to->addr, to->port);
+    if (h->udp[s] >= 0)
+        sendto(h->udp[s], (APTR)d, (LONG)n, 0, (struct sockaddr *)&a, sizeof a);
+}
+
+static void io_udp_close(void *c, bc_udp s)
+{
+    bc_host *h = (bc_host *)c;
+    if (h->udp[s] >= 0)
+        CloseSocket(h->udp[s]);
+    h->udp[s] = -1;
+}
+
+/* ---- env seam ---- */
+
+static uint64_t env_now_us(void *c)
+{
+    bc_host *h = (bc_host *)c;
+    struct EClockVal ev;
+    uint64_t ticks;
+    ReadEClock(&ev);
+    ticks = ((uint64_t)ev.ev_hi << 32) | ev.ev_lo;
+    return ticks / h->efreq * 1000000UL + (ticks % h->efreq) * 1000000UL / h->efreq;
+}
+
+static uint64_t env_ntp_now(void *c)
+{
+    struct timeval tv;
+    (void)c;
+    GetSysTime(&tv);
+    /* AmigaOS counts from 1978-01-01 (local time); NTP from 1900. The
+     * receiver only compares our sync and timing values with each other. */
+    return (((uint64_t)tv.tv_secs + 2461449600UL) << 32) |
+           (((uint64_t)tv.tv_micro << 32) / 1000000UL);
+}
+
+static void env_random(void *c, uint8_t *out, size_t len)
+{
+    bc_host *h = (bc_host *)c;
+    struct EClockVal ev;
+    ReadEClock(&ev);                     /* a little timing jitter each time */
+    bc_rng_mix(&h->rng, (const uint8_t *)&ev, sizeof ev);
+    bc_rng_bytes(&h->rng, out, len);
+}
+
+static void env_log(void *c, bc_log_level lv, const char *text)
+{
+    (void)c;
+    if (lv <= BC_LOG_INFO || GetVar("BoingCast/Debug", NULL, 0, GVF_GLOBAL_ONLY) >= 0) {
+        if (lv == BC_LOG_ERROR) PutStr("error: ");
+        else if (lv == BC_LOG_WARN) PutStr("warning: ");
+        PutStr(text);
+        PutStr("\n");
+    }
+}
+
+static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
+{
+    char p[128];
+    BPTR f;
+    LONG n;
+    (void)c;
+    sprintf(p, "ENV:BoingCast/%s", name);
+    f = Open(p, MODE_OLDFILE);
+    if (!f) {
+        sprintf(p, "ENVARC:BoingCast/%s", name);
+        f = Open(p, MODE_OLDFILE);
+    }
+    if (!f)
+        return -1;
+    n = Read(f, buf, (LONG)cap);
+    Close(f);
+    return n < 0 ? -1 : (long)n;
+}
+
+static int put_file(const char *dir, const char *name, const uint8_t *d, size_t n)
+{
+    char p[128];
+    BPTR f, l;
+    l = Lock(dir, ACCESS_READ);
+    if (l) UnLock(l);
+    else if ((l = CreateDir(dir)) != 0) UnLock(l);
+    sprintf(p, "%s/%s", dir, name);
+    f = Open(p, MODE_NEWFILE);
+    if (!f)
+        return -1;
+    if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); return -1; }
+    Close(f);
+    return 0;
+}
+
+static int env_store_put(void *c, const char *name, const uint8_t *d, size_t n)
+{
+    (void)c;
+    put_file("ENV:BoingCast", name, d, n);
+    return put_file("ENVARC:BoingCast", name, d, n);
+}
+
+static void *env_alloc(void *c, size_t n) { (void)c; return AllocVec((ULONG)n, MEMF_ANY | MEMF_CLEAR); }
+static void env_free(void *c, void *p) { (void)c; if (p) FreeVec(p); }
+
+/* ---- host ---- */
+
+void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
+{
+    struct EClockVal ev;
+    struct DateStamp ds;
+    size_t i;
+    uint8_t mix[64];
+    long n;
+    (void)h;
+    n = env_store_get(h, "seed", mix, 32);   /* last run's seed, if any */
+    if (n < 0) n = 0;
+    DateStamp(&ds);
+    memcpy(mix + n, &ds, sizeof ds);
+    for (i = 0; i < len; i++) {
+        int j;
+        uint8_t acc = 0;
+        for (j = 0; j < 8; j++) {            /* E-clock jitter across tiny delays */
+            ReadEClock(&ev);
+            acc = (uint8_t)((acc << 1) ^ (ev.ev_lo & 0xFF) ^ (ev.ev_lo >> 8));
+            ReadEClock(&ev);
+        }
+        out[i] = (uint8_t)(acc ^ mix[i % (n + sizeof ds)]);
+    }
+}
+
+bc_host *bc_host_open(char *err, size_t errcap)
+{
+    bc_host *h = (bc_host *)AllocVec(sizeof *h, MEMF_ANY | MEMF_CLEAR);
+    uint8_t seed[48];
+    struct EClockVal ev;
+    int i;
+    if (!h) {
+        strncpy(err, "out of memory", errcap);
+        return NULL;
+    }
+    for (i = 0; i < BC_TCP_COUNT; i++) {
+        h->tcp[i].fd = -1;
+        h->tcp[i].q = (uint8_t *)AllocVec(QMAX, MEMF_ANY);
+    }
+    for (i = 0; i < BC_UDP_COUNT; i++)
+        h->udp[i] = -1;
+    SocketBase = OpenLibrary("bsdsocket.library", 4);
+    if (!SocketBase) {
+        strncpy(err, "no TCP/IP stack running (bsdsocket.library)", errcap);
+        bc_host_close(h);
+        return NULL;
+    }
+    h->tport = CreateMsgPort();
+    h->treq = h->tport ? (struct timerequest *)CreateIORequest(h->tport, sizeof(struct timerequest)) : NULL;
+    if (!h->treq || OpenDevice(TIMERNAME, UNIT_ECLOCK, (struct IORequest *)h->treq, 0)) {
+        strncpy(err, "cannot open timer.device", errcap);
+        bc_host_close(h);
+        return NULL;
+    }
+    TimerBase = (struct Device *)h->treq->tr_node.io_Device;
+    h->efreq = ReadEClock(&ev);
+    if (bc_kernels_select(&h->k, BC_T_COUNT)) {
+        strncpy(err, "crypto self-test failed", errcap);
+        bc_host_close(h);
+        return NULL;
+    }
+    bc_host_entropy(h, seed, sizeof seed);
+    bc_rng_seed(&h->rng, &h->k, seed, sizeof seed);
+    bc_rng_bytes(&h->rng, seed, 32);         /* the next run's seed */
+    env_store_put(h, "seed", seed, 32);
+
+    h->io.ctx = h;
+    h->io.tcp_connect = io_tcp_connect;
+    h->io.tcp_send = io_tcp_send;
+    h->io.tcp_close = io_tcp_close;
+    h->io.udp_bind = io_udp_bind;
+    h->io.udp_send = io_udp_send;
+    h->io.udp_close = io_udp_close;
+    h->env.ctx = h;
+    h->env.now_us = env_now_us;
+    h->env.ntp_now = env_ntp_now;
+    h->env.random = env_random;
+    h->env.log = env_log;
+    h->env.store_get = env_store_get;
+    h->env.store_put = env_store_put;
+    h->env.alloc = env_alloc;
+    h->env.free = env_free;
+    return h;
+}
+
+void bc_host_close(bc_host *h)
+{
+    int i;
+    if (!h)
+        return;
+    if (SocketBase) {
+        for (i = 0; i < BC_TCP_COUNT; i++)
+            tcp_close_now(h, (bc_tcp)i);
+        for (i = 0; i < BC_UDP_COUNT; i++)
+            io_udp_close(h, (bc_udp)i);
+        CloseLibrary(SocketBase);
+        SocketBase = NULL;
+    }
+    for (i = 0; i < BC_TCP_COUNT; i++)
+        if (h->tcp[i].q) FreeVec(h->tcp[i].q);
+    if (TimerBase) {
+        CloseDevice((struct IORequest *)h->treq);
+        TimerBase = NULL;
+    }
+    if (h->treq) DeleteIORequest((struct IORequest *)h->treq);
+    if (h->tport) DeleteMsgPort(h->tport);
+    FreeVec(h);
+}
+
+const bc_io *bc_host_io(bc_host *h) { return &h->io; }
+const bc_env *bc_host_env(bc_host *h) { return &h->env; }
+const bc_kernels *bc_host_kernels(bc_host *h) { return &h->k; }
+void bc_host_attach(bc_host *h, bc_sender *s) { h->s = s; }
+
+static bc_endpoint ep_of(const struct sockaddr_in *a)
+{
+    bc_endpoint e;
+    e.addr = a->sin_addr.s_addr;
+    e.port = a->sin_port;
+    return e;
+}
+
+int bc_host_poll(bc_host *h, long timeout_us)
+{
+    fd_set rf, wf;
+    struct timeval tv;
+    ULONG sigs = SIGBREAKF_CTRL_C;
+    LONG maxfd = -1, r;
+    int i;
+
+    FD_ZERO(&rf);
+    FD_ZERO(&wf);
+    for (i = 0; i < BC_TCP_COUNT; i++) {
+        tcpslot *t = &h->tcp[i];
+        if (t->fd < 0) continue;
+        FD_SET(t->fd, &rf);
+        if (t->connecting || t->qlen) FD_SET(t->fd, &wf);
+        if (t->fd > maxfd) maxfd = t->fd;
+    }
+    for (i = 0; i < BC_UDP_COUNT; i++) {
+        if (h->udp[i] < 0) continue;
+        FD_SET(h->udp[i], &rf);
+        if (h->udp[i] > maxfd) maxfd = h->udp[i];
+    }
+    if (timeout_us < 0) timeout_us = 100000;
+    tv.tv_secs = (ULONG)(timeout_us / 1000000);
+    tv.tv_micro = (ULONG)(timeout_us % 1000000);
+    r = WaitSelect(maxfd + 1, &rf, &wf, NULL, (struct __timeval *)&tv, &sigs);
+    if (sigs & SIGBREAKF_CTRL_C)
+        return 1;
+    if (r <= 0)
+        return 0;
+    for (i = 0; i < BC_TCP_COUNT; i++) {
+        bc_tcp ch = (bc_tcp)i;
+        tcpslot *t = &h->tcp[i];
+        LONG fd = t->fd;
+        if (fd < 0) continue;
+        if (t->connecting && FD_ISSET(fd, &wf)) {
+            LONG e = 0;
+            socklen_t el = sizeof e;
+            struct sockaddr_in la, pa;
+            socklen_t ll = sizeof la, pl = sizeof pa;
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &el);
+            t->connecting = BC_FALSE;
+            if (e) {
+                tcp_close_now(h, ch);
+                if (h->s) bc_sender_on_tcp_failed(h->s, ch, "connection refused");
+                continue;
+            }
+            getsockname(fd, (struct sockaddr *)&la, &ll);
+            getpeername(fd, (struct sockaddr *)&pa, &pl);
+            {
+                bc_endpoint l = ep_of(&la), pe = ep_of(&pa);
+                if (h->s) bc_sender_on_tcp_connected(h->s, ch, &l, &pe);
+            }
+            flush_tcp(h, ch);
+            continue;
+        }
+        if (FD_ISSET(fd, &wf))
+            flush_tcp(h, ch);
+        if (t->fd >= 0 && FD_ISSET(fd, &rf)) {
+            LONG got = recv(fd, h->rx, RXMAX, 0);
+            if (got > 0) {
+                if (h->s) bc_sender_on_tcp_data(h->s, ch, h->rx, (size_t)got);
+            } else if (got == 0 || Errno() != EWOULDBLOCK) {
+                tcp_close_now(h, ch);
+                if (h->s) bc_sender_on_tcp_closed(h->s, ch, got == 0 ? NULL : "connection lost");
+            }
+        }
+    }
+    for (i = 0; i < BC_UDP_COUNT; i++) {
+        bc_udp us = (bc_udp)i;
+        if (h->udp[i] < 0 || !FD_ISSET(h->udp[i], &rf)) continue;
+        for (;;) {
+            struct sockaddr_in from;
+            socklen_t fl = sizeof from;
+            LONG got;
+            if (h->udp[us] < 0) break;
+            got = recvfrom(h->udp[us], h->rx, RXMAX, 0, (struct sockaddr *)&from, &fl);
+            if (got <= 0) break;
+            {
+                bc_endpoint f = ep_of(&from);
+                if (h->s) bc_sender_on_udp(h->s, us, h->rx, (size_t)got, &f);
+            }
+        }
+    }
+    return (SetSignal(0, 0) & SIGBREAKF_CTRL_C) ? 1 : 0;
+}
+
+int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr)
+{
+    struct hostent *he;
+    LONG a = inet_addr((STRPTR)name);
+    (void)h;
+    if (a != -1) {
+        *addr = (uint32_t)a;
+        return 0;
+    }
+    he = gethostbyname((STRPTR)name);
+    if (!he || he->h_length != 4)
+        return -1;
+    memcpy(addr, he->h_addr_list[0], 4);
+    return 0;
+}
+
+void bc_host_print(bc_host *h, const char *text)
+{
+    (void)h;
+    PutStr((STRPTR)text);
+    Flush(Output());
+}
+
+int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap)
+{
+    size_t n;
+    bc_host_print(h, prompt);
+    if (!FGets(Input(), buf, (ULONG)cap))
+        return -1;
+    n = strlen(buf);
+    while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r'))
+        buf[--n] = 0;
+    return (int)n;
+}
