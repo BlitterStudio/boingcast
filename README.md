@@ -21,9 +21,9 @@ receiver, and whatever is playing on the Amiga plays there.
 - **Any AHI program, unchanged.** BoingCast adds the audio mode "BoingCast:
   44.1 kHz 16 bit stereo". Point a player, a tracker or AHI's music unit at
   it, and the sound goes to the receiver.
-- **Paula too.** With a sound card that hears Paula (AmiGUS, Prelude,
-  Toccata), BoingCast streams the card's input, so games and trackers playing
-  on Paula come out of the HomePod as well.
+- **Mirror mode.** Tick "Also play here" and the sound plays on the
+  receiver and on the Amiga's own card (AmiGUS, Prelude, Toccata, Paula) at
+  the same time, in step with the receiver or at once for headphones.
 - **Right in the Workbench:**
   - The title-bar button shows the state at a glance: ready, connecting,
     streaming, error.
@@ -90,8 +90,10 @@ the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
 |---|---|---|
 | `CX_POPKEY` | `ctrl alt b` | hotkey for the popup |
 | `CX_PRIORITY` | `0` | commodity priority |
-| `BUTTON` | `YES` | `NO` hides the title-bar button; `x,y` places it elsewhere |
-| `RECEIVER` | | receiver to connect to at start |
+| `BUTTON` | `YES` | `NO` hides the title-bar button |
+| `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
+| `LOCALUNIT` | | AHI unit for mirror mode |
+| `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 
 ### ARexx
 
@@ -100,9 +102,12 @@ Port `BOINGCAST`:
 ```
 LIST                 receivers found, one per line
 CONNECT "Kitchen"    start streaming to a receiver
+PLAY song.wav        stream a WAV file (44.1 kHz, 16 bit)
+PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100
 STATUS               idle, connecting, streaming or error, and the receiver
+QUIT                 end BoingCast
 ```
 
 ### From the Shell
