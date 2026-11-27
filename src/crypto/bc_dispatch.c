@@ -180,7 +180,7 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
             k->mont_mul = monts[i].f;
             k->chosen[2] = monts[i].t;
         }
-    k->alac_pack = bc_alac_pack_c;
+    k->alac_pack = bc_alac_pack_fast;
     k->chosen[3] = BC_T_C;
     return (k->chacha20_blocks && k->poly1305_blocks && k->mont_mul) ? 0 : -1;
 }

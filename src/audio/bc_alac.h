@@ -14,6 +14,9 @@
 /* C reference of bc_kernels.alac_pack. */
 size_t bc_alac_pack_c(uint8_t *out, const int16_t *frames);
 
+/* The same output without a per-bit loop (the default kernel). */
+size_t bc_alac_pack_fast(uint8_t *out, const int16_t *frames);
+
 /* True if all frames are zero (digital silence). */
 bc_bool bc_audio_is_silent(const int16_t *frames, size_t count);
 

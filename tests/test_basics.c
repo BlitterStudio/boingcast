@@ -88,6 +88,9 @@ static void test_alac(void)
         lb = alac_ref(b, f);
         if (la != lb || memcmp(a, b, la) != 0)
             same = 0;
+        lb = bc_alac_pack_fast(b, f);
+        if (la != lb || memcmp(a, b, la) != 0)
+            same = 0;
     }
     BC_CHECK(same);
     BC_CHECK(la == 1412 && la <= BC_ALAC_MAX_BYTES);
