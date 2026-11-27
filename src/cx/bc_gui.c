@@ -284,11 +284,8 @@ static void build_items(bc_gui *g)
         g->nodes[i].ln_Name = g->labels[i];
         AddTail(&g->items, &g->nodes[i]);
     }
-    if (!n) {                           /* say how it searched, and offer the way out */
-        if (g->info.how && g->info.how[0])
-            sprintf(g->labels[0], "%.50s (%.40s)", bc_str(MSG_NO_RECEIVERS), g->info.how);
-        else
-            strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
+    if (!n) {                           /* offer the way out (how it searched: About, page 3) */
+        strcpy(g->labels[0], bc_str(MSG_NO_RECEIVERS));
         sprintf(g->labels[1], "  -> %.80s", bc_str(MSG_ADDRESS));
         g->nodes[0].ln_Name = g->labels[0];
         g->nodes[1].ln_Name = g->labels[1];
@@ -342,6 +339,7 @@ void bc_gui_popup(bc_gui *g)
         }
         if (tlen(g, g->status) + 8 > w) w = (WORD)(tlen(g, g->status) + 8);
         if (w > g->scr->Width / 2) w = (WORD)(g->scr->Width / 2);
+        if (w < 4 * bw + 3 * 4) w = (WORD)(4 * bw + 3 * 4);     /* the button row always fits */
     }
     gad = CreateContext(&g->popup.glist);
     ng_init(g, &ng, 4, 4, w, lh, NULL, G_LIST, 0);
@@ -883,6 +881,22 @@ void bc_gui_appicon(bc_gui *g, bc_bool on)
     g->icon->do_CurrentX = (LONG)NO_ICON_POSITION;
     g->icon->do_CurrentY = (LONG)NO_ICON_POSITION;
     g->appicon = AddAppIcon(1, 0, (STRPTR)"BoingCast", g->appport, 0, g->icon, TAG_DONE);
+}
+
+void bc_gui_address(bc_gui *g)
+{
+    open_address(g);
+}
+
+void bc_gui_close_windows(bc_gui *g)
+{
+    close_win(&g->popup);
+    close_win(&g->pin);
+    close_win(&g->pairing);
+    close_win(&g->addr);
+    close_win(&g->about);
+    close_error(g);
+    draw_button(g, BC_FALSE);
 }
 
 void bc_gui_close(bc_gui *g)

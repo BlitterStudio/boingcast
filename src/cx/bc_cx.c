@@ -11,7 +11,7 @@
  *   STATUS                idle / connecting to X / streaming to X ...
  *   SHOW                  open the popup
  *   ABOUT [1-4]           open the About window (at a page)
- *   UITEST PIN|PAIRING|ERROR|CLOSE   open a requester with sample data (look tests)
+ *   UITEST PIN|PAIRING|ERROR|ADDRESS|CLOSE   open a requester with sample data (look tests)
  *   QUIT                  end BoingCast
  * The frontend (bc_gui.c): title-bar button (tooltype BUTTON=NO hides it),
  * popup, requesters, Tools menu item, About window. The engine and its
@@ -352,7 +352,8 @@ static int command(cx *x, char *line)
         if (ieq(arg, "PIN")) bc_gui_ask_pin(x->gui, "Living Room");
         else if (ieq(arg, "PAIRING")) bc_gui_pairing(x->gui, "Living Room", 40);
         else if (ieq(arg, "ERROR")) bc_gui_error(x->gui, error_msg(BC_ERR_NET_TOO_SLOW), "Only 62 of 181 KB/s got through.");
-        else if (ieq(arg, "CLOSE")) { bc_gui_pairing(x->gui, NULL, -1); }
+        else if (ieq(arg, "ADDRESS")) bc_gui_address(x->gui);
+        else if (ieq(arg, "CLOSE")) bc_gui_close_windows(x->gui);
         else return 10;
         return 0;
     }
@@ -585,6 +586,7 @@ int bc_cx_run(int argc, char **argv)
 {
     static cx x;
     struct NewBroker nb;
+    LONG cxerr = 0;
     char err[128];
     STRPTR *tt;
     CxObj *hk;
@@ -617,8 +619,12 @@ int bc_cx_run(int argc, char **argv)
     nb.nb_Pri = (BYTE)pri;
     nb.nb_Port = x.cxport;
     nb.nb_ReservedChannel = 0;
-    x.broker = CxBroker(&nb, NULL);
-    if (!x.broker) { rc = 5; goto out_args; }          /* already running: it was told (NOTIFY) */
+    x.broker = CxBroker(&nb, &cxerr);
+    if (!x.broker) {                    /* CBERR_DUP: already running, it was told (NOTIFY) */
+        if (cxerr != CBERR_DUP && Output()) Printf((STRPTR)"BoingCast: commodity error %ld\n", cxerr);
+        rc = cxerr == CBERR_DUP ? 5 : 20;
+        goto out_args;
+    }
     hk = HotKey((STRPTR)popkey, x.cxport, EVT_POPKEY);
     if (hk) AttachCxObj(x.broker, hk);
     ActivateCxObj(x.broker, 1);

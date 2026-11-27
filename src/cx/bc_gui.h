@@ -64,5 +64,7 @@ void bc_gui_appicon(bc_gui *g, bc_bool on);
 void bc_gui_ask_pin(bc_gui *g, const char *receiver);
 void bc_gui_pairing(bc_gui *g, const char *receiver, int percent);   /* percent < 0 closes */
 void bc_gui_error(bc_gui *g, int msg_id, const char *detail);
+void bc_gui_close_windows(bc_gui *g);
+void bc_gui_address(bc_gui *g);            /* the Add receiver window */      /* all but the button (look tests) */
 
 #endif
