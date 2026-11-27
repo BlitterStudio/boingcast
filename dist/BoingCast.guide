@@ -102,7 +102,7 @@ Example:
 
 Template: RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
 
-Without arguments, BoingCast starts as the commodity.
+Without arguments, or with tooltypes as arguments (for example BoingCast APPICON=YES CX_POPKEY="ctrl alt s"), BoingCast starts as the commodity.
 @endnode
 
 @node Problems "Problems"

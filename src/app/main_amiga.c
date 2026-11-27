@@ -96,8 +96,25 @@ static void run_any(void)
     else run();
 }
 
-/* From Workbench, from the Shell without arguments, or with CX_ tooltypes
- * as arguments: the commodity. With a receiver, a file or LIST: the CLI. */
+/* A commodity tooltype given in the Shell (CX_POPKEY=..., APPICON=YES ...)? */
+static int is_tooltype(const char *a)
+{
+    static const char *const keys[] = { "CX_", "BUTTON=", "RECEIVER=", "LOCALUNIT=", "LOCALDELAY=",
+                                        "APPICON=", "DONOTWAIT", NULL };
+    int i, j;
+    for (i = 0; keys[i]; i++) {
+        for (j = 0; keys[i][j]; j++) {
+            char c = a[j];
+            if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+            if (c != keys[i][j]) break;
+        }
+        if (!keys[i][j]) return 1;
+    }
+    return 0;
+}
+
+/* From Workbench, from the Shell without arguments, or with tooltypes
+ * as arguments (CX_POPKEY=..., APPICON=YES): the commodity. With a receiver, a file or LIST: the CLI. */
 int main(int argc, char **argv)
 {
     struct StackSwapStruct sss;
@@ -105,7 +122,7 @@ int main(int argc, char **argv)
     (void)version;
     g_argc = argc;
     g_argv = argv;
-    g_cx = argc <= 1 || (argc > 1 && argv[1][0] == 'C' && argv[1][1] == 'X' && argv[1][2] == '_');
+    g_cx = argc <= 1 || is_tooltype(argv[1]);
     if (!stack) {
         run_any();
         return rc_out;
