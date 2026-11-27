@@ -387,9 +387,21 @@ void bc_gui_popup(bc_gui *g)
 
 static void refresh_popup(bc_gui *g)
 {
+    struct Node *n;
+    WORD need = 0;
     if (!g->popup.w) return;
     GT_SetGadgetAttrs(g->g_list, g->popup.w, NULL, GTLV_Labels, ~0UL, TAG_DONE);
     build_items(g);
+    /* a longer name arrived after the popup opened: open it again, wider */
+    for (n = g->items.lh_Head; n->ln_Succ; n = n->ln_Succ) {
+        WORD t = (WORD)(tlen(g, n->ln_Name) + 28);
+        if (t > need) need = t;
+    }
+    if (need > g->g_list->Width + 4 && g->g_list->Width < g->scr->Width / 2) {
+        close_win(&g->popup);
+        bc_gui_popup(g);
+        return;
+    }
     GT_SetGadgetAttrs(g->g_list, g->popup.w, NULL, GTLV_Labels, (ULONG)&g->items, TAG_DONE);
     status_text(g);
     GT_SetGadgetAttrs(g->g_status, g->popup.w, NULL, GTTX_Text, (ULONG)g->status, TAG_DONE);

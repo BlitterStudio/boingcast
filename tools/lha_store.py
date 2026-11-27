@@ -25,7 +25,7 @@ def member(name, data, mtime):
     fname = name.encode("latin-1")
     ext = b""                                   # no extended headers (next size 0)
     # level 1: size, sum, method, skip size, orig size, time, 0x20, level, name len, name, crc, os id, next ext size
-    body = b"-lh0-" + struct.pack("<IIIBB", len(data) + len(ext), len(data), dostime(mtime), 0x20, 1)
+    body = b"-lh0-" + struct.pack("<IIIBB", len(data) + len(ext), len(data), dostime(mtime), 0x00, 1)   # attribute 0: plain rwed, no p bit
     body += bytes([len(fname)]) + fname + struct.pack("<H", crc16(data)) + b"A" + struct.pack("<H", 0)
     hsize = len(body)
     hsum = sum(body) & 0xFF
