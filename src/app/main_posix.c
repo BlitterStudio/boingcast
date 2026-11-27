@@ -13,7 +13,10 @@ static void usage(void)
         "  --airplay1      plain AirPlay 1 transport\n"
         "  --password PW   AirPlay 1 password\n"
         "  --pin CODE      code shown by the receiver (no prompt)\n"
-        "  --volume N      0..100\n");
+        "  --volume N      0..100\n"
+        "  --list          list the receivers on the network\n"
+        "  --mdns ADDR[:PORT]  ask this host instead of multicast\n"
+        "  <receiver> is an address or a receiver name\n");
 }
 
 int main(int argc, char **argv)
@@ -33,7 +36,10 @@ int main(int argc, char **argv)
             const char *m = argv[++i];
             o.auth = !strcmp(m, "pin") ? BC_AUTH_PIN : !strcmp(m, "none") ? BC_AUTH_NONE :
                      !strcmp(m, "password") ? BC_AUTH_PASSWORD : BC_AUTH_TRANSIENT;
-        } else if (!strcmp(a, "--airplay1")) o.airplay1 = BC_TRUE;
+            o.auth_given = BC_TRUE;
+        } else if (!strcmp(a, "--airplay1")) { o.airplay1 = BC_TRUE; o.auth_given = BC_TRUE; }
+        else if (!strcmp(a, "--list")) o.list = BC_TRUE;
+        else if (!strcmp(a, "--mdns") && i + 1 < argc) o.mdns_server = argv[++i];
         else if (!strcmp(a, "--password") && i + 1 < argc) o.password = argv[++i];
         else if (!strcmp(a, "--pin") && i + 1 < argc) o.pin = argv[++i];
         else if (!strcmp(a, "--volume") && i + 1 < argc) o.volume = atoi(argv[++i]);
@@ -41,7 +47,7 @@ int main(int argc, char **argv)
         else if (pos == 0) { o.receiver = a; pos++; }
         else if (pos == 1) { o.file = a; pos++; }
     }
-    if (pos != 2) { usage(); return 20; }
+    if (pos != 2 && !o.list) { usage(); return 20; }
     if (o.airplay1 && o.auth == BC_AUTH_TRANSIENT) o.auth = o.password ? BC_AUTH_PASSWORD : BC_AUTH_NONE;
     h = bc_host_open(err, sizeof err);
     if (!h) { fprintf(stderr, "%s\n", err); return 20; }

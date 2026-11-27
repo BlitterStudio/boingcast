@@ -25,6 +25,15 @@ int bc_host_poll(bc_host *h, long timeout_us);
 /* Dotted quad or host name to an IPv4 address (host order). 0 on success. */
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr);
 
+/* Browse for AirPlay receivers for window_ms into cat. server = 0 uses
+ * multicast (join 224.0.0.251 on 5353, else a one-shot query from a free
+ * port, RFC 6762 6.7); otherwise the query goes to server:port directly
+ * (RFC 6762 5.5, for stacks without multicast). how gets a short note on
+ * what worked. Returns the number of receivers, or -1 on a socket error. */
+struct bc_mdns_catalog;
+int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t port,
+                        struct bc_mdns_catalog *cat, char *how, size_t howcap);
+
 /* Console. read_line returns the length, or -1 on break/EOF. */
 void bc_host_print(bc_host *h, const char *text);
 int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap);

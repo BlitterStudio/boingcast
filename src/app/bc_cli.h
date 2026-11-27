@@ -14,6 +14,9 @@ typedef struct bc_cli_opts {
     int volume;                 /* 0..100, -1 = leave */
     const char *password;       /* AirPlay 1 digest */
     const char *pin;            /* skip the prompt */
+    bc_bool auth_given;         /* auth chosen by the user, not from mDNS */
+    bc_bool list;               /* only list the receivers */
+    const char *mdns_server;    /* "addr[:port]": query this host directly */
 } bc_cli_opts;
 
 /* Returns 0, 5 (warn: stopped by the user) or 10/20 (error), the AmigaOS

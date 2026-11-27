@@ -1,6 +1,7 @@
 /* bc_host_posix.c - POSIX host (Linux, macOS): sockets, poll(), monotonic
  * clock, files under $BOINGCAST_STORE (default ~/.boingcast). For tests and
  * for trying the core against receivers from a PC. */
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
 #include <errno.h>
@@ -20,6 +21,7 @@
 #include "../bc_host.h"
 #include "../../core/bc_rng.h"
 #include "../../crypto/bc_hash.h"
+#include "../../net/bc_mdns.h"
 
 #define QMAX (256 * 1024)
 
@@ -439,3 +441,48 @@ int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap)
         buf[--n] = 0;
     return (int)n;
 }
+
+/* ---- mDNS sockets (see bc_mdns_browse.inc) ---- */
+
+#define SOCK int
+#define BAD_SOCK (-1)
+static int sock_udp(void) { return socket(AF_INET, SOCK_DGRAM, 0); }
+static void sock_close(int fd) { close(fd); }
+static void sock_reuse(int fd)
+{
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+#ifdef SO_REUSEPORT
+    setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
+#endif
+}
+static int sock_bind(int fd, uint16_t port)
+{
+    struct sockaddr_in a = sin_of(INADDR_ANY, port);
+    return bind(fd, (struct sockaddr *)&a, sizeof a);
+}
+static int sock_join(int fd)
+{
+    struct ip_mreq m;
+    unsigned char ttl = 255;
+    m.imr_multiaddr.s_addr = htonl(0xE00000FBUL);
+    m.imr_interface.s_addr = htonl(INADDR_ANY);
+    setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof ttl);
+    return setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &m, sizeof m);
+}
+static void sock_sendto(int fd, uint32_t addr, uint16_t port, const uint8_t *d, size_t n)
+{
+    struct sockaddr_in a = sin_of(addr, port);
+    sendto(fd, d, n, 0, (struct sockaddr *)&a, sizeof a);
+}
+static long sock_recv(int fd, uint8_t *buf, size_t cap, long timeout_ms)
+{
+    struct pollfd p;
+    p.fd = fd;
+    p.events = POLLIN;
+    if (poll(&p, 1, (int)timeout_ms) <= 0) return -1;
+    return (long)recv(fd, buf, cap, 0);
+}
+static long now_ms(void) { return (long)(env_now_us(NULL) / 1000); }
+
+#include "../bc_mdns_browse.inc"

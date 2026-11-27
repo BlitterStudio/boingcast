@@ -4,18 +4,31 @@
 #   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient)
 set -eu
 BIN=$1; shift
-MODES=${*:-ap1 transient}
+MODES=${*:-ap1 transient byname}
 DIR=$(mktemp -d)
 HERE=$(dirname "$0")
 python3 -I "$HERE/make_wav.py" "$DIR/in.wav" "$DIR/in.pcm"
 PORT=17000
 for m in $MODES; do
     PORT=$((PORT + 1))
-    python3 -I "$HERE/fake_receiver.py" --mode "$m" --port $PORT --out "$DIR/$m.pcm" > "$DIR/$m.log" 2>&1 &
+    RXMODE=$m; [ "$m" = byname ] && RXMODE=transient
+    python3 -I "$HERE/fake_receiver.py" --mode "$RXMODE" --port $PORT --out "$DIR/$m.pcm" > "$DIR/$m.log" 2>&1 &
     RX=$!
     i=0; while ! grep -q ready "$DIR/$m.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
-    if [ "$m" = ap1 ]; then ARGS="--airplay1"; else ARGS=""; fi
-    BOINGCAST_STORE="$DIR/store" "$BIN" $ARGS --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
+    if [ "$m" = byname ]; then
+        # receiver found by name through a DNS-SD responder (direct query)
+        python3 -I "$HERE/fake_mdns.py" --port 15353 --rx-port $PORT > "$DIR/mdns.log" 2>&1 &
+        MD=$!
+        i=0; while ! grep -q ready "$DIR/mdns.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        "$BIN" --list --mdns 127.0.0.1:15353 > "$DIR/list.txt" 2>&1 || true
+        grep -q "TestBox .*127.0.0.1:$PORT .*AirPlay 2" "$DIR/list.txt" || { echo "list: TestBox not found"; cat "$DIR/list.txt"; kill $MD; exit 1; }
+        echo "list: ok ($(tail -1 "$DIR/list.txt"))"
+        BOINGCAST_STORE="$DIR/store" "$BIN" --mdns 127.0.0.1:15353 TestBox "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
+        kill $MD 2>/dev/null || true
+    else
+        if [ "$m" = ap1 ]; then ARGS="--airplay1"; else ARGS=""; fi
+        BOINGCAST_STORE="$DIR/store" "$BIN" $ARGS --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
+    fi
     wait $RX || true
     python3 -I "$HERE/compare_pcm.py" "$DIR/in.pcm" "$DIR/$m.pcm" "$m" || { cat "$DIR/$m.log" "$DIR/$m.cli"; exit 1; }
 done

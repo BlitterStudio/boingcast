@@ -1,6 +1,7 @@
 /* main_amiga.c - the BoingCast CLI on AmigaOS.
  *
- *   BoingCast RECEIVER/A,FILE/A,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N
+ *   BoingCast RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
+ *   (RECEIVER is an address or a name; LIST shows what mDNS finds)
  *
  * AUTH: TRANSIENT (default, falls back to the on-screen PIN), PIN, NONE,
  * PASSWORD. Runs on a 64 KB stack of its own. */
@@ -15,8 +16,8 @@
 
 static const char version[] = "$VER: BoingCast 0.1 (27.11.2026)";
 
-#define TEMPLATE "RECEIVER/A,FILE/A,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N"
-enum { A_RECEIVER, A_FILE, A_PORT, A_AUTH, A_AP1, A_PASSWORD, A_PIN, A_VOLUME, A_COUNT };
+#define TEMPLATE "RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K"
+enum { A_RECEIVER, A_FILE, A_LIST, A_PORT, A_AUTH, A_AP1, A_PASSWORD, A_PIN, A_VOLUME, A_MDNS, A_COUNT };
 
 #define STACK_SIZE 65536
 
@@ -51,15 +52,19 @@ static void run(void)
     memset(&o, 0, sizeof o);
     o.receiver = (const char *)args[A_RECEIVER];
     o.file = (const char *)args[A_FILE];
-    o.port = args[A_PORT] ? (unsigned)*(LONG *)args[A_PORT] : 7000;
+    o.port = args[A_PORT] ? (unsigned)*(LONG *)args[A_PORT] : 0;
+    o.list = args[A_LIST] ? BC_TRUE : BC_FALSE;
+    o.mdns_server = (const char *)args[A_MDNS];
     o.auth = BC_AUTH_TRANSIENT;
     if (args[A_AUTH]) {
         const char *m = (const char *)args[A_AUTH];
+        o.auth_given = BC_TRUE;
         if (ieq(m, "PIN")) o.auth = BC_AUTH_PIN;
         else if (ieq(m, "NONE")) o.auth = BC_AUTH_NONE;
         else if (ieq(m, "PASSWORD")) o.auth = BC_AUTH_PASSWORD;
     }
     o.airplay1 = args[A_AP1] ? BC_TRUE : BC_FALSE;
+    if (o.airplay1) o.auth_given = BC_TRUE;
     o.password = (const char *)args[A_PASSWORD];
     o.pin = (const char *)args[A_PIN];
     o.volume = args[A_VOLUME] ? (int)*(LONG *)args[A_VOLUME] : -1;
