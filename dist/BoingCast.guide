@@ -140,7 +140,7 @@ With the main window active, the right mouse button shows:
 
 @{b}Icon on the Workbench:@{ub} an icon you can drop WAV files on to play them; a double-click opens the main window.
 
-@{b}Hotkey:@{ub} opens the main window, as a commodities description, for example "ctrl alt b" or "lcommand f10".
+@{b}Hotkey:@{ub} opens the main window, as a commodities description, for example "ctrl alt b" or "lcommand f10". If another program already uses the key, type a different one here. A description that cannot be read is not accepted: the screen flashes and the field stays active.
 
 @{b}Sound card (AHI):@{ub} the AHI unit of the Amiga's own sound card for @{"mirror mode" link Mirror}, or Off.
 
@@ -316,6 +316,8 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @{b}The sound is late:@{ub} about two seconds, by design of AirPlay.
 
 @{b}The menus stay English after an update:@{ub} the system keeps a loaded translation until the next reboot.
+
+@{b}The hotkey opens something else, or nothing:@{ub} another commodity uses the same key. Change it in the @{"settings" link Settings} (Hotkey), for example to "ctrl alt a" or "lcommand f10".
 
 @{b}No Tools menu entry:@{ub} with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
 @endnode

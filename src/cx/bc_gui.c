@@ -36,6 +36,8 @@
 #include <proto/icon.h>
 #include <proto/dos.h>
 #include <proto/asl.h>
+#include <libraries/commodities.h>
+#include <proto/commodities.h>
 #include <libraries/amigaguide.h>
 #include <proto/amigaguide.h>
 #include <clib/alib_protos.h>
@@ -55,6 +57,7 @@ struct Library *GadToolsBase;
 struct LocaleBase *LocaleBase;
 struct Library *WorkbenchBase;
 struct Library *AmigaGuideBase;      /* opened with the first help page */
+extern struct Library *CxBase;       /* opened by bc_cx.c */
 struct Library *AslBase;             /* only the file requester process opens it */
 extern struct Library *IconBase;     /* opened by bc_cx.c for the tooltypes */
 
@@ -1184,6 +1187,7 @@ void bc_gui_settings(bc_gui *g)
     struct Gadget *gad;
     const char *lab[3];
     WORD w = 46 * 8, lw, y, bw, i, row = (WORD)(g->fh + 8);
+    WORD pad = (WORD)(g->fh / 2 + 5);   /* from a frame to its first gadget: clear of the caption */
     if (g->set.w) { WindowToFront(g->set.w); return; }
     if (g->info.settings) g->set_edit = *g->info.settings;
     unit_names(g);
@@ -1197,8 +1201,8 @@ void bc_gui_settings(bc_gui *g)
         if (need > w) w = need;
     }
     gad = CreateContext(&g->set.glist);
-    y = (WORD)(g->fh + 4);
-    set_frames[0].t = (WORD)(y - 4); set_frames[0].cap = MSG_SET_START;
+    y = (WORD)(g->fh + 7);
+    set_frames[0].t = (WORD)(y - pad); set_frames[0].cap = MSG_SET_START;
     {
         static const int caps[3] = { MSG_SET_AUTOCONNECT, MSG_SET_BUTTON, MSG_SET_APPICON };
         bc_bool on[3];
@@ -1214,7 +1218,7 @@ void bc_gui_settings(bc_gui *g)
     y = (WORD)(y + row + 4);
     set_frames[0].h = (WORD)(y - set_frames[0].t);
     y = (WORD)(y + g->fh + 8);
-    set_frames[1].t = (WORD)(y - 4); set_frames[1].cap = MSG_SET_LOCAL;
+    set_frames[1].t = (WORD)(y - pad); set_frames[1].cap = MSG_SET_LOCAL;
     ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[1], G_S_UNIT, PLACETEXT_LEFT);
     g->g_s[4] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->unit_labels,
                                    GTCY_Active, g->set_edit.local_unit + 1, TAG_DONE);
@@ -1225,7 +1229,7 @@ void bc_gui_settings(bc_gui *g)
     y = (WORD)(y + row + 4);
     set_frames[1].h = (WORD)(y - set_frames[1].t);
     y = (WORD)(y + g->fh + 8);
-    set_frames[2].t = (WORD)(y - 4); set_frames[2].cap = MSG_MENU_RECEIVERS;
+    set_frames[2].t = (WORD)(y - pad); set_frames[2].cap = MSG_MENU_RECEIVERS;
     ng_init(g, &ng, 16, y, (WORD)(w - 28), (WORD)(g->fh + 6), bc_str(MSG_SET_FORGET_ALL), G_S_FORGET, PLACETEXT_IN);
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     y = (WORD)(y + row + 4);
@@ -1265,9 +1269,11 @@ static void read_settings(bc_gui *g, bc_settings *s)
 static void add_line(bc_gui *g, int *n, const char *text)
 {
     char buf[80];
+    int ind = 0;
     if (*n >= ABOUT_LINES) return;
     strncpy(buf, text, 79);
     buf[79] = 0;
+    while (buf[ind] == ' ') ind++;      /* a wrapped line goes on at the same indent */
     if (g->about_tw > 0 && tlen(g, buf) > g->about_tw) {   /* too long: wrap at the last space that fits */
         int cut = (int)strlen(buf);
         while (cut > 0) {
@@ -1280,7 +1286,7 @@ static void add_line(bc_gui *g, int *n, const char *text)
                 g->line_nodes[*n].ln_Name = g->line_text[*n];
                 AddTail(&g->lines, &g->line_nodes[*n]);
                 (*n)++;
-                sprintf(rest, "  %.78s", text + cut + 1);
+                sprintf(rest, "%*s%.78s", ind, "", text + cut + 1);
                 add_line(g, n, rest);
                 return;
             }
@@ -1294,6 +1300,29 @@ static void add_line(bc_gui *g, int *n, const char *text)
     (*n)++;
 }
 
+/* a text of any length, broken at spaces into lines that fit */
+static void add_para(bc_gui *g, int *n, const char *text)
+{
+    char buf[80];
+    while (*text) {
+        int len = (int)strlen(text), cut, best = 0;
+        if (len > 79) len = 79;
+        for (cut = 1; cut <= len; cut++) {      /* the longest run up to a space that fits */
+            if (text[cut] != ' ' && text[cut] != 0) continue;
+            memcpy(buf, text, (size_t)cut);
+            buf[cut] = 0;
+            if (g->about_tw > 0 && tlen(g, buf) > g->about_tw) break;
+            best = cut;
+        }
+        if (!best) best = cut <= len ? cut : len;   /* one long word: as it is */
+        memcpy(buf, text, (size_t)best);
+        buf[best] = 0;
+        add_line(g, n, buf);
+        text += best;
+        while (*text == ' ') text++;
+    }
+}
+
 static void about_lines(bc_gui *g)
 {
     char t[120];
@@ -1305,14 +1334,27 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "(c) 2026 Andreas Wendorf, Apache License 2.0");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
         add_line(g, &n, "");
-        add_line(g, &n, bc_str(MSG_AE_ENGINE));
+        {                               /* "AirPlay engine:" and, on its own line, the project */
+            const char *e = bc_str(MSG_AE_ENGINE), *p = strstr(e, "airplay2-sender-cpp");
+            if (p && p > e && p - e < 60) {
+                sprintf(t, "%.*s", (int)(p - e), e);
+                while (t[0] && t[strlen(t) - 1] == ' ') t[strlen(t) - 1] = 0;
+                add_line(g, &n, t);
+                sprintf(t, "  %.70s", p);
+                add_line(g, &n, t);
+            } else add_line(g, &n, e);
+        }
         add_line(g, &n, "  github.com/akustikrausch/airplay2-sender-cpp");
         add_line(g, &n, "");
         add_line(g, &n, bc_str(MSG_AE_THIRD));
-        add_line(g, &n, "  pyatv, pair_ap (MIT), ed25519 (zlib), poly1305-donna");
+        add_line(g, &n, "  pyatv (MIT), pair_ap (MIT),");
+        add_line(g, &n, "  ed25519 (zlib), poly1305-donna");
         add_line(g, &n, "");
-        add_line(g, &n, bc_str(MSG_AE_APPLE));
-        add_line(g, &n, bc_str(MSG_AE_APPLE2));
+        {                               /* one paragraph, wrapped to the window */
+            char para[170];
+            sprintf(para, "%.80s %.80s", bc_str(MSG_AE_APPLE), bc_str(MSG_AE_APPLE2));
+            add_para(g, &n, para);
+        }
         break;
     case 1:
         sprintf(t, "Kickstart %u.%u", (unsigned)SysBase->LibNode.lib_Version, (unsigned)SysBase->SoftVer);
@@ -2057,8 +2099,17 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             break;
         }
         case G_S_SAVE: case G_S_USE:
-            a->act = BC_ACT_SETTINGS;
             read_settings(g, &a->settings);
+            {                           /* a hotkey commodities cannot read: back to the field */
+                static IX ix;
+                ix.ix_Version = IX_VERSION;
+                if (a->settings.hotkey[0] && ParseIX((STRPTR)a->settings.hotkey, &ix) != 0) {
+                    DisplayBeep(x->w->WScreen);
+                    ActivateGadget(g->g_s[3], x->w, NULL);
+                    break;
+                }
+            }
+            a->act = BC_ACT_SETTINGS;
             a->value = gad->GadgetID == G_S_SAVE;
             close = BC_TRUE;
             got = 1;
