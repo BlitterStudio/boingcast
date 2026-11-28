@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bc_engine.h"
-#include "../app/bc_wav.h"
+#include "../audio/bc_wav.h"
 
 #define RING_FRAMES (1UL << 17)     /* about 3 s */
 #define AHEAD_FRAMES 44100UL        /* keep 1 s queued from a WAV */

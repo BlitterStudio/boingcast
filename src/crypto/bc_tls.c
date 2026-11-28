@@ -3,8 +3,8 @@
  * (ECDHE). See bc_tls.h for what is and is not checked. */
 #include <string.h>
 #include "bc_tls.h"
-#include "../crypto/bc_aead.h"
-#include "../crypto/bc_hash.h"
+#include "bc_aead.h"
+#include "bc_hash.h"
 
 enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
 

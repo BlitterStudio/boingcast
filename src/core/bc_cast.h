@@ -14,7 +14,7 @@
 #include "bc_io.h"
 #include "bc_env.h"
 #include "../audio/bc_ring.h"
-#include "../net/bc_tls.h"
+#include "../crypto/bc_tls.h"
 
 #define BC_CAST_RXMAX   16384           /* one CASTV2 message */
 #define BC_CAST_CHUNK   2048            /* frames converted per send */

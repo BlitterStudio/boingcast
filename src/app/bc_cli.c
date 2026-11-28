@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bc_cli.h"
-#include "bc_wav.h"
+#include "../audio/bc_wav.h"
 #include "../engine/bc_engine.h"
 #include "../core/bc_error.h"
 #include "../net/bc_mdns.h"

@@ -10,8 +10,8 @@
 #define BC_TLS_H
 
 #include "../core/bc_types.h"
-#include "../crypto/bc_dispatch.h"
-#include "../crypto/bc_sha256.h"
+#include "bc_dispatch.h"
+#include "bc_sha256.h"
 
 #define BC_TLS_RX   (16384 + 512)       /* one record with its overhead */
 #define BC_TLS_HS   16384               /* handshake messages (the certificates) */
