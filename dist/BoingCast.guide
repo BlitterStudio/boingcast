@@ -92,7 +92,7 @@ Open it with the ball in the title bar, the hotkey (ctrl alt b), "BoingCast..." 
 
 @{b}Connect / Disconnect:@{ub} start and end the stream.
 
-@{b}Search:@{ub} looks for receivers again (two seconds). The list does not refresh by itself: after switching a receiver on, click Search.
+@{b}Search:@{ub} looks for receivers again (two seconds). BoingCast also searches by itself when the window opens and then once a minute while it stays open, as long as nothing is playing.
 
 @{b}Add...:@{ub} @{"a receiver by its address" link Add}.
 
@@ -351,7 +351,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}"The receiver turned down the session":@{ub} pairing went through, but the receiver said no to the stream. On a Mac this means "Decline" was clicked, or the message was missed: choose "Retry" and click "Accept". If no message appeared on the Mac at all, switch its AirPlay Receiver off and on.
 
-@{b}A receiver is missing from the list:@{ub} it was switched on or woke up after the last search. Click Search.
+@{b}A receiver is missing from the list:@{ub} it was switched on or woke up after the last search. Click Search, or wait: the open window searches again once a minute.
 
 @{b}A Mac no longer answers ("Timed out waiting for the device"):@{ub} its AirPlay receiver can hang after a session. On the Mac, switch "AirPlay Receiver" off and on (System Settings, General, AirDrop & Handoff), then connect again.
 

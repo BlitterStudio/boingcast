@@ -58,6 +58,7 @@ struct Library *IconBase;
 struct RxsLib *RexxSysBase;
 struct IntuitionBase *IntuitionBase;
 
+#define SEARCH_EVERY_US 60000000UL     /* main window open and idle: look again */
 #define EVT_POPKEY 1
 #define PORT_NAME "BOINGCAST"
 
@@ -94,6 +95,7 @@ typedef struct cx {
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
     char status[160], last_error[200];
+    uint64_t searched;                  /* when the last search ended (us) */
     bc_mdns_receiver rs[16];
     int nrs;
     bc_bool paired[16];         /* a stored pairing per rs[], read when the list changes */
@@ -363,6 +365,7 @@ static int do_list(cx *x)
     char how[48];
     size_t n = 0;
     int i;
+    x->searched = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx);   /* also on failure: no retry storm */
     if (!engine_up(x)) return 20;
     x->nrs = bc_engine_browse(x->eng, NULL, x->rs, 16, how, sizeof how);
     if (x->nrs < 0) { x->nrs = 0; return 20; }
@@ -1057,6 +1060,13 @@ int bc_cx_run(int argc, char **argv)
             gui_action(&x, &ga);
         mirror_check(&x);
         bc_mirror_poll(x.mirror);
+        /* the list stays fresh while someone looks at it: a search every
+         * 60 s, only when idle (a search blocks for about two seconds) */
+        if (bc_gui_main_open(x.gui) && (!x.eng || bc_engine_state_of(x.eng) == BC_ENG_IDLE) &&
+            bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx) - x.searched >= SEARCH_EVERY_US) {
+            do_list(&x);
+            gui_info(&x);
+        }
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             x.paired_dirty = BC_TRUE;   /* a new pairing may have been stored */

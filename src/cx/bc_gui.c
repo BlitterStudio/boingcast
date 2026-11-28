@@ -820,11 +820,14 @@ static void relayout_main(bc_gui *g)
 /* Open the main window (or bring it to front): at its last or saved
  * place, else right under the button, wide enough for long names, and
  * always clamped onto the current screen. */
+/* is the main window open? (the commodity searches again while it is) */
+bc_bool bc_gui_main_open(bc_gui *g) { return g && g->main.w != NULL; }
+
 void bc_gui_popup(bc_gui *g)
 {
     WORD iw, ih, mw, mh, l, t;
     if (g->main.w) { WindowToFront(g->main.w); ActivateWindow(g->main.w); return; }
-    if (g->info.count == 0) {           /* nothing known yet: search when it opens */
+    if (g->info.state == BC_ENG_IDLE) { /* idle: search afresh, receivers come and go */
         memset(&g->pending, 0, sizeof g->pending);
         g->pending.act = BC_ACT_SEARCH;
         g->have_pending = BC_TRUE;

@@ -88,6 +88,7 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info);
 
 void bc_gui_about(bc_gui *g, int page);    /* page 0..3, -1: keep */
 void bc_gui_popup(bc_gui *g);              /* the main window: open (or to front) */
+bc_bool bc_gui_main_open(bc_gui *g);       /* the main window is open */
 void bc_gui_set_button(bc_gui *g, bc_bool on);
 /* An icon on the Workbench: a double-click opens the main window, a sound
  * file dropped on it plays (BC_ACT_PLAY). */

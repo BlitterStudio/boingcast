@@ -53,8 +53,9 @@ program plays comes out of that receiver.
   the title-bar button, the Workbench icon, the hotkey, the sound card for
   mirror mode (listed by name, or the AmiGUS directly), its timing and fine
   tuning, Save / Use / Cancel.
-- **Finds receivers by itself** over mDNS: AirPlay and Google Cast. *Search*
-  looks again, for example after a receiver was switched on. On TCP/IP
+- **Finds receivers by itself** over mDNS: AirPlay and Google Cast. The
+  window searches when it opens and once a minute while it is open and
+  idle; *Search* looks at once. On TCP/IP
   stacks without multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
   remembers it. HomePod and Mac connect without a code (a Mac asks
@@ -129,8 +130,8 @@ The first time you pick an Apple TV, it shows a four-digit code. Type it into
 the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
 
 A Mac shows "... wants to AirPlay to this Mac" at every connection: click
-*Accept* there within 30 seconds. A receiver that is missing from the list
-(switched on later, or woken up) appears after *Search*.
+*Accept* there within 30 seconds. A receiver that was switched on later appears
+with the next search (*Search*, or by itself within a minute).
 
 ### Example: HippoPlayer
 
