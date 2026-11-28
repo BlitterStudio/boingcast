@@ -464,8 +464,8 @@ Az Amiga hangját AirPlay 2-re és Google Castra küldi.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Külső részek (részletek: NOTICE):
@@ -496,12 +496,12 @@ Finomhangolás
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast: a FXChainPlayerből, Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: a FXChainPlayerből, Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-AmiGUS-kimenet: a ProTracker 4.1 nyomán, Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+AmiGUS-kimenet: a ProTracker 4.1 nyomán, Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 A vevő elutasította a munkamenetet. Macen kattintson az AirPlay-üzenetben az Elfogadás gombra.

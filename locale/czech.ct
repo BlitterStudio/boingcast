@@ -464,8 +464,8 @@ Přehrává zvuk Amigy přes AirPlay 2 a Google Cast.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-Jádro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+Jádro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Cizí součásti (podrobnosti v NOTICE):
@@ -496,12 +496,12 @@ Jemné doladění
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast: z FXChainPlayer, autor Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: z FXChainPlayer, autor Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-Výstup AmiGUS: podle ProTracker 4.1, autor Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+Výstup AmiGUS: podle ProTracker 4.1, autor Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 Přijímač odmítl relaci. Na Macu klikněte v hlášení AirPlay na Přijmout (ptá se pokaždé).

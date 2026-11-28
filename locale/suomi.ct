@@ -464,8 +464,8 @@ Soittaa Amigan äänen AirPlay 2- ja Google Cast -laitteissa.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-AirPlay-ydin: airplay2-sender-cpp, tekijä Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+AirPlay-ydin: airplay2-sender-cpp, tekijä Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Kolmansien osapuolten osat (ks. NOTICE):
@@ -496,12 +496,12 @@ Hienosäätö
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast: FXChainPlayerista, tekijä Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: FXChainPlayerista, tekijä Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-AmiGUS-lähtö: ProTracker 4.1:n mukaan, tekijä Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+AmiGUS-lähtö: ProTracker 4.1:n mukaan, tekijä Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 Vastaanotin hylkäsi istunnon. Napsauta Macissa AirPlay-ilmoituksen Hyväksy-painiketta.

@@ -37,7 +37,7 @@ T["deutsch"] = ("ISO-8859-1", [
  "Ist er eingeschaltet? Am Mac den AirPlay-Empfänger aus- und einschalten.",
  "Alle gespeicherten Kopplungen löschen?\\nApple TVs fragen dann wieder nach einem Code.",
  "Löschen|Abbrechen", "WAV-Datei abspielen", "Über", "Spielt den Ton des Amiga auf AirPlay-2-Geräten.",
- "AirPlay-Kern: airplay2-sender-cpp von Andreas Wendorf", "Fremdteile (Details in NOTICE):",
+ "AirPlay-Kern: airplay2-sender-cpp von Andreas Wendorf (Akustikrausch)", "Fremdteile (Details in NOTICE):",
  "Nicht mit Apple Inc. verbunden. AirPlay, Apple TV, HomePod", "und macOS sind Marken von Apple Inc.",
  "Hauptfenster: Doppelklick auf einen Empfänger verbindet.", "Streamt zu %s (%s)"])
 T["polski"] = ("ISO-8859-2", [
@@ -66,7 +66,7 @@ T["polski"] = ("ISO-8859-2", [
  "Port i parowanie BoingCast ustali sam.", "Czy jest włączony? Na Macu wyłącz i włącz odbiornik AirPlay.",
  "Zapomnieć wszystkie zapisane parowania?\\nApple TV znów zapytają o kod.", "Zapomnij|Anuluj",
  "Odtwórz plik WAV", "O programie", "Przesyła dźwięk Amigi do urządzeń AirPlay 2.",
- "Rdzeń AirPlay: airplay2-sender-cpp, autor Andreas Wendorf", "Części zewnętrzne (szczegóły w NOTICE):",
+ "Rdzeń AirPlay: airplay2-sender-cpp, autor Andreas Wendorf (Akustikrausch)", "Części zewnętrzne (szczegóły w NOTICE):",
  "Brak powiązań z Apple Inc. AirPlay, Apple TV, HomePod", "i macOS są znakami towarowymi Apple Inc.",
  "Okno główne: dwuklik na odbiorniku łączy z nim.", "Strumień do %s (%s)"])
 T["français"] = ("ISO-8859-1", [
@@ -97,7 +97,7 @@ T["français"] = ("ISO-8859-1", [
  "Est-il allumé ? Sur un Mac, éteignez puis rallumez le récepteur AirPlay.",
  "Oublier tous les appairages enregistrés ?\\nLes Apple TV redemanderont un code.", "Oublier|Annuler",
  "Lire un fichier WAV", "À propos", "Envoie le son de l'Amiga vers les appareils AirPlay 2.",
- "Moteur AirPlay : airplay2-sender-cpp d'Andreas Wendorf", "Composants tiers (détails dans NOTICE) :",
+ "Moteur AirPlay : airplay2-sender-cpp d'Andreas Wendorf (Akustikrausch)", "Composants tiers (détails dans NOTICE) :",
  "Non affilié à Apple Inc. AirPlay, Apple TV, HomePod", "et macOS sont des marques d'Apple Inc.",
  "Fenêtre principale : double-clic sur un récepteur pour connecter.", "Diffusion vers %s (%s)"])
 T["español"] = ("ISO-8859-1", [
@@ -128,7 +128,7 @@ T["español"] = ("ISO-8859-1", [
  "¿Está encendido? En un Mac, apague y encienda el receptor AirPlay.",
  "¿Olvidar todos los emparejamientos guardados?\\nLos Apple TV pedirán un código de nuevo.",
  "Olvidar|Cancelar", "Reproducir un archivo WAV", "Acerca de",
- "Envía el sonido del Amiga a equipos AirPlay 2.", "Motor AirPlay: airplay2-sender-cpp de Andreas Wendorf",
+ "Envía el sonido del Amiga a equipos AirPlay 2.", "Motor AirPlay: airplay2-sender-cpp de Andreas Wendorf (Akustikrausch)",
  "Componentes de terceros (detalles en NOTICE):", "Sin relación con Apple Inc. AirPlay, Apple TV, HomePod",
  "y macOS son marcas de Apple Inc.", "Ventana principal: doble clic en un receptor para conectar.",
  "Emitiendo a %s (%s)"])
@@ -159,7 +159,7 @@ T["italiano"] = ("ISO-8859-1", [
  "È acceso? Su un Mac spegni e riaccendi il ricevitore AirPlay.",
  "Dimenticare tutti gli abbinamenti salvati?\\nGli Apple TV chiederanno di nuovo un codice.",
  "Dimentica|Annulla", "Riproduci un file WAV", "Info", "Invia l'audio dell'Amiga a dispositivi AirPlay 2.",
- "Motore AirPlay: airplay2-sender-cpp di Andreas Wendorf", "Componenti di terzi (dettagli in NOTICE):",
+ "Motore AirPlay: airplay2-sender-cpp di Andreas Wendorf (Akustikrausch)", "Componenti di terzi (dettagli in NOTICE):",
  "Non affiliato con Apple Inc. AirPlay, Apple TV, HomePod", "e macOS sono marchi di Apple Inc.",
  "Finestra principale: doppio clic su un ricevitore per connettere.", "Trasmette a %s (%s)"])
 T["suomi"] = ("ISO-8859-1", [
@@ -190,7 +190,7 @@ T["suomi"] = ("ISO-8859-1", [
  "Onko se päällä? Kytke Macissa AirPlay-vastaanotin pois ja takaisin päälle.",
  "Unohdetaanko kaikki tallennetut paritukset?\\nApple TV:t kysyvät koodia uudelleen.", "Unohda|Peruuta",
  "Toista WAV-tiedosto", "Tietoja", "Soittaa Amigan äänen AirPlay 2 -laitteissa.",
- "AirPlay-ydin: airplay2-sender-cpp, tekijä Andreas Wendorf", "Kolmansien osapuolten osat (ks. NOTICE):",
+ "AirPlay-ydin: airplay2-sender-cpp, tekijä Andreas Wendorf (Akustikrausch)", "Kolmansien osapuolten osat (ks. NOTICE):",
  "Ei yhteydessä Apple Inc:iin. AirPlay, Apple TV, HomePod", "ja macOS ovat Apple Inc:n tavaramerkkejä.",
  "Pääikkuna: kaksoisnapsautus vastaanottimeen yhdistää.", "Suoratoisto: %s (%s)"])
 T["svenska"] = ("ISO-8859-1", [
@@ -220,7 +220,7 @@ T["svenska"] = ("ISO-8859-1", [
  "Är den påslagen? Slå av och på AirPlay-mottagaren på Macen.",
  "Glömma alla sparade parkopplingar?\\nApple TV frågar då efter en kod igen.", "Glöm|Avbryt",
  "Spela en WAV-fil", "Om", "Spelar Amigans ljud på AirPlay 2-enheter.",
- "AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf", "Tredjepartsdelar (detaljer i NOTICE):",
+ "AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf (Akustikrausch)", "Tredjepartsdelar (detaljer i NOTICE):",
  "Inte knutet till Apple Inc. AirPlay, Apple TV, HomePod", "och macOS är varumärken som tillhör Apple Inc.",
  "Huvudfönster: dubbelklicka på en mottagare för att ansluta.", "Strömmar till %s (%s)"])
 T["dansk"] = ("ISO-8859-1", [
@@ -249,7 +249,7 @@ T["dansk"] = ("ISO-8859-1", [
  "Er den tændt? Sluk og tænd AirPlay-modtageren på Mac'en.",
  "Glem alle gemte parringer?\\nApple TV beder så om en kode igen.", "Glem|Annullér", "Afspil en WAV-fil",
  "Om", "Afspiller Amigaens lyd på AirPlay 2-enheder.",
- "AirPlay-kerne: airplay2-sender-cpp af Andreas Wendorf", "Tredjepartsdele (detaljer i NOTICE):",
+ "AirPlay-kerne: airplay2-sender-cpp af Andreas Wendorf (Akustikrausch)", "Tredjepartsdele (detaljer i NOTICE):",
  "Ikke tilknyttet Apple Inc. AirPlay, Apple TV, HomePod", "og macOS er varemærker tilhørende Apple Inc.",
  "Hovedvindue: dobbeltklik på en modtager for at forbinde.", "Streamer til %s (%s)"])
 T["czech"] = ("ISO-8859-2", [
@@ -279,7 +279,7 @@ T["czech"] = ("ISO-8859-2", [
  "Je zapnutý? Na Macu vypněte a znovu zapněte přijímač AirPlay.",
  "Zapomenout všechna uložená párování?\\nApple TV se pak znovu zeptají na kód.", "Zapomenout|Zrušit",
  "Přehrát soubor WAV", "O programu", "Přehrává zvuk Amigy na zařízeních AirPlay 2.",
- "Jádro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf", "Cizí součásti (podrobnosti v NOTICE):",
+ "Jádro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf (Akustikrausch)", "Cizí součásti (podrobnosti v NOTICE):",
  "Bez vztahu k Apple Inc. AirPlay, Apple TV, HomePod", "a macOS jsou ochranné známky Apple Inc.",
  "Hlavní okno: dvojklik na přijímač jej připojí.", "Vysílám do %s (%s)"])
 T["slovak"] = ("ISO-8859-2", [
@@ -309,7 +309,7 @@ T["slovak"] = ("ISO-8859-2", [
  "Je zapnutý? Na Macu vypnite a znova zapnite prijímač AirPlay.",
  "Zabudnúť všetky uložené párovania?\\nApple TV sa potom znova opýtajú na kód.", "Zabudnúť|Zrušiť",
  "Prehrať súbor WAV", "O programe", "Prehráva zvuk Amigy na zariadeniach AirPlay 2.",
- "Jadro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf", "Cudzie súčasti (podrobnosti v NOTICE):",
+ "Jadro AirPlay: airplay2-sender-cpp, autor Andreas Wendorf (Akustikrausch)", "Cudzie súčasti (podrobnosti v NOTICE):",
  "Bez vzťahu k Apple Inc. AirPlay, Apple TV, HomePod", "a macOS sú ochranné známky Apple Inc.",
  "Hlavné okno: dvojklik na prijímač ho pripojí.", "Vysielam do %s (%s)"])
 T["magyar"] = ("ISO-8859-2", [
@@ -339,7 +339,7 @@ T["magyar"] = ("ISO-8859-2", [
  "Be van kapcsolva? Macen kapcsolja ki, majd be az AirPlay-vevőt.",
  "Elfelejti az összes mentett párosítást?\\nAz Apple TV-k újra kódot kérnek majd.", "Töröl|Mégse",
  "WAV-fájl lejátszása", "Névjegy", "Az Amiga hangját AirPlay 2 eszközökön szólaltatja meg.",
- "AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf", "Külső részek (részletek: NOTICE):",
+ "AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf (Akustikrausch)", "Külső részek (részletek: NOTICE):",
  "Nem kapcsolódik az Apple Inc.-hez. AirPlay, Apple TV, HomePod", "és macOS az Apple Inc. védjegyei.",
  "Főablak: dupla kattintás egy vevőn kapcsolódik.", "Közvetítés: %s (%s)"])
 T["russian"] = ("Amiga-1251", [
@@ -369,7 +369,7 @@ T["russian"] = ("Amiga-1251", [
  "Он включён? На Mac выключите и снова включите приёмник AirPlay.",
  "Забыть все сохранённые сопряжения?\\nApple TV снова запросят код.", "Забыть|Отмена",
  "Воспроизвести WAV-файл", "О программе", "Передаёт звук Amiga на устройства AirPlay 2.",
- "Ядро AirPlay: airplay2-sender-cpp, автор Andreas Wendorf", "Сторонние компоненты (подробности в NOTICE):",
+ "Ядро AirPlay: airplay2-sender-cpp, автор Andreas Wendorf (Akustikrausch)", "Сторонние компоненты (подробности в NOTICE):",
  "Не связан с Apple Inc. AirPlay, Apple TV, HomePod", "и macOS являются товарными знаками Apple Inc.",
  "Главное окно: двойной щелчок по приёмнику подключает.", "Трансляция на %s (%s)"])
 T["greek"] = ("ISO-8859-7", [
@@ -400,7 +400,7 @@ T["greek"] = ("ISO-8859-7", [
  "Είναι αναμμένο; Σε Mac απενεργοποιήστε και ενεργοποιήστε τον δέκτη AirPlay.",
  "Διαγραφή όλων των αποθηκευμένων συζεύξεων;\\nΤα Apple TV θα ζητήσουν ξανά κωδικό.", "Διαγραφή|Άκυρο",
  "Αναπαραγωγή αρχείου WAV", "Σχετικά", "Στέλνει τον ήχο της Amiga σε συσκευές AirPlay 2.",
- "Πυρήνας AirPlay: airplay2-sender-cpp, Andreas Wendorf", "Τρίτα μέρη (λεπτομέρειες στο NOTICE):",
+ "Πυρήνας AirPlay: airplay2-sender-cpp, Andreas Wendorf (Akustikrausch)", "Τρίτα μέρη (λεπτομέρειες στο NOTICE):",
  "Χωρίς σχέση με την Apple Inc. AirPlay, Apple TV, HomePod",
  "και macOS είναι εμπορικά σήματα της Apple Inc.", "Κύριο παράθυρο: διπλό κλικ σε δέκτη για σύνδεση.",
  "Ροή προς %s (%s)"])
@@ -430,7 +430,7 @@ T["türkçe"] = ("ISO-8859-9", [
  "Açık mı? Mac'te AirPlay Alıcısı'nı kapatıp yeniden açın.",
  "Kayıtlı tüm eşlemeler unutulsun mu?\\nApple TV'ler yeniden kod isteyecek.", "Unut|İptal",
  "WAV dosyası çal", "Hakkında", "Amiga'nın sesini AirPlay 2 cihazlarına gönderir.",
- "AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf",
+ "AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf (Akustikrausch)",
  "Üçüncü taraf bileşenler (ayrıntılar NOTICE'ta):",
  "Apple Inc. ile bağlantılı değildir. AirPlay, Apple TV, HomePod",
  "ve macOS, Apple Inc.'in ticari markalarıdır.", "Ana pencere: bağlanmak için bir alıcıya çift tıklayın.",

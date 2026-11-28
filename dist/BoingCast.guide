@@ -1,5 +1,5 @@
 @database BoingCast.guide
-@author "Andreas Wendorf"
+@author "Andreas Wendorf (Akustikrausch)"
 @$VER: BoingCast.guide 1.0.0 (28.11.2026)
 @index Index
 @wordwrap
@@ -362,7 +362,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @endnode
 
 @node Legal "Legal"
-BoingCast (c) 2026 Andreas Wendorf, Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
+BoingCast (c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
 
 BoingCast is not affiliated with, authorized or endorsed by Apple Inc. AirPlay, AirPods, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc., used only to describe compatibility.
 @endnode

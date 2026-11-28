@@ -464,8 +464,8 @@ Envoie le son de l'Amiga vers AirPlay 2 et Google Cast.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-Moteur AirPlay : airplay2-sender-cpp d'Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+Moteur AirPlay : airplay2-sender-cpp d'Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Composants tiers (détails dans NOTICE) :
@@ -496,12 +496,12 @@ Réglage fin
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast : de FXChainPlayer, par Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast : de FXChainPlayer, par Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-Sortie AmiGUS : d'après ProTracker 4.1, par Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+Sortie AmiGUS : d'après ProTracker 4.1, par Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 Le récepteur a refusé la session. Sur un Mac, cliquez sur Accepter dans l'alerte AirPlay (à chaque fois).

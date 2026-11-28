@@ -1456,7 +1456,7 @@ static void about_lines(bc_gui *g)
     NewList(&g->lines);
     switch (g->about_page) {
     case 0:
-        add_line(g, &n, "(c) 2026 Andreas Wendorf, Apache License 2.0");
+        add_line(g, &n, "(c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
         add_line(g, &n, "");
         {                               /* "AirPlay engine:" and, on its own line, the project */

@@ -464,8 +464,8 @@ Amiga'nın sesini AirPlay 2 ve Google Cast'e gönderir.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Üçüncü taraf bileşenler (ayrıntılar NOTICE'ta):
@@ -496,12 +496,12 @@ MSG_SET_FINE
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast: FXChainPlayer'dan, Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: FXChainPlayer'dan, Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-AmiGUS çıkışı: ProTracker 4.1'e göre, Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+AmiGUS çıkışı: ProTracker 4.1'e göre, Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 Alıcı oturumu reddetti. Mac'te AirPlay bildiriminde Kabul Et'e tıklayın (her seferinde sorar).

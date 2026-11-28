@@ -410,8 +410,8 @@ static LONG GetAttr(__reg("d0") ULONG attr, __reg("d1") LONG arg, __reg("d2") LO
     case AHIDB_Frequencies: return 1;
     case AHIDB_Frequency: return freq;
     case AHIDB_Index: return 0;
-    case AHIDB_Author: return (LONG)"Andreas Wendorf";
-    case AHIDB_Copyright: return (LONG)"\xa9 2026 Andreas Wendorf, Apache-2.0";
+    case AHIDB_Author: return (LONG)"Andreas Wendorf (Akustikrausch)";
+    case AHIDB_Copyright: return (LONG)"\xa9 2026 Andreas Wendorf (Akustikrausch), Apache-2.0";
     case AHIDB_Version: return (LONG)VSTRING;
     case AHIDB_Annotation: return (LONG)"Sends the sound to an AirPlay receiver\n"
                                         "through the BoingCast commodity.";

@@ -248,7 +248,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Play a WAV file",
     "About",
     "Sends the Amiga's sound to AirPlay 2 and Google Cast.",
-    "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf",
+    "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)",
     "Third-party parts (details in NOTICE):",
     "Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod",
     "and macOS are trademarks of Apple Inc.",
@@ -256,8 +256,8 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Streaming to %s (%s)",
     "AmiGUS, direct",
     "Fine tuning",
-    "Google Cast: from FXChainPlayer, by Andreas Wendorf",
-    "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf",
+    "Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)",
+    "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)",
     "The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).",
 };
 #endif

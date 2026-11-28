@@ -464,8 +464,8 @@ Spelar Amigans ljud på AirPlay 2 och Google Cast.
 ; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
-AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf
-; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf (Akustikrausch)
+; AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD
 Tredjepartsdelar (detaljer i NOTICE):
@@ -496,12 +496,12 @@ Finjustering
 ; Fine tuning
 ;
 MSG_AE_CAST
-Google Cast: från FXChainPlayer, av Andreas Wendorf
-; Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: från FXChainPlayer, av Andreas Wendorf (Akustikrausch)
+; Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS
-AmiGUS-utgång: efter ProTracker 4.1, av Andreas Wendorf
-; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+AmiGUS-utgång: efter ProTracker 4.1, av Andreas Wendorf (Akustikrausch)
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 Mottagaren avvisade sessionen. Klicka på Acceptera i AirPlay-meddelandet på Macen (frågar varje gång).

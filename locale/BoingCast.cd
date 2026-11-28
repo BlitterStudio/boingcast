@@ -347,8 +347,8 @@ About
 MSG_AE_TAGLINE (115//60)
 Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
-MSG_AE_ENGINE (116//60)
-AirPlay engine: airplay2-sender-cpp by Andreas Wendorf
+MSG_AE_ENGINE (116//80)
+AirPlay engine: airplay2-sender-cpp by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_THIRD (117//60)
 Third-party parts (details in NOTICE):
@@ -372,10 +372,10 @@ MSG_SET_FINE (123//24)
 Fine tuning
 ;
 MSG_AE_CAST (124//80)
-Google Cast: from FXChainPlayer, by Andreas Wendorf
+Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_AE_AMIGUS (125//80)
-AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED (126//120)
 The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).

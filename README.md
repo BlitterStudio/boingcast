@@ -199,7 +199,7 @@ PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf.
+Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf (Akustikrausch).
 Third-party parts, with their licences in [NOTICE](NOTICE): pyatv (MIT),
 pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain).
 
