@@ -18,7 +18,8 @@ Tools menu, on a hotkey (ctrl alt b), and through the ARexx port BOINGCAST.
 From the Shell: BoingCast <receiver> <file.wav>, or BoingCast LIST.
 
 Requirements: AmigaOS 3.0 or newer, a 68020 or better (68040 or faster for
-Apple TV, 68060, PiStorm or Vampire for HomePod and Mac), a TCP/IP stack
+Apple TV, 68060, PiStorm or Vampire for HomePod and Mac; a BlizzardPPC or
+CyberStorm PPC with WarpOS takes the pairing over), a TCP/IP stack
 (Roadshow finds receivers by itself; other stacks: enter the address), AHI,
 and a network of about 180 KB/s (a plipbox is too slow).
 

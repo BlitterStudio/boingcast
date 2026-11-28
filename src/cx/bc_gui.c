@@ -1380,18 +1380,18 @@ static void about_lines(bc_gui *g)
         Permit();
         add_line(g, &n, t);
         add_line(g, &n, "Crypto:");
-        {   /* "chacha=X poly=Y mont=Z" -> one line each */
+        {   /* "chacha=W poly=X curves=Y mont=Z" -> one line each */
             const char *k = g->info.kernels ? g->info.kernels : "";
-            const char *names[3] = { "  ChaCha20: ", "  Poly1305: ", "  Montgomery: " };
+            const char *names[4] = { "  ChaCha20: ", "  Poly1305: ", "  X25519/Ed25519: ", "  Montgomery: " };
             int i;
-            for (i = 0; i < 3; i++) {
+            for (i = 0; i < 4; i++) {
                 const char *eq = strchr(k, '='), *sp;
                 size_t l;
                 if (!eq) break;
-                sp = strchr(eq, ' ');
+                sp = i < 3 ? strchr(eq, ' ') : NULL;   /* the last may hold spaces */
                 l = sp ? (size_t)(sp - eq - 1) : strlen(eq + 1);
                 strcpy(t, names[i]);
-                strncat(t, eq + 1, l < 30 ? l : 30);
+                strncat(t, eq + 1, l < 34 ? l : 34);
                 add_line(g, &n, t);
                 k = sp ? sp + 1 : "";
             }

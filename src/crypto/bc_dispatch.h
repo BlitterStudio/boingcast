@@ -20,6 +20,27 @@ typedef enum bc_target {
     BC_T_COUNT
 } bc_target;
 
+/* A coprocessor for bc_bn_modexp_mont (a PowerPC under WarpOS): table()
+ * fills table[i] = base^i for i < 16, run() takes n exponent bytes into
+ * acc (four squarings and one product per nibble, as the C loop). */
+typedef struct bc_modexp_hw {
+    void *ctx;
+    const char *name;
+    void (*table)(void *ctx, uint32_t *table, const uint32_t *base_m, const uint32_t *one_m,
+                  const uint32_t *m, uint32_t m0inv, size_t nw);
+    void (*run)(void *ctx, uint32_t *acc, const uint32_t *table, const uint8_t *e, size_t n,
+                const uint32_t *m, uint32_t m0inv, size_t nw);
+} bc_modexp_hw;
+
+/* A coprocessor for whole ChaCha20-Poly1305 seals (a PowerPC under
+ * WarpOS): data is encrypted in place, the tag written; 0 when done, -1
+ * when it could not run (the 68k kernels then do it). */
+typedef struct bc_aead_hw {
+    void *ctx;
+    int (*seal)(void *ctx, const uint8_t key[32], const uint8_t nonce[12],
+                const uint8_t *aad, size_t aad_len, uint8_t *data, size_t len, uint8_t tag[16]);
+} bc_aead_hw;
+
 typedef struct bc_kernels {
     /* n 64-byte ChaCha20 keystream blocks from key, 12-byte nonce, counter. */
     void (*chacha20_blocks)(uint8_t *out, const uint32_t key[8],
@@ -34,6 +55,10 @@ typedef struct bc_kernels {
     /* 352 stereo frames into an uncompressed ALAC frame; returns bytes. */
     size_t (*alac_pack)(uint8_t *out, const int16_t *frames);
     bc_target chosen[4];   /* per kernel, for the log */
+    /* NULL, or the coprocessor the host found faster than mont_mul. */
+    const bc_modexp_hw *modexp_hw;
+    /* NULL, or the coprocessor for audio-sized seals, when faster. */
+    const bc_aead_hw *aead_hw;
 } bc_kernels;
 
 /* Clock for timing the candidates (microseconds); without one, the first

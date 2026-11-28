@@ -70,6 +70,7 @@ program plays comes out of that receiver.
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
 | CPU | 68020 or better. Streaming itself is light. A fast CPU (PiStorm, Vampire, a 68060) is recommended: HomePod and Mac do a large calculation at every connection, an Apple TV only once when it pairs |
+| PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
 | receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac, AirPlay 2 speakers |
@@ -83,6 +84,19 @@ AirPlay 1 receivers need no encryption and no pairing, so a 68030 can feed
 them: shairport-sync on a small Linux box, or older AirPlay speakers.
 BoingCast recognises them by themselves.
 
+### PowerPC cards (WarpOS)
+
+On a Phase 5 BlizzardPPC or CyberStorm PPC with WarpOS (powerpc.library 14
+or newer), BoingCast hands the heavy calculations to the PowerPC: the SRP
+pairing of HomePod and Mac, X25519 and Ed25519 of every connection, and the
+ChaCha20-Poly1305 of the stream when the PowerPC is faster at it than the
+68k, the trip there and back included (measured at start). BoingCast stays a
+68k program; the PowerPC code is the file `BoingCast.ppc` next to it. Each
+PowerPC calculation must give known results before it is used. In WinUAE's
+emulation of a BlizzardPPC (68040 and 603e) the HomePod pairing took about
+1 s instead of 24 s; real cards have not been measured yet.
+`SetEnv BoingCast/NoPPC 1` switches it off.
+
 ## Installation
 
 1. Unpack `BoingCast.lha` anywhere.
@@ -90,7 +104,8 @@ BoingCast recognises them by themselves.
    every boot and copies:
    - the commodity to `SYS:WBStartup` or `SYS:Tools/Commodities`,
    - the AHI driver to `DEVS:AHI` and its mode file to `DEVS:AudioModes`,
-   - the catalogs to `LOCALE:Catalogs` and the manual to `HELP:`.
+   - the catalogs to `LOCALE:Catalogs` and the manual to `HELP:`,
+   - with WarpOS, `BoingCast.ppc` next to the commodity.
 3. Start BoingCast. The ball appears in the title bar.
 
 To remove it, run **Install** again and choose *Remove*.
@@ -171,7 +186,9 @@ and macOS receivers. The
 loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305
 and ALAC packing, with a separate path for the 68060, which has no 64-bit
 multiply. Every assembler routine has a C twin checked against the same test
-vectors.
+vectors. On a PowerPC card under WarpOS, the same C code, built with a
+PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
+`make test-ppc` runs that block under qemu-ppc against the C reference.
 
 ## License
 

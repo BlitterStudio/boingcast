@@ -25,6 +25,7 @@
 #include "../../crypto/bc_hash.h"
 #include "../../net/bc_mdns.h"
 #include "../../ahi/bc_audio_port.h"
+#include "bc_ppc.h"
 
 #define QMAX (64 * 1024)
 #define RXMAX 16384
@@ -410,6 +411,10 @@ bc_host *bc_host_open(char *err, size_t errcap)
         bc_host_close(h);
         return NULL;
     }
+    if (bc_ppc_attach(&h->k, env_now_us, h))
+        env_log(h, BC_LOG_INFO, bc_ppc_name());
+    if (*bc_ppc_note())
+        env_log(h, BC_LOG_DEBUG, bc_ppc_note());
     bc_host_entropy(h, seed, sizeof seed);
     bc_rng_seed(&h->rng, &h->k, seed, sizeof seed);
     bc_rng_bytes(&h->rng, seed, 32);         /* the next run's seed */
@@ -443,6 +448,7 @@ void bc_host_close(bc_host *h)
     if (!h)
         return;
     bc_host_publish_ring(h, NULL);
+    bc_ppc_detach(&h->k);
     if (SocketBase) {
         for (i = 0; i < BC_TCP_COUNT; i++)
             tcp_close_now(h, (bc_tcp)i);

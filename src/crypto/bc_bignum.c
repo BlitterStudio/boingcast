@@ -2,6 +2,8 @@
 #include <string.h>
 #include "bc_bignum.h"
 
+#define BC_BN_HW_STEP 8   /* exponent bytes per coprocessor call */
+
 void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
                    const uint32_t *m, uint32_t m0inv, size_t nw)
 {
@@ -134,6 +136,19 @@ void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *bas
     size_t i;
     int half, s;
 
+    if (k->modexp_hw) {    /* in steps, so that progress keeps coming */
+        const bc_modexp_hw *hw = k->modexp_hw;
+        hw->table(hw->ctx, table, base_m, one_m, m, m0inv, nw);
+        memcpy(acc, one_m, nw * 4);
+        for (i = 0; i < e_len; i += BC_BN_HW_STEP) {
+            size_t n = e_len - i < BC_BN_HW_STEP ? e_len - i : BC_BN_HW_STEP;
+            hw->run(hw->ctx, acc, table, e + i, n, m, m0inv, nw);
+            if (progress)
+                progress(pctx, i + n, e_len);
+        }
+        memcpy(out_m, acc, nw * 4);
+        return;
+    }
     /* table[i] = base^i, fixed 4-bit window: the same work for every
      * exponent of the same length. */
     memcpy(table, one_m, nw * 4);

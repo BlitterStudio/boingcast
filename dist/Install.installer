@@ -32,9 +32,16 @@
     (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
                (source "BoingCast") (dest #dir) (infos) (noposition))
     (copyfiles (source "BoingCast.guide") (dest "HELP:") (infos) (noposition))
+    ; the PowerPC part for WarpOS (BlizzardPPC, CyberStorm PPC): read from
+    ; next to the program, only on a system with powerpc.library
+    (set #ppc (exists "LIBS:powerpc.library"))
+    (if #ppc (copyfiles (source "BoingCast.ppc") (dest #dir)))
     (if (askbool (prompt "Also copy BoingCast to C: for the Shell (BoingCast <receiver> <file.wav>, LIST)?")
                  (help @askbool-help) (default 0))
-        (copyfiles (source "BoingCast") (dest "C:")))
+        (
+          (copyfiles (source "BoingCast") (dest "C:"))
+          (if #ppc (copyfiles (source "BoingCast.ppc") (dest "C:")))
+        ))
     (P_KEEP "DEVS:AHI/boingcast.audio")
     (copyfiles (prompt "Copying the AHI driver") (help @copyfiles-help)
                (source "Devs/AHI/boingcast.audio") (dest "DEVS:AHI"))
@@ -52,6 +59,9 @@
     (delete "SYS:Tools/Commodities/BoingCast" (infos))
     (delete "HELP:BoingCast.guide" (infos))
     (delete "C:BoingCast")
+    (delete "C:BoingCast.ppc")
+    (delete "SYS:WBStartup/BoingCast.ppc")
+    (delete "SYS:Tools/Commodities/BoingCast.ppc")
     (delete "DEVS:AHI/boingcast.audio")
     (delete "SYS:WBStartup/BoingCast.old")
     (delete "SYS:Tools/Commodities/BoingCast.old")

@@ -27,6 +27,7 @@
   @{b}Playing@{ub}
   @{" Players            " link Players}  AHI, HippoPlayer, files, AirPods
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
+  @{" PowerPC            " link PowerPC}  BlizzardPPC and CyberStorm PPC
 
   @{b}Reference@{ub}
   @{" Tooltypes          " link Tooltypes}  settings in the icon
@@ -52,7 +53,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @node Requirements "Requirements"
 @{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
 
-@{b}CPU:@{ub} a 68020 or better. The streaming itself is light (on a PiStorm about 1-2 % of the CPU). Pairing with a HomePod or a Mac does a large calculation at every connection: about a second on a PiStorm, much longer on slower machines. An Apple TV pairs once and then connects quickly.
+@{b}CPU:@{ub} a 68020 or better. The streaming itself is light (on a PiStorm about 1-2 % of the CPU). Pairing with a HomePod or a Mac does a large calculation at every connection: about a second on a PiStorm, much longer on slower machines. An Apple TV pairs once and then connects quickly. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
 
 @{b}Network:@{ub} Ethernet, WiFi or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
 
@@ -60,7 +61,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @endnode
 
 @node Install "Installation"
-Double-click @{b}Install@{ub}. It asks where the commodity goes: SYS:WBStartup (it starts with every boot) or SYS:Tools/Commodities, and, if you like, also C:. It copies the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes, the translations to LOCALE:Catalogs and this manual to HELP:. Files it replaces are kept with the extension .old until the next installation.
+Double-click @{b}Install@{ub}. It asks where the commodity goes: SYS:WBStartup (it starts with every boot) or SYS:Tools/Commodities, and, if you like, also C:. It copies the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes, the translations to LOCALE:Catalogs and this manual to HELP:. On a system with WarpOS it also puts BoingCast.ppc next to the commodity (see @{"PowerPC" link PowerPC}). Files it replaces are kept with the extension .old until the next installation.
 
 Then, in the AHI preferences, choose the audio mode "BoingCast: 44.1 kHz 16 bit stereo" for the unit your player uses (or for the music unit). "BoingCast: 22 kHz" mixes at half the rate, which saves time on slow machines; the receiver still gets 44.1 kHz.
 
@@ -180,7 +181,7 @@ Four pages, chosen with the buttons on the left (or the keys 1 to 4, Tab for the
 
 @{b}BoingCast:@{ub} version, author, and the projects it is built on.
 
-@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption.
+@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption: the 68k variant for each part, or "PowerPC" for the parts a @{"PowerPC card" link PowerPC} does.
 
 @{b}Connection:@{ub} the receiver, how the receivers were found, and counters: packets sent, sent again, not sent, and gaps in the sound. Useful when the @{"sound stutters" link Problems}.
 
@@ -215,6 +216,24 @@ With mirror mode the sound plays on the receiver and on the Amiga's own sound ca
 3. Tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu).
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound by the receiver's delay, so both rooms hear the same moment. "At once" plays it without delay, for headphones while the stream goes to another room.
+@endnode
+
+@node PowerPC "PowerPC cards (WarpOS)"
+On an Amiga with a Phase 5 PowerPC card (BlizzardPPC, CyberStorm PPC) and WarpOS (powerpc.library 14 or newer), BoingCast lets the PowerPC do the heavy calculations:
+
+  - the pairing with a HomePod or a Mac at every connection (SRP),
+  - the keys and signatures of every connection (X25519, Ed25519),
+  - the encryption of the sound, but only if the PowerPC is faster at it than the 68k, trip there and back included. BoingCast measures that at start.
+
+BoingCast itself stays a 68k program. The PowerPC code is in the file @{b}BoingCast.ppc@{ub}, which must be in the same drawer as BoingCast; the installer puts it there when it finds WarpOS. Without WarpOS, or without the file, everything runs on the 68k as before.
+
+Before the PowerPC is used, each of its calculations must give known results; if one does not, BoingCast stays with the 68k. The @{"About window" link About} (This Amiga) shows what runs where.
+
+In WinUAE's emulation of a BlizzardPPC (68040 and 603e), the pairing with a HomePod took about 1 second instead of 24, the keys and signatures about 0.1 instead of 2.7. Real cards have not been measured yet.
+
+@{b}PowerUp:@{ub} BoingCast uses WarpOS only. If the PowerUp system (ppc.library) is running, BoingCast leaves the PowerPC alone, unless the variable powerpc/Terminator is set (then WarpOS takes over, as its documentation describes).
+
+@{b}Switching it off:@{ub} SetEnv BoingCast/NoPPC 1 (copy it to ENVARC: to keep it).
 @endnode
 
 @node Tooltypes "Tooltypes"
@@ -319,6 +338,8 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}The hotkey opens something else, or nothing:@{ub} another commodity uses the same key. Change it in the @{"settings" link Settings} (Hotkey), for example to "ctrl alt a" or "lcommand f10".
 
+@{b}A "WarpOS Warning Message" about ppc.library appears:@{ub} both PowerPC systems are installed and PowerUp was running. See @{"PowerPC" link PowerPC}; with SetEnv BoingCast/NoPPC 1 BoingCast does not touch the PowerPC.
+
 @{b}No Tools menu entry:@{ub} with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
 @endnode
 
@@ -343,6 +364,7 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. AirPlay, 
   @{" HippoPlayer         " link Players}
   @{" Hotkey              " link Settings}
   @{" Installation        " link Install}
+  @{" PowerPC, WarpOS     " link PowerPC}
   @{" Keys                " link Menus}
   @{" Mac                 " link Problems}
   @{" Menus               " link Menus}

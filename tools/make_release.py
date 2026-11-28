@@ -21,6 +21,7 @@ shutil.copy(os.path.join(build, "BoingCast"), stage)
 icon("tool", os.path.join(stage, "BoingCast.info"), "-", "DONOTWAIT", "CX_POPKEY=ctrl alt b",
      "CX_PRIORITY=0", "(BUTTON=NO)", "(RECEIVER=LAST)", "(LOCALUNIT=1)", "(LOCALDELAY=SYNC)", "(APPICON=YES)")
 shutil.copy(os.path.join(build, "BoingCastBench"), stage)
+shutil.copy(os.path.join(build, "BoingCast.ppc"), stage)
 shutil.copy(os.path.join(build, "boingcast.audio"), os.path.join(stage, "Devs", "AHI"))
 shutil.copy(os.path.join(build, "BOINGCAST"), os.path.join(stage, "Devs", "AudioModes"))
 shutil.copytree(os.path.join(build, "catalogs"), os.path.join(stage, "Catalogs"))

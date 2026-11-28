@@ -62,11 +62,18 @@ void bc_hkdf_sha512(const char *salt, const char *info,
     bc_wipe(block, sizeof block);
 }
 
+static const bc_curve_hw *curve_hw;
+
+void bc_hash_set_curve_hw(const bc_curve_hw *hw) { curve_hw = hw; }
+const bc_curve_hw *bc_hash_curve_hw(void) { return curve_hw; }
+
 void bc_x25519_public(uint8_t pub[32], uint8_t priv[32])
 {
     priv[0] &= 248;
     priv[31] &= 127;
     priv[31] |= 64;
+    if (curve_hw && curve_hw->x25519(curve_hw->ctx, pub, priv, NULL) == 0)
+        return;
     x25519_base(pub, priv);
 }
 
@@ -74,7 +81,8 @@ int bc_x25519_shared(uint8_t out[32], const uint8_t priv[32], const uint8_t peer
 {
     uint8_t acc = 0;
     int i;
-    x25519_scalarmult(out, priv, peer);
+    if (!curve_hw || curve_hw->x25519(curve_hw->ctx, out, priv, peer) != 0)
+        x25519_scalarmult(out, priv, peer);
     for (i = 0; i < 32; i++)
         acc |= out[i];
     return acc ? 0 : -1;
@@ -83,6 +91,8 @@ int bc_x25519_shared(uint8_t out[32], const uint8_t priv[32], const uint8_t peer
 void bc_ed25519_public(uint8_t pub[32], const uint8_t seed[32])
 {
     uint8_t priv[64];
+    if (curve_hw && curve_hw->ed_public(curve_hw->ctx, pub, seed) == 0)
+        return;
     ed25519_create_keypair(pub, priv, seed);
     bc_wipe(priv, sizeof priv);
 }
@@ -91,6 +101,8 @@ void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
                      const uint8_t *m, size_t len)
 {
     uint8_t pub[32], priv[64];
+    if (curve_hw && curve_hw->ed_sign(curve_hw->ctx, sig, seed, m, len) == 0)
+        return;
     ed25519_create_keypair(pub, priv, seed);
     ed25519_sign(sig, m, len, pub, priv);
     bc_wipe(priv, sizeof priv);
@@ -99,6 +111,11 @@ void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
 int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
                       const uint8_t *m, size_t len)
 {
+    if (curve_hw) {
+        int r = curve_hw->ed_verify(curve_hw->ctx, sig, pub, m, len);
+        if (r >= 0)
+            return r == 0 ? 0 : -1;
+    }
     return ed25519_verify(sig, m, len, pub) ? 0 : -1;
 }
 

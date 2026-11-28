@@ -29,6 +29,11 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
             src/crypto/bc_sha256.c src/net/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c
 APP_SRC  := src/app/bc_cli.c src/app/bc_wav.c src/engine/bc_engine.c
+# The WarpOS PowerPC coprocessor: the 68k loader and the PowerPC code as
+# data (regenerated with make ppc-blob, needs a PowerPC gcc).
+PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c
+PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c \
+            keypair.c sign.c verify.c x25519_raw.c)
 ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
@@ -66,7 +71,8 @@ $(PC_DIR)/bc-bench: bench/main_bench.c bench/bc_bench.c src/host/posix/bc_host_p
 $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ src/app/main_posix.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
-amiga: version $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST
+amiga: version $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST \
+       $(AM_DIR)/BoingCast.ppc
 
 # The AHI driver: a library without C startup code (needs the AHI 4
 # developer includes, AHIDEV=...), and its mode file for DEVS:AudioModes.
@@ -87,16 +93,16 @@ $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 	@mkdir -p $(AM_DIR)
 	python3 -I tools/make_audiomode.py $(AHIDEV)/include/C/devices/ahi.h $@
 
-$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 
 # The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
 # kept outside the repository (NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/host/amiga/bc_host_amiga.c $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
@@ -148,3 +154,23 @@ e2e: $(PC_DIR)/boingcast-pc
 .PHONY: release
 release: amiga catalogs
 	python3 -I tools/make_release.py $(AM_DIR) build/release
+
+# BoingCast.ppc: the PowerPC block as the file the Amiga loads next to the
+# program (only when WarpOS is there).
+$(AM_DIR)/BoingCast.ppc: tools/ppc_pack.c src/crypto/ppc/bc_ppc_blob.c src/crypto/ppc/bc_ppc_blob.h
+	@mkdir -p $(AM_DIR) $(PC_DIR)
+	$(CC) -std=c99 -O2 -o $(PC_DIR)/ppc_pack tools/ppc_pack.c src/crypto/ppc/bc_ppc_blob.c
+	$(PC_DIR)/ppc_pack $@
+
+# The PowerPC code for WarpOS, and its test under qemu-ppc (user mode):
+# the generated block runs as raw bytes against the C exponentiation.
+.PHONY: ppc-blob test-ppc
+ppc-blob:
+	tools/make_ppc_blob.sh src/crypto/ppc/bc_ppc_blob.c $(PPC_SRC)
+test-ppc:
+	@mkdir -p build/ppc
+	powerpc-linux-gnu-gcc -std=c99 -O1 -static -DED25519_NO_SEED -o build/ppc/test_ppc_blob tests/ppc/test_ppc_blob.c \
+	  src/crypto/bc_bignum.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/ppc/bc_ppc_blob.c src/crypto/ppc/bc_ppc_place.c \
+	  $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c keypair.c sign.c verify.c x25519_raw.c)
+	qemu-ppc -cpu 603e build/ppc/test_ppc_blob
+	qemu-ppc -cpu 604e build/ppc/test_ppc_blob

@@ -3,6 +3,9 @@
 #include "bc_aead.h"
 #include "bc_crypto_ref.h"
 
+/* Smaller packets are not worth the trip to a coprocessor. */
+#define BC_AEAD_HW_MIN 512
+
 void bc_nonce_counter(uint8_t nonce[12], uint32_t hi, uint32_t lo)
 {
     nonce[0] = nonce[1] = nonce[2] = nonce[3] = 0;
@@ -143,6 +146,10 @@ void bc_aead_seal_batch(const bc_kernels *k, const uint8_t key[32],
 
     key_words(kw, key);
     for (i = 0; i < n; i++) {
+        if (k->aead_hw && p[i].len >= BC_AEAD_HW_MIN &&
+            k->aead_hw->seal(k->aead_hw->ctx, key, p[i].nonce, p[i].aad, p[i].aad_len,
+                             p[i].data, p[i].len, p[i].tag) == 0)
+            continue;
         crypt(k, kw, p[i].nonce, p[i].data, p[i].data, p[i].len);
         mac(k, kw, p[i].nonce, p[i].aad, p[i].aad_len, p[i].data, p[i].len, p[i].tag);
     }

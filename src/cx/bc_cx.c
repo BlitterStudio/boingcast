@@ -46,6 +46,7 @@
 #include "bc_gui.h"
 #include "bc_mirror.h"
 #include "../crypto/bc_dispatch.h"
+#include "../crypto/bc_hash.h"
 #include "bc_strings.h"
 #include "../bc_version.h"
 
@@ -551,7 +552,7 @@ static void handle_rexx(cx *x)
 static void gui_info(cx *x)
 {
     bc_gui_info in;
-    static char kern[64];
+    static char kern[96];
     int i;
     if (!x->gui) return;
     memset(&in, 0, sizeof in);
@@ -579,7 +580,10 @@ static void gui_info(cx *x)
     {
         static const char *tn[] = { "C", "68020/030", "68040", "68060", "68060-noFPU", "Emu68", "68080" };
         const bc_kernels *k = bc_host_kernels(x->h);
-        sprintf(kern, "chacha=%s poly=%s mont=%s", tn[k->chosen[0]], tn[k->chosen[1]], tn[k->chosen[2]]);
+        /* all but the last must stay one word each (the About page splits there) */
+        sprintf(kern, "chacha=%s poly=%s curves=%s mont=%s", k->aead_hw ? "PowerPC" : tn[k->chosen[0]],
+                k->aead_hw ? "PowerPC" : tn[k->chosen[1]], bc_hash_curve_hw() ? "PowerPC" : "C",
+                k->modexp_hw ? k->modexp_hw->name : tn[k->chosen[2]]);
         in.kernels = kern;
     }
     {

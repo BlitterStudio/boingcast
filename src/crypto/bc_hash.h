@@ -38,6 +38,23 @@ void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
 int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
                       const uint8_t *m, size_t len);
 
+/* A coprocessor for the curve operations (a PowerPC under WarpOS). Each
+ * returns 0 when done, -1 when it could not run (the C code then does
+ * it); ed_verify returns 1 for a signature that does not verify. */
+typedef struct bc_curve_hw {
+    void *ctx;
+    int (*x25519)(void *ctx, uint8_t out[32], const uint8_t scalar[32],
+                  const uint8_t *point);                  /* NULL: base point */
+    int (*ed_public)(void *ctx, uint8_t pub[32], const uint8_t seed[32]);
+    int (*ed_sign)(void *ctx, uint8_t sig[64], const uint8_t seed[32],
+                   const uint8_t *m, size_t len);
+    int (*ed_verify)(void *ctx, const uint8_t sig[64], const uint8_t pub[32],
+                     const uint8_t *m, size_t len);
+} bc_curve_hw;
+/* NULL switches back to the C code. */
+void bc_hash_set_curve_hw(const bc_curve_hw *hw);
+const bc_curve_hw *bc_hash_curve_hw(void);
+
 /* 0 if SHA-512, X25519 and Ed25519 give the known answers. */
 int bc_hash_selftest(void);
 
