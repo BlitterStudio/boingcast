@@ -460,8 +460,8 @@ MSG_PAGE_ABOUT
 ; About
 ;
 MSG_AE_TAGLINE
-Spielt den Ton des Amiga auf AirPlay-2-Geräten.
-; Sends the Amiga's sound to AirPlay 2 receivers.
+Spielt den Ton des Amiga auf AirPlay 2 und Google Cast.
+; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
 AirPlay-Kern: airplay2-sender-cpp von Andreas Wendorf

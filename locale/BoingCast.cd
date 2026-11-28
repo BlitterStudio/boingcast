@@ -345,7 +345,7 @@ MSG_PAGE_ABOUT (114//24)
 About
 ;
 MSG_AE_TAGLINE (115//60)
-Sends the Amiga's sound to AirPlay 2 receivers.
+Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE (116//60)
 AirPlay engine: airplay2-sender-cpp by Andreas Wendorf

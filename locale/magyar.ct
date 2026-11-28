@@ -460,8 +460,8 @@ Névjegy
 ; About
 ;
 MSG_AE_TAGLINE
-Az Amiga hangját AirPlay 2 eszközökön szólaltatja meg.
-; Sends the Amiga's sound to AirPlay 2 receivers.
+Az Amiga hangját AirPlay 2-re és Google Castra küldi.
+; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
 AirPlay-mag: airplay2-sender-cpp, Andreas Wendorf

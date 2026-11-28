@@ -1,4 +1,4 @@
-Short:        Sends the Amiga's sound to AirPlay 2 receivers
+Short:        Amiga sound to AirPlay 2 and Google Cast
 Author:       Andreas Wendorf
 Uploader:     Andreas Wendorf
 Type:         mus/misc
@@ -6,10 +6,11 @@ Version:      1.0.0
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     68020+, TCP/IP stack (bsdsocket.library), AHI 4
 Distribution: Aminet
-Kurz:         Schickt den Ton des Amiga an AirPlay-2-Empfänger
+Kurz:         Amiga-Ton an AirPlay 2 und Google Cast
 
-BoingCast sends the Amiga's sound to AirPlay 2 receivers on the home
-network: Apple TV, HomePod, a Mac, AirPlay 2 speakers.
+BoingCast sends the Amiga's sound to AirPlay 2 and Google Cast receivers
+on the home network: Apple TV, HomePod, a Mac, AirPlay 2 speakers,
+Chromecast and Google TV.
 
 It is a commodity: a small button with a checkered ball in the Workbench screen's title
 bar lists the receivers; pick one, and every AHI program that plays to the

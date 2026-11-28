@@ -247,7 +247,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Forget|Cancel",
     "Play a WAV file",
     "About",
-    "Sends the Amiga's sound to AirPlay 2 receivers.",
+    "Sends the Amiga's sound to AirPlay 2 and Google Cast.",
     "AirPlay engine: airplay2-sender-cpp by Andreas Wendorf",
     "Third-party parts (details in NOTICE):",
     "Not affiliated with Apple Inc. AirPlay, Apple TV, HomePod",

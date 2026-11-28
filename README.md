@@ -5,8 +5,8 @@
 <h1 align="center">BoingCast</h1>
 
 <p align="center"><b>Your Amiga, on the big speakers.</b><br>
-Sends the Amiga's sound to AirPlay 2 receivers on your home network:<br>
-Apple TV, HomePod, a Mac, AirPlay 2 speakers.</p>
+Sends the Amiga's sound to AirPlay 2 and Google Cast receivers on your home network:<br>
+Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.0.0-ff6600" alt="version 1.0.0">

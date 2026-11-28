@@ -460,8 +460,8 @@ Om
 ; About
 ;
 MSG_AE_TAGLINE
-Spelar Amigans ljud på AirPlay 2-enheter.
-; Sends the Amiga's sound to AirPlay 2 receivers.
+Spelar Amigans ljud på AirPlay 2 och Google Cast.
+; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
 AirPlay-kärna: airplay2-sender-cpp av Andreas Wendorf

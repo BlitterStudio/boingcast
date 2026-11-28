@@ -460,8 +460,8 @@ Hakkında
 ; About
 ;
 MSG_AE_TAGLINE
-Amiga'nın sesini AirPlay 2 cihazlarına gönderir.
-; Sends the Amiga's sound to AirPlay 2 receivers.
+Amiga'nın sesini AirPlay 2 ve Google Cast'e gönderir.
+; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
 AirPlay çekirdeği: airplay2-sender-cpp, Andreas Wendorf

@@ -460,8 +460,8 @@ Acerca de
 ; About
 ;
 MSG_AE_TAGLINE
-Envía el sonido del Amiga a equipos AirPlay 2.
-; Sends the Amiga's sound to AirPlay 2 receivers.
+Envía el sonido del Amiga a AirPlay 2 y Google Cast.
+; Sends the Amiga's sound to AirPlay 2 and Google Cast.
 ;
 MSG_AE_ENGINE
 Motor AirPlay: airplay2-sender-cpp de Andreas Wendorf

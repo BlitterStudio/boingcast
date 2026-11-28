@@ -7,7 +7,7 @@
 (set @app-name #app)
 
 (welcome (cat "Welcome to " #app ".\n\n"
-              #app " sends the Amiga's sound to AirPlay 2 receivers. "
+              #app " sends the Amiga's sound to AirPlay 2 and Google Cast receivers. "
               "It needs AmigaOS 3.0 or newer, a running TCP/IP stack and AHI."))
 
 (set #mode
