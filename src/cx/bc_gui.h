@@ -36,7 +36,7 @@ typedef struct bc_gui_action {
     int value;                  /* VOLUME; MIRROR; SETTINGS: 1 = save */
     char text[64];              /* PIN code; ADD_RECEIVER: name; SAVE_WINDOW */
     char addr[64];              /* ADD_RECEIVER */
-    int port, kind;             /* ADD_RECEIVER: kind 0 ATV, 1 auto/HomePod/Mac, 2 AP1, 3 AP1 pw */
+    int port, kind;             /* ADD_RECEIVER: kind 0 ATV, 1 auto/HomePod/Mac, 2 AP1, 3 AP1 pw, 4 Google Cast */
     char path[256];             /* PLAY: a file dropped on the AppIcon or chosen */
     bc_settings settings;       /* SETTINGS */
 } bc_gui_action;

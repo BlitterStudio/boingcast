@@ -45,6 +45,7 @@ struct bc_host {
     bc_sender *s;
     tcpslot tcp[BC_TCP_COUNT];
     LONG udp[BC_UDP_COUNT];
+    LONG listen_fd;                 /* Google Cast: the receiver fetches the stream here */
     /* opened during this poll's callbacks: bsdsocket reuses fd numbers, so
      * the select result for the old socket must not be read for the new one */
     bc_bool tcp_fresh[BC_TCP_COUNT], udp_fresh[BC_UDP_COUNT];
@@ -152,6 +153,33 @@ static void io_tcp_close(void *c, bc_tcp ch, bc_bool flush)
         tcp_close_now(h, ch);
     }
 }
+
+static uint16_t io_tcp_listen(void *c)
+{
+    bc_host *h = (bc_host *)c;
+    struct sockaddr_in a = sin_of(INADDR_ANY, 0);
+    socklen_t al = sizeof a;
+    if (h->listen_fd >= 0) CloseSocket(h->listen_fd);
+    h->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (h->listen_fd < 0) return 0;
+    if (bind(h->listen_fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(h->listen_fd, 4) < 0 ||
+        getsockname(h->listen_fd, (struct sockaddr *)&a, &al) < 0) {
+        CloseSocket(h->listen_fd);
+        h->listen_fd = -1;
+        return 0;
+    }
+    nonblock(h->listen_fd);
+    return a.sin_port;
+}
+
+static void io_tcp_unlisten(void *c)
+{
+    bc_host *h = (bc_host *)c;
+    if (h->listen_fd >= 0) CloseSocket(h->listen_fd);
+    h->listen_fd = -1;
+}
+
+static size_t io_tcp_queued(void *c, bc_tcp ch) { return ((bc_host *)c)->tcp[ch].qlen; }
 
 static uint16_t io_udp_bind(void *c, bc_udp s)
 {
@@ -354,6 +382,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         h->udp[i] = -1;
+    h->listen_fd = -1;
     SocketBase = OpenLibrary("bsdsocket.library", 4);
     if (!SocketBase) {
         strncpy(err, "no TCP/IP stack running (bsdsocket.library)", errcap);
@@ -393,6 +422,9 @@ bc_host *bc_host_open(char *err, size_t errcap)
     h->io.udp_bind = io_udp_bind;
     h->io.udp_send = io_udp_send;
     h->io.udp_close = io_udp_close;
+    h->io.tcp_listen = io_tcp_listen;
+    h->io.tcp_unlisten = io_tcp_unlisten;
+    h->io.tcp_queued = io_tcp_queued;
     h->env.ctx = h;
     h->env.now_us = env_now_us;
     h->env.ntp_now = env_ntp_now;
@@ -416,6 +448,7 @@ void bc_host_close(bc_host *h)
             tcp_close_now(h, (bc_tcp)i);
         for (i = 0; i < BC_UDP_COUNT; i++)
             io_udp_close(h, (bc_udp)i);
+        io_tcp_unlisten(h);
         CloseLibrary(SocketBase);
         SocketBase = NULL;
     }
@@ -526,6 +559,10 @@ int bc_host_poll(bc_host *h, long timeout_us)
         FD_SET(h->udp[i], &rf);
         if (h->udp[i] > maxfd) maxfd = h->udp[i];
     }
+    if (h->listen_fd >= 0) {
+        FD_SET(h->listen_fd, &rf);
+        if (h->listen_fd > maxfd) maxfd = h->listen_fd;
+    }
     if (timeout_us < 0) timeout_us = 100000;
     tv.tv_secs = (ULONG)(timeout_us / 1000000);
     tv.tv_micro = (ULONG)(timeout_us % 1000000);
@@ -535,6 +572,29 @@ int bc_host_poll(bc_host *h, long timeout_us)
         return 1;
     if (r <= 0)
         return 0;
+    if (h->listen_fd >= 0 && FD_ISSET(h->listen_fd, &rf)) {    /* a receiver connects to us */
+        struct sockaddr_in pa, la;
+        socklen_t pl = sizeof pa, ll = sizeof la;
+        LONG fd = accept(h->listen_fd, (struct sockaddr *)&pa, &pl);
+        int k;
+        if (fd >= 0) {
+            for (k = BC_TCP_HTTP0; k <= BC_TCP_HTTP2 && h->tcp[k].fd >= 0; k++) ;
+            if (k > BC_TCP_HTTP2 || !h->tcp[k].q) {
+                CloseSocket(fd);
+            } else {
+                nonblock(fd);
+                h->tcp[k].fd = fd;
+                h->tcp[k].connecting = h->tcp[k].close_after_flush = BC_FALSE;
+                h->tcp[k].qlen = 0;
+                h->tcp_fresh[k] = BC_TRUE;
+                getsockname(fd, (struct sockaddr *)&la, &ll);
+                {
+                    bc_endpoint l = ep_of(&la), pe = ep_of(&pa);
+                    if (h->s) bc_sender_on_tcp_connected(h->s, (bc_tcp)k, &l, &pe);
+                }
+            }
+        }
+    }
     for (i = 0; i < BC_TCP_COUNT; i++) {
         bc_tcp ch = (bc_tcp)i;
         tcpslot *t = &h->tcp[i];

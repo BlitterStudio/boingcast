@@ -10,7 +10,10 @@
 #include "bc_types.h"
 
 /* Fixed socket slots of one session. */
-typedef enum bc_tcp { BC_TCP_CONTROL, BC_TCP_EVENT, BC_TCP_COUNT } bc_tcp;
+/* HTTP0..2: connections a receiver opened to us (Google Cast fetches the
+ * stream and the cover picture over HTTP). */
+typedef enum bc_tcp { BC_TCP_CONTROL, BC_TCP_EVENT, BC_TCP_HTTP0, BC_TCP_HTTP1, BC_TCP_HTTP2,
+                      BC_TCP_COUNT } bc_tcp;
 typedef enum bc_udp { BC_UDP_AUDIO, BC_UDP_CONTROL, BC_UDP_TIMING, BC_UDP_COUNT } bc_udp;
 
 /* IPv4 endpoint, address in host byte order. */
@@ -32,6 +35,13 @@ typedef struct bc_io {
     void (*udp_send)(void *ctx, bc_udp s, const bc_endpoint *to,
                      const uint8_t *data, size_t len);
     void (*udp_close)(void *ctx, bc_udp s);
+    /* Listen for TCP connections on a free port; returns it, or 0. Each
+     * connection that comes in lands in a free HTTP slot and is reported
+     * with bc_sender_on_tcp_connected(); with no slot free it is refused. */
+    uint16_t (*tcp_listen)(void *ctx);
+    void (*tcp_unlisten)(void *ctx);
+    /* Bytes queued in a slot that the network has not taken yet. */
+    size_t (*tcp_queued)(void *ctx, bc_tcp ch);
 } bc_io;
 
 #endif

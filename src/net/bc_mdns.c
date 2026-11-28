@@ -298,6 +298,7 @@ void bc_mdns_classify(bc_mdns_receiver *r)
 
 uint16_t bc_mdns_receiver_port(const bc_mdns_receiver *r)
 {
+    if (r->auth == BC_AUTH_CAST) return r->cast_port;
     return r->raop_port ? r->raop_port : r->airplay_port;
 }
 
@@ -331,7 +332,8 @@ static bc_bool is_target(const bc_mdns_catalog *c, const char *host)
     int i;
     for (i = 0; i < BC_MDNS_SERVICES; i++)
         if ((c->raop[i].used && c->raop[i].have_srv && !strcmp(c->raop[i].target, host)) ||
-            (c->airplay[i].used && c->airplay[i].have_srv && !strcmp(c->airplay[i].target, host)))
+            (c->airplay[i].used && c->airplay[i].have_srv && !strcmp(c->airplay[i].target, host)) ||
+            (c->cast[i].used && c->cast[i].have_srv && !strcmp(c->cast[i].target, host)))
             return BC_TRUE;
     return BC_FALSE;
 }
@@ -340,6 +342,7 @@ static bc_mdns_service *svc_for(bc_mdns_catalog *c, const char *name)
 {
     if (ends_with(name, "." BC_MDNS_RAOP)) return c->raop;
     if (ends_with(name, "." BC_MDNS_AIRPLAY)) return c->airplay;
+    if (ends_with(name, "." BC_MDNS_CAST)) return c->cast;
     return NULL;
 }
 
@@ -350,7 +353,8 @@ void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
     switch (rr->type) {
     case BC_MDNS_PTR:
         t = strcmp(rr->name, BC_MDNS_RAOP) == 0 ? c->raop :
-            strcmp(rr->name, BC_MDNS_AIRPLAY) == 0 ? c->airplay : NULL;
+            strcmp(rr->name, BC_MDNS_AIRPLAY) == 0 ? c->airplay :
+            strcmp(rr->name, BC_MDNS_CAST) == 0 ? c->cast : NULL;
         if (!t || rr->ntarget == 0) break;
         if (rr->ttl == 0) {             /* a goodbye: the receiver is leaving */
             for (i = 0; i < BC_MDNS_SERVICES; i++)
@@ -549,6 +553,38 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
         finish(r);
         n++;
     }
+    /* Google Cast receivers: the friendly name is in the TXT record (fn=) */
+    {
+        int ci[BC_MDNS_SERVICES], nc = sorted(c->cast, ci);
+        for (j = 0; j < nc && n < max; j++) {
+            const bc_mdns_service *a = &c->cast[ci[j]];
+            bc_mdns_receiver *r = &out[n];
+            char v[BC_MDNS_LABEL_MAX];
+            int k;
+            if (!a->have_srv) continue;
+            if (bc_mdns_txt_get(a->txt, a->txt_len, "md", v, sizeof v) >= 0 &&
+                strstr(v, "Group")) continue;           /* a speaker group: not one receiver */
+            memset(r, 0, sizeof *r);
+            if (bc_mdns_txt_get(a->txt, a->txt_len, "fn", v, sizeof v) > 0) cpy(r->name, BC_MDNS_LABEL_MAX, v);
+            else cpy(r->name, BC_MDNS_LABEL_MAX, a->display);
+            if (bc_mdns_txt_get(a->txt, a->txt_len, "md", v, sizeof v) > 0) cpy(r->model, BC_MDNS_LABEL_MAX, v);
+            if (bc_mdns_txt_get(a->txt, a->txt_len, "id", v, sizeof v) > 0) cpy(r->device_id, BC_MDNS_LABEL_MAX, v);
+            cpy(r->host, BC_MDNS_NAME_MAX, a->target);
+            r->cast_port = a->port;
+            r->auth = BC_AUTH_CAST;
+            host_ip(c, a->target, &r->ip);
+            /* the same name as an AirPlay receiver (an Android TV next to an
+             * Apple TV, both "Living Room"): tell them apart */
+            for (k = 0; k < n; k++)
+                if (out[k].auth != BC_AUTH_CAST && ieq(out[k].name, r->name)) {
+                    size_t l = strlen(r->name);
+                    if (l > BC_MDNS_LABEL_MAX - 8) l = BC_MDNS_LABEL_MAX - 8;
+                    strcpy(r->name + l, " (Cast)");
+                    break;
+                }
+            n++;
+        }
+    }
     /* stable sort by name, case-insensitive */
     for (i = 1; i < n; i++) {
         for (j = i; j > 0; j--) {
@@ -566,7 +602,8 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
      * next to the fresh one, shows up twice; keep the better one (with an
      * address and the _airplay record) */
     for (i = 1; i < n; ) {
-        if (ieq(out[i - 1].name, out[i].name)) {
+        if (ieq(out[i - 1].name, out[i].name) &&
+            (out[i - 1].auth == BC_AUTH_CAST) == (out[i].auth == BC_AUTH_CAST)) {
             int better = (out[i].ip && !out[i - 1].ip) ||
                          (out[i].airplay_txt_len && !out[i - 1].airplay_txt_len);
             if (better) out[i - 1] = out[i];
@@ -581,11 +618,12 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
 
 int bc_mdns_unresolved(const bc_mdns_catalog *c, const char **out, int max)
 {
-    const bc_mdns_service *tabs[2];
+    const bc_mdns_service *tabs[3];
     int n = 0, t, i, k;
     tabs[0] = c->raop;
     tabs[1] = c->airplay;
-    for (t = 0; t < 2; t++)
+    tabs[2] = c->cast;
+    for (t = 0; t < 3; t++)
         for (i = 0; i < BC_MDNS_SERVICES; i++) {
             const bc_mdns_service *s = &tabs[t][i];
             uint32_t ip;

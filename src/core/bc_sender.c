@@ -13,6 +13,7 @@
 #include "bc_sender.h"
 #include "bc_tlv8.h"
 #include "bc_bplist.h"
+#include "bc_cast.h"
 #include "../crypto/bc_dispatch.h"
 #include "../crypto/bc_aead.h"
 #include "../crypto/bc_hash.h"
@@ -59,6 +60,8 @@ typedef struct pending {
 } pending;
 
 struct bc_sender {
+    bc_bool cast_on;            /* this session goes to a Google Cast receiver */
+    bc_cast cast;
     const bc_io *io;
     const bc_env *env;
     bc_sender_events ev;
@@ -295,6 +298,7 @@ bc_sender *bc_sender_init(void *mem, const bc_io *io, const bc_env *env,
     s->t[T_PACER].interval = PACER_US;
     s->t[T_PACER].repeating = BC_TRUE;
     s->max_per_tick = MAX_PKT_TICK;
+    bc_cast_init(&s->cast, io, env, &s->ev, k);
     return s;
 }
 
@@ -306,8 +310,15 @@ void bc_sender_set_identity(bc_sender *s, const bc_identity *id)
 }
 
 void bc_sender_set_strict(bc_sender *s, bc_bool strict) { s->strict = strict; }
-void bc_sender_attach_ring(bc_sender *s, bc_ring *ring) { s->ring = ring; }
-bc_state bc_sender_state(const bc_sender *s) { return s->state; }
+void bc_sender_attach_ring(bc_sender *s, bc_ring *ring) { s->ring = ring; bc_cast_attach_ring(&s->cast, ring); }
+bc_state bc_sender_state(const bc_sender *s)
+{
+    if (s->cast_on) {
+        int c = bc_cast_state(&s->cast);
+        return c == 0 ? BC_ST_IDLE : c == 2 ? BC_ST_STREAMING : BC_ST_CONNECTING;
+    }
+    return s->state;
+}
 bc_bool bc_sender_waiting_for_pin(const bc_sender *s) { return s->waiting_pin; }
 
 static void free_srp(bc_sender *s)
@@ -574,6 +585,7 @@ void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *arti
     copy_clean(ar, sizeof ar, artist, "");
     copy_clean(al, sizeof al, album, "");
     copy_clean(m, sizeof m, mime, "");
+    bc_cast_set_title(&s->cast, t);
     changed = strcmp(t, s->np_title) || strcmp(ar, s->np_artist) || strcmp(al, s->np_album) ||
               strcmp(m, s->np_mime) || cover != s->np_cover || cover_len != s->np_cover_len;
     strcpy(s->np_title, t); strcpy(s->np_artist, ar); strcpy(s->np_album, al); strcpy(s->np_mime, m);
@@ -591,12 +603,14 @@ void bc_sender_set_volume(bc_sender *s, int pct)
     if (pct > 100) pct = 100;
     s->volume_tenths = pct == 0 ? -1440 : pct * 3 - 300;
     s->volume_pending = BC_TRUE;
+    bc_cast_set_volume(&s->cast, pct);
     if (s->state == BC_ST_STREAMING)
         send_volume(s);
 }
 
 void bc_sender_stop(bc_sender *s)
 {
+    if (s->cast_on) { bc_cast_stop(&s->cast); return; }
     if (s->state == BC_ST_IDLE)
         return;
     stop_timers(s);
@@ -627,6 +641,11 @@ void bc_sender_start(bc_sender *s, const bc_receiver *r)
     uint16_t audio;
 
     bc_sender_stop(s);
+    s->cast_on = r->auth == BC_AUTH_CAST;
+    if (s->cast_on) {
+        bc_cast_start(&s->cast, r->addr, r->port, r->name);
+        return;
+    }
     s->host_addr = r->addr;
     s->host_port = r->port;
     copy_clean(s->peer_name, sizeof s->peer_name, r->name, "receiver");
@@ -1038,6 +1057,7 @@ static void begin_auth(bc_sender *s)
         return;
     }
     case BC_AUTH_NONE:
+    case BC_AUTH_CAST:                  /* never here: bc_cast.c runs those */
         s->state = BC_ST_HANDSHAKE;
         send_options(s);
         return;
@@ -1469,6 +1489,11 @@ void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_t
 void bc_sender_stats(const bc_sender *s, unsigned long *packets,
                      unsigned long *retransmits, unsigned long *underruns)
 {
+    if (s->cast_on) {
+        bc_cast_stats(&s->cast, packets, underruns);
+        *retransmits = 0;
+        return;
+    }
     *packets = s->st_packets;
     *retransmits = s->st_resent;
     *underruns = s->st_underruns;
@@ -1477,6 +1502,7 @@ void bc_sender_stats(const bc_sender *s, unsigned long *packets,
 unsigned long bc_sender_frames_behind(const bc_sender *s)
 {
     uint64_t target;
+    if (s->cast_on) return bc_cast_frames_behind(&s->cast);
     if (s->state != BC_ST_STREAMING) return 0;
     target = (now_us((bc_sender *)s) - s->clock_start) * RATE / 1000000UL;
     return target > s->frames_sent ? (unsigned long)(target - s->frames_sent) : 0;
@@ -1769,7 +1795,8 @@ static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
 void bc_sender_on_tcp_connected(bc_sender *s, bc_tcp ch, const bc_endpoint *local,
                                 const bc_endpoint *peer)
 {
-    if (ch == BC_TCP_EVENT)
+    if (s->cast_on) { bc_cast_on_tcp_connected(&s->cast, ch, local); return; }
+    if (ch != BC_TCP_CONTROL)
         return;
     if (s->state != BC_ST_CONNECTING)
         return;
@@ -1781,7 +1808,8 @@ void bc_sender_on_tcp_connected(bc_sender *s, bc_tcp ch, const bc_endpoint *loca
 
 void bc_sender_on_tcp_failed(bc_sender *s, bc_tcp ch, const char *reason)
 {
-    if (ch == BC_TCP_EVENT)
+    if (s->cast_on) { bc_cast_on_tcp_failed(&s->cast, ch, reason); return; }
+    if (ch != BC_TCP_CONTROL)
         return;
     if (s->state != BC_ST_IDLE)
         fail(s, BC_ERR_CONNECT, reason ? reason : "connection failed");
@@ -1789,16 +1817,18 @@ void bc_sender_on_tcp_failed(bc_sender *s, bc_tcp ch, const char *reason)
 
 void bc_sender_on_tcp_data(bc_sender *s, bc_tcp ch, const uint8_t *data, size_t len)
 {
-    if (ch == BC_TCP_CONTROL)
+    if (s->cast_on) bc_cast_on_tcp_data(&s->cast, ch, data, len);
+    else if (ch == BC_TCP_CONTROL)
         on_control_data(s, data, len);
-    else
+    else if (ch == BC_TCP_EVENT)
         on_event_data(s, data, len);
 }
 
 void bc_sender_on_tcp_closed(bc_sender *s, bc_tcp ch, const char *reason)
 {
     bc_bool starting;
-    if (ch == BC_TCP_EVENT) {
+    if (s->cast_on) { bc_cast_on_tcp_closed(&s->cast, ch, reason); return; }
+    if (ch != BC_TCP_CONTROL) {
         if (s->state == BC_ST_STREAMING || s->state == BC_ST_HANDSHAKE)
             logf_(s, BC_LOG_WARN, "AirPlay 2 event channel closed", reason ? reason : NULL);
         return;
@@ -1823,7 +1853,7 @@ void bc_sender_on_tcp_closed(bc_sender *s, bc_tcp ch, const char *reason)
 void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
                       const bc_endpoint *from)
 {
-    if (s->state == BC_ST_IDLE)
+    if (s->state == BC_ST_IDLE || s->cast_on)
         return;
     if (sock == BC_UDP_CONTROL) {
         uint16_t lost, count, i;
@@ -1880,6 +1910,7 @@ void bc_sender_tick(bc_sender *s)
     uint64_t now = now_us(s);
     int i;
     static const int order[T_COUNT] = { T_TIMEOUT, T_PIN, T_FEEDBACK, T_SYNC, T_PACER };
+    if (s->cast_on) { bc_cast_tick(&s->cast); return; }
     for (i = 0; i < T_COUNT; i++) {
         timer *t = &s->t[order[i]];
         if (!t->active || t->due > now)
@@ -1923,6 +1954,7 @@ long bc_sender_next_deadline_us(const bc_sender *s)
     uint64_t now = s->env->now_us(s->env->ctx), best = 0;
     bc_bool any = BC_FALSE;
     int i;
+    if (s->cast_on) return bc_cast_next_deadline_us(&s->cast);
     for (i = 0; i < T_COUNT; i++) {
         if (!s->t[i].active) continue;
         if (!any || s->t[i].due < best) best = s->t[i].due;

@@ -38,6 +38,7 @@ struct bc_host {
     bc_sender *s;
     tcpslot tcp[BC_TCP_COUNT];
     int udp[BC_UDP_COUNT];
+    int listen_fd;                          /* Google Cast: the receiver fetches the stream here */
     bc_kernels k;
     bc_rng rng;
     char store[512];
@@ -181,6 +182,33 @@ static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t 
 
 unsigned long bc_host_udp_failed(const bc_host *h) { return h->udp_failed; }
 
+static uint16_t io_tcp_listen(void *c)
+{
+    bc_host *h = (bc_host *)c;
+    struct sockaddr_in a = sin_of(INADDR_ANY, 0);
+    socklen_t al = sizeof a;
+    if (h->listen_fd >= 0) close(h->listen_fd);
+    h->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (h->listen_fd < 0) return 0;
+    if (bind(h->listen_fd, (struct sockaddr *)&a, sizeof a) < 0 || listen(h->listen_fd, 4) < 0 ||
+        getsockname(h->listen_fd, (struct sockaddr *)&a, &al) < 0) {
+        close(h->listen_fd);
+        h->listen_fd = -1;
+        return 0;
+    }
+    nonblock(h->listen_fd);
+    return ntohs(a.sin_port);
+}
+
+static void io_tcp_unlisten(void *c)
+{
+    bc_host *h = (bc_host *)c;
+    if (h->listen_fd >= 0) close(h->listen_fd);
+    h->listen_fd = -1;
+}
+
+static size_t io_tcp_queued(void *c, bc_tcp ch) { return ((bc_host *)c)->tcp[ch].qlen; }
+
 static void io_udp_close(void *c, bc_udp s)
 {
     bc_host *h = (bc_host *)c;
@@ -295,6 +323,7 @@ bc_host *bc_host_open(char *err, size_t errcap)
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         h->udp[i] = -1;
+    h->listen_fd = -1;
     bc_dispatch_set_clock(env_now_us, h);
     if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         snprintf(err, errcap, "crypto self-test failed");
@@ -314,6 +343,9 @@ bc_host *bc_host_open(char *err, size_t errcap)
     h->io.udp_bind = io_udp_bind;
     h->io.udp_send = io_udp_send;
     h->io.udp_close = io_udp_close;
+    h->io.tcp_listen = io_tcp_listen;
+    h->io.tcp_unlisten = io_tcp_unlisten;
+    h->io.tcp_queued = io_tcp_queued;
     h->env.ctx = h;
     h->env.now_us = env_now_us;
     h->env.ntp_now = env_ntp_now;
@@ -339,6 +371,7 @@ void bc_host_close(bc_host *h)
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         io_udp_close(h, (bc_udp)i);
+    io_tcp_unlisten(h);
     free(h);
 }
 
@@ -363,8 +396,8 @@ static bc_endpoint ep_of(const struct sockaddr_in *a)
 
 int bc_host_poll(bc_host *h, long timeout_us)
 {
-    struct pollfd p[BC_TCP_COUNT + BC_UDP_COUNT];
-    int map[BC_TCP_COUNT + BC_UDP_COUNT], n = 0, i, r;
+    struct pollfd p[BC_TCP_COUNT + BC_UDP_COUNT + 1];
+    int map[BC_TCP_COUNT + BC_UDP_COUNT + 1], n = 0, i, r;
     uint8_t buf[65536];
 
     for (i = 0; i < BC_TCP_COUNT; i++) {
@@ -380,6 +413,11 @@ int bc_host_poll(bc_host *h, long timeout_us)
         p[n].events = POLLIN;
         map[n++] = 100 + i;
     }
+    if (h->listen_fd >= 0) {
+        p[n].fd = h->listen_fd;
+        p[n].events = POLLIN;
+        map[n++] = 200;
+    }
     r = poll(p, (nfds_t)n, timeout_us < 0 ? 100 : (int)((timeout_us + 999) / 1000));
     if (g_break)
         return 1;
@@ -387,6 +425,24 @@ int bc_host_poll(bc_host *h, long timeout_us)
         return 0;
     for (i = 0; i < n; i++) {
         if (!p[i].revents) continue;
+        if (map[i] == 200) {                /* a receiver connects to us */
+            struct sockaddr_in pa, la;
+            socklen_t pl = sizeof pa, ll = sizeof la;
+            int fd = h->listen_fd >= 0 ? accept(h->listen_fd, (struct sockaddr *)&pa, &pl) : -1, k;
+            if (fd < 0) continue;
+            for (k = BC_TCP_HTTP0; k <= BC_TCP_HTTP2 && h->tcp[k].fd >= 0; k++) ;
+            if (k > BC_TCP_HTTP2) { close(fd); continue; }
+            nonblock(fd);
+            h->tcp[k].fd = fd;
+            h->tcp[k].connecting = h->tcp[k].close_after_flush = BC_FALSE;
+            h->tcp[k].qlen = 0;
+            getsockname(fd, (struct sockaddr *)&la, &ll);
+            {
+                bc_endpoint l = ep_of(&la), pe = ep_of(&pa);
+                if (h->s) bc_sender_on_tcp_connected(h->s, (bc_tcp)k, &l, &pe);
+            }
+            continue;
+        }
         if (map[i] < 100) {
             bc_tcp ch = (bc_tcp)map[i];
             tcpslot *t = &h->tcp[ch];

@@ -18,8 +18,8 @@ static void browse_query(SOCK fd, uint32_t addr, uint16_t port, bc_bool qu,
 int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t port,
                         bc_mdns_catalog *cat, char *how, size_t howcap)
 {
-    static const char *const svc[2] = { BC_MDNS_RAOP, BC_MDNS_AIRPLAY };
-    static const uint16_t ptr[2] = { BC_MDNS_PTR, BC_MDNS_PTR };
+    static const char *const svc[3] = { BC_MDNS_RAOP, BC_MDNS_AIRPLAY, BC_MDNS_CAST };
+    static const uint16_t ptr[3] = { BC_MDNS_PTR, BC_MDNS_PTR, BC_MDNS_PTR };
     static uint8_t buf[9000];
     static bc_mdns_receiver rs[8];
     SOCK fd = sock_udp();
@@ -43,7 +43,7 @@ int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t po
     } else {
         sock_bind(fd, 0);
     }
-    browse_query(fd, dst, dport, qu, svc, ptr, 2);
+    browse_query(fd, dst, dport, qu, svc, ptr, 3);
     for (;;) {
         long now = now_ms(), left = window_ms - (now - start), n;
         const char *hosts[8];
@@ -51,7 +51,7 @@ int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t po
         uint16_t at[8];
         if (left <= 0) break;
         if (!sent_again && now - start > window_ms / 3) {   /* a second chance for slow responders */
-            browse_query(fd, dst, dport, qu, svc, ptr, 2);
+            browse_query(fd, dst, dport, qu, svc, ptr, 3);
             sent_again = 1;
         }
         n = sock_recv(fd, buf, sizeof buf, left > 100 ? 100 : left);

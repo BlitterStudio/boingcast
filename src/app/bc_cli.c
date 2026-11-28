@@ -19,6 +19,7 @@ static const char *kind_of(const bc_mdns_receiver *r)
     case BC_AUTH_PASSWORD: return "password";
     case BC_AUTH_LEGACY: return "old pairing (not supported)";
     case BC_AUTH_AUTHSETUP: return "AirPlay 1 (auth-setup)";
+    case BC_AUTH_CAST: return "Google Cast";
     default: return "AirPlay 1";
     }
 }
@@ -116,7 +117,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
         return 20;
     }
     memset(&r, 0, sizeof r);
-    r.port = (uint16_t)(o->port ? o->port : 7000);
+    r.port = (uint16_t)(o->port ? o->port : o->auth == BC_AUTH_CAST ? 8009 : 7000);
     r.auth = o->auth;
     r.airplay2 = !o->airplay1;
     r.name = o->receiver;

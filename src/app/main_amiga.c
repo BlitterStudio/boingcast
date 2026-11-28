@@ -3,7 +3,7 @@
  *   BoingCast RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
  *   (RECEIVER is an address or a name; LIST shows what mDNS finds)
  *
- * AUTH: TRANSIENT (default, falls back to the on-screen PIN), PIN, NONE,
+ * AUTH: TRANSIENT (default, falls back to the on-screen PIN), PIN, NONE, CAST (Google Cast),
  * PASSWORD. Runs on a 64 KB stack of its own. */
 #include <exec/types.h>
 #include <exec/tasks.h>
@@ -64,6 +64,7 @@ static void run(void)
         if (ieq(m, "PIN")) o.auth = BC_AUTH_PIN;
         else if (ieq(m, "NONE")) o.auth = BC_AUTH_NONE;
         else if (ieq(m, "PASSWORD")) o.auth = BC_AUTH_PASSWORD;
+        else if (ieq(m, "CAST")) o.auth = BC_AUTH_CAST;
     }
     o.airplay1 = args[A_AP1] ? BC_TRUE : BC_FALSE;
     if (o.airplay1) o.auth_given = BC_TRUE;

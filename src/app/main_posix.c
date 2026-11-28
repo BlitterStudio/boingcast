@@ -9,7 +9,7 @@ static void usage(void)
     fprintf(stderr,
         "usage: boingcast-pc [options] <receiver> <file.wav>\n"
         "  --port N        receiver port (7000)\n"
-        "  --auth MODE     transient (default, falls back to pin), pin, none, password\n"
+        "  --auth MODE     transient (default, falls back to pin), pin, none, password, cast\n"
         "  --airplay1      plain AirPlay 1 transport\n"
         "  --password PW   AirPlay 1 password\n"
         "  --pin CODE      code shown by the receiver (no prompt)\n"
@@ -35,7 +35,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--auth") && i + 1 < argc) {
             const char *m = argv[++i];
             o.auth = !strcmp(m, "pin") ? BC_AUTH_PIN : !strcmp(m, "none") ? BC_AUTH_NONE :
-                     !strcmp(m, "password") ? BC_AUTH_PASSWORD : BC_AUTH_TRANSIENT;
+                     !strcmp(m, "password") ? BC_AUTH_PASSWORD : !strcmp(m, "cast") ? BC_AUTH_CAST : BC_AUTH_TRANSIENT;
             o.auth_given = BC_TRUE;
         } else if (!strcmp(a, "--airplay1")) { o.airplay1 = BC_TRUE; o.auth_given = BC_TRUE; }
         else if (!strcmp(a, "--list")) o.list = BC_TRUE;

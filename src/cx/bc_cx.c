@@ -264,7 +264,8 @@ static void merge_manual(cx *x)
         r->raop_port = (uint16_t)x->man[i].port;
         r->airplay2 = x->man[i].kind <= 1;
         r->auth = x->man[i].kind == 0 ? BC_AUTH_PIN : x->man[i].kind == 1 ? BC_AUTH_TRANSIENT :
-                  x->man[i].kind == 2 ? BC_AUTH_NONE : BC_AUTH_PASSWORD;
+                  x->man[i].kind == 2 ? BC_AUTH_NONE : x->man[i].kind == 4 ? BC_AUTH_CAST : BC_AUTH_PASSWORD;
+        if (r->auth == BC_AUTH_CAST) r->cast_port = (uint16_t)x->man[i].port;
     }
 }
 

@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""A fake Google Cast receiver for the end-to-end test: TLS 1.2 on a port
+(self-signed certificate made by openssl), CASTV2 framing, LAUNCH of the
+Default Media Receiver, LOAD; then it fetches the stream URL the sender
+gave and the cover picture, and records the PCM it gets.
+  fake_cast.py --port P --cert C --key K --out out.pcm [--seconds S] [--silent-after S]"""
+import argparse, json, select, socket, ssl, struct, threading, time, urllib.request
+
+
+def varint(v):
+    out = b""
+    while v >= 0x80:
+        out += bytes([(v & 0x7F) | 0x80]); v >>= 7
+    return out + bytes([v])
+
+
+def msg(src, dst, ns, payload):
+    def s(f, b):
+        return varint(f << 3 | 2) + varint(len(b)) + b
+    m = b"\x08\x00" + s(2, src.encode()) + s(3, dst.encode()) + s(4, ns.encode()) + b"\x28\x00" + \
+        s(6, json.dumps(payload).encode())
+    return struct.pack(">I", len(m)) + m
+
+
+def parse(m):
+    off, out = 0, {}
+    while off < len(m):
+        tag = 0; sh = 0
+        while True:
+            b = m[off]; off += 1; tag |= (b & 0x7F) << sh; sh += 7
+            if not b & 0x80: break
+        if tag & 7 == 0:
+            while m[off] & 0x80: off += 1
+            off += 1
+        else:
+            ln = 0; sh = 0
+            while True:
+                b = m[off]; off += 1; ln |= (b & 0x7F) << sh; sh += 7
+                if not b & 0x80: break
+            out[tag >> 3] = m[off:off + ln]; off += ln
+    return out[2].decode(), out[3].decode(), out[4].decode(), json.loads(out[6].decode())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--cert", required=True)
+    ap.add_argument("--key", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--seconds", type=float, default=6, help="how long to record the stream")
+    ap.add_argument("--silent-after", type=float, default=0, help="stop answering after S s of streaming")
+    a = ap.parse_args()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    ctx.set_ciphers("ECDHE-RSA-CHACHA20-POLY1305")
+    ctx.load_cert_chain(a.cert, a.key)
+    ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    ls.bind(("127.0.0.1", a.port)); ls.listen(1)
+    print("ready", flush=True)
+    raw, _ = ls.accept()
+    c = ctx.wrap_socket(raw, server_side=True)
+    buf = b""
+    pcm = bytearray()
+    cover = {}
+    started = None
+    pings = 0
+
+    def fetch(url, base):
+        r = urllib.request.urlopen(url.replace("stream.wav", "cover.png"), timeout=5)
+        cover["len"] = len(r.read()); cover["type"] = r.headers.get("Content-Type")
+        s = urllib.request.urlopen(url, timeout=5)
+        hdr = s.read(44)
+        assert hdr[:4] == b"RIFF" and hdr[8:12] == b"WAVE", hdr
+        end = time.time() + a.seconds
+        while time.time() < end:
+            d = s.read(4096)
+            if not d: break
+            pcm.extend(d)
+        s.close()
+
+    t = None
+    while True:
+        if started and time.time() > started + a.seconds + 2:
+            break
+        r, _, _ = select.select([c], [], [], 0.2)
+        if not r:
+            continue
+        d = c.recv(65536)
+        if not d:
+            break
+        buf += d
+        while len(buf) >= 4 and len(buf) >= 4 + struct.unpack(">I", buf[:4])[0]:
+            n = struct.unpack(">I", buf[:4])[0]
+            src, dst, ns, p = parse(buf[4:4 + n]); buf = buf[4 + n:]
+            silent = a.silent_after and started and time.time() > started + a.silent_after
+            if silent:
+                continue
+            typ = p.get("type")
+            if typ == "PING":
+                pings += 1
+                c.sendall(msg(dst, src, ns, {"type": "PONG"}))
+            elif typ == "LAUNCH":
+                c.sendall(msg("receiver-0", src, "urn:x-cast:com.google.cast.receiver", {
+                    "type": "RECEIVER_STATUS", "requestId": p["requestId"], "status": {"applications": [{
+                        "appId": "CC1AD845", "displayName": "Default Media Receiver",
+                        "sessionId": "sess-1", "transportId": "transport-1"}]}}))
+            elif typ == "LOAD":
+                url = p["media"]["contentId"]
+                print("load", url, p["media"]["metadata"]["title"], flush=True)
+                c.sendall(msg("transport-1", src, "urn:x-cast:com.google.cast.media", {
+                    "type": "MEDIA_STATUS", "status": [{"playerState": "BUFFERING"}]}))
+                started = time.time()
+                t = threading.Thread(target=fetch, args=(url, None)); t.start()
+            elif typ == "STOP":
+                print("stop", flush=True)
+    if t: t.join()
+    with open(a.out, "wb") as f:
+        f.write(pcm)
+    print("bytes %d cover %s %s pings %d" % (len(pcm), cover.get("len"), cover.get("type"), pings), flush=True)
+
+
+if __name__ == "__main__":
+    main()

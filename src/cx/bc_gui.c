@@ -170,7 +170,7 @@ struct bc_gui {
     bc_gui_info info;
     bc_settings set_edit;           /* what the settings window shows */
     char unit_names[5][48];
-    const char *unit_labels[6], *timing_labels[3], *kind_labels[5];
+    const char *unit_labels[6], *timing_labels[3], *kind_labels[6];
     char status[160], pin_for[64], pair_text[120], pin_hint[2][100];
     WORD pin_hw, pin_hh;
     int pair_pct, mute_from;
@@ -400,6 +400,8 @@ static void kind_text(bc_gui *g, int i, char *out)
     const bc_mdns_receiver *r = &g->info.list[i];
     const char *k;
     if (!strcmp(r->model, "manual") || !strcmp(r->model, "address")) k = bc_str(MSG_KIND_FIXED);
+    else if (r->auth == BC_AUTH_CAST)   /* "Google TV Streamer", "Chromecast", an Android TV's model */
+        k = contains(r->model, "Chromecast") ? "Chromecast" : "Google Cast";
     else if (contains(r->model, "AppleTV")) k = bc_str(MSG_KIND_APPLETV);
     else if (contains(r->model, "AudioAccessory") || contains(r->model, "HomePod")) k = bc_str(MSG_KIND_HOMEPOD);
     else if (lower_starts(r->model, "mac") || lower_starts(r->model, "imac")) k = bc_str(MSG_KIND_MAC);
@@ -1036,7 +1038,8 @@ static void open_address(bc_gui *g)
     lw = (WORD)(maxlen(g, lab, 3) + 12);
     g->kind_labels[0] = bc_str(MSG_KIND_AUTO); g->kind_labels[1] = bc_str(MSG_KIND_CHOICE_ATV);
     g->kind_labels[2] = bc_str(MSG_KIND_CHOICE_AP1); g->kind_labels[3] = bc_str(MSG_KIND_CHOICE_AP1PW);
-    g->kind_labels[4] = NULL;
+    g->kind_labels[4] = "Google Cast";  /* a name, the same in every language */
+    g->kind_labels[5] = NULL;
     if (tlen(g, bc_str(MSG_ADDR_HINT)) + lw + 8 > w) w = (WORD)(tlen(g, bc_str(MSG_ADDR_HINT)) + lw + 8);
     gad = CreateContext(&g->addr.glist);
     ng_init(g, &ng, lw, top, (WORD)(w - lw), (WORD)(g->fh + 6), lab[0], G_A_NAME, PLACETEXT_LEFT);
@@ -2066,7 +2069,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             got = 1;
             break;
         case G_A_SAVE: {
-            static const int kinds[4] = { 1, 0, 2, 3 };       /* Automatic, Apple TV, AP1, AP1 password */
+            static const int kinds[5] = { 1, 0, 2, 3, 4 };    /* Automatic, Apple TV, AP1, AP1 password, Cast */
             ULONG k = 0;
             char *colon;
             a->act = BC_ACT_ADD_RECEIVER;
@@ -2077,7 +2080,8 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             if (colon) { *colon = 0; a->port = atoi(colon + 1); }
             if (!a->text[0]) strncpy(a->text, a->addr, sizeof a->text - 1);
             GT_GetGadgetAttrs(g->g_a_kind, g->addr.w, NULL, GTCY_Active, (ULONG)&k, TAG_DONE);
-            a->kind = kinds[k < 4 ? k : 0];
+            a->kind = kinds[k < 5 ? k : 0];
+            if (a->kind == 4 && !colon) a->port = 8009;
             close = BC_TRUE;
             got = 1;
             break;

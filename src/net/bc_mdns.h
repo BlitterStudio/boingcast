@@ -16,6 +16,7 @@
 
 #define BC_MDNS_RAOP    "_raop._tcp.local"
 #define BC_MDNS_AIRPLAY "_airplay._tcp.local"
+#define BC_MDNS_CAST    "_googlecast._tcp.local"
 
 #define BC_MDNS_NAME_MAX  256
 #define BC_MDNS_LABEL_MAX 64
@@ -65,6 +66,7 @@ typedef struct bc_mdns_receiver {
     char host[BC_MDNS_NAME_MAX];            /* "living-room.local" */
     uint32_t ip;                            /* 0 when no A record arrived */
     uint16_t raop_port, airplay_port;
+    uint16_t cast_port;                     /* a Google Cast receiver (auth BC_AUTH_CAST) */
     char model[BC_MDNS_LABEL_MAX];
     uint32_t features_lo, features_hi;
     uint32_t status_flags;
@@ -92,7 +94,7 @@ typedef struct bc_mdns_service {
 } bc_mdns_service;
 
 typedef struct bc_mdns_catalog {
-    bc_mdns_service raop[BC_MDNS_SERVICES], airplay[BC_MDNS_SERVICES];
+    bc_mdns_service raop[BC_MDNS_SERVICES], airplay[BC_MDNS_SERVICES], cast[BC_MDNS_SERVICES];
     struct { char name[BC_MDNS_NAME_MAX]; uint32_t ip; } hosts[BC_MDNS_HOSTS];
     int nhosts;
 } bc_mdns_catalog;

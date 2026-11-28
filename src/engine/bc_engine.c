@@ -35,7 +35,7 @@ struct bc_engine {
     int lag_n;
     int volume;
     char name[64], key[40], file[40];
-    bc_bool airplay2;
+    bc_bool airplay2, cast;
     uint8_t creds[BC_CREDS_MAX];
     bc_mdns_catalog cat;
 };
@@ -150,6 +150,7 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     strncpy(e->name, r.name ? r.name : "receiver", sizeof e->name - 1);
     e->name[sizeof e->name - 1] = 0;
     e->airplay2 = r.airplay2;
+    e->cast = r.auth == BC_AUTH_CAST;
     cl = e->env->store_get(e->env->ctx, e->key, e->creds, sizeof e->creds);
     if (cl > 0 && r.auth == BC_AUTH_TRANSIENT && !r.creds)
         r.auth = BC_AUTH_PIN;          /* paired before: an Apple TV, verify only */
@@ -308,7 +309,7 @@ void bc_engine_status(const bc_engine *e, char *out, size_t cap)
                 (unsigned long)(tot / 44100 / 60), (unsigned long)(tot / 44100 % 60), e->name);
     } else
         sprintf(m, "%s %.60s%s", names[e->state], e->name,
-                e->state == BC_ENG_STREAMING ? (e->airplay2 ? " (AirPlay 2)" : " (AirPlay 1)") : "");
+                e->state == BC_ENG_STREAMING ? (e->cast ? " (Google Cast)" : e->airplay2 ? " (AirPlay 2)" : " (AirPlay 1)") : "");
     if (!cap) return;
     strncpy(out, m, cap - 1);
     out[cap - 1] = 0;

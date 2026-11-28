@@ -1,19 +1,41 @@
 #!/bin/sh
 # End-to-end over real sockets: boingcast-pc plays a WAV to the Python fake
 # receiver, which records what it decodes; the PCM must match bit for bit.
-#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone asleep)
+#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone asleep cast)
 # lossy: every 10th audio send fails in the host; the CLI must report them.
 # slow: audio sends are held to ~80/s (125 needed); the CLI must give up with
 # "too slow" instead of streaming silence.
 set -eu
 BIN=$1; shift
-MODES=${*:-ap1 transient byname lossy slow gone asleep}
+MODES=${*:-ap1 transient byname lossy slow gone asleep cast}
 DIR=$(mktemp -d)
 HERE=$(dirname "$0")
 python3 -I "$HERE/make_wav.py" "$DIR/in.wav" "$DIR/in.pcm"
 PORT=17000
 for m in $MODES; do
     PORT=$((PORT + 1))
+    if [ "$m" = cast ]; then
+        # Google Cast: TLS + CASTV2 to a fake receiver, which fetches the
+        # HTTP stream and the cover; the PCM must match the WAV bit for bit
+        openssl req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 1 -subj /CN=fake 2>/dev/null
+        python3 -I "$HERE/fake_cast.py" --port $PORT --cert "$DIR/c.pem" --key "$DIR/k.pem" --out "$DIR/cast.pcm" --seconds 3 > "$DIR/cast.log" 2>&1 &
+        RX=$!
+        i=0; while ! grep -q ready "$DIR/cast.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        BOINGCAST_STORE="$DIR/store" "$BIN" --auth cast --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/cast.cli" 2>&1 || true
+        wait $RX || true
+        grep -q "cover [0-9]* image/png" "$DIR/cast.log" || { echo "cast: no cover"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
+        python3 -I - "$DIR/in.wav" "$DIR/cast.pcm" <<'PY' || { cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
+import sys, wave
+w = wave.open(sys.argv[1]); src = w.readframes(w.getnframes())
+got = open(sys.argv[2], "rb").read()
+i = next((k for k in range(0, len(got), 4) if got[k:k + 4] != bytes(4)), None)
+assert i is not None and len(got) - i > 100000, "too little audio"
+n = min(len(got) - i, len(src))
+assert got[i:i + n] == src[:n], "PCM differs"
+print("cast: ok (%d bytes, %d frames of leading silence)" % (n, i // 4))
+PY
+        continue
+    fi
     case $m in byname|lossy|slow|gone|asleep) RXMODE=transient ;; *) RXMODE=$m ;; esac
     GONE=""; [ "$m" = gone ] && GONE="--gone-after 2 --timeout 40"
     [ "$m" = asleep ] && GONE="--asleep-after 7 --timeout 40"
