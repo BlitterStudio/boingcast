@@ -507,3 +507,7 @@ MSG_ERR_SESSION_REFUSED
 Vastaanotin hylkäsi istunnon. Napsauta Macissa AirPlay-ilmoituksen Hyväksy-painiketta.
 ; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
+MSG_AE_GOOGLE
+Google Cast ja Chromecast ovat Google LLC:n tavaramerkkejä.
+; Google Cast and Chromecast are trademarks of Google LLC.
+;

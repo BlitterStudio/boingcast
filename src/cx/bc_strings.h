@@ -128,7 +128,8 @@
 #define MSG_AE_CAST 124
 #define MSG_AE_AMIGUS 125
 #define MSG_ERR_SESSION_REFUSED 126
-#define BC_MSG_COUNT 127
+#define MSG_AE_GOOGLE 127
+#define BC_MSG_COUNT 128
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -259,6 +260,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)",
     "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)",
     "The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).",
+    "Google Cast and Chromecast are trademarks of Google LLC.",
 };
 #endif
 

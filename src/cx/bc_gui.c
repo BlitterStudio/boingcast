@@ -1490,8 +1490,8 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "  ed25519 (zlib), poly1305-donna");
         add_line(g, &n, "");
         {                               /* one paragraph, wrapped to the window */
-            char para[170];
-            sprintf(para, "%.80s %.80s", bc_str(MSG_AE_APPLE), bc_str(MSG_AE_APPLE2));
+            char para[250];
+            sprintf(para, "%.80s %.80s %.80s", bc_str(MSG_AE_APPLE), bc_str(MSG_AE_APPLE2), bc_str(MSG_AE_GOOGLE));
             add_para(g, &n, para);
         }
         break;

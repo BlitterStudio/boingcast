@@ -507,3 +507,7 @@ MSG_ERR_SESSION_REFUSED
 Ο δέκτης απέρριψε τη σύνδεση. Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay (ρωτά κάθε φορά).
 ; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
+MSG_AE_GOOGLE
+Τα Google Cast και Chromecast είναι εμπορικά σήματα της Google LLC.
+; Google Cast and Chromecast are trademarks of Google LLC.
+;

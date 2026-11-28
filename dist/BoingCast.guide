@@ -26,6 +26,7 @@
 
   @{b}Playing@{ub}
   @{" Players            " link Players}  AHI, HippoPlayer, files, AirPods
+  @{" Google Cast        " link Cast}  Chromecast and Google TV
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
   @{" PowerPC            " link PowerPC}  BlizzardPPC and CyberStorm PPC
 
@@ -41,11 +42,11 @@ In every BoingCast window, the @{b}Help@{ub} key opens the page about that windo
 @endnode
 
 @node Intro "Introduction"
-BoingCast is a commodity. It puts a small button with a checkered ball into the Workbench screen's title bar. Click it, pick a receiver (Apple TV, HomePod, a Mac, an AirPlay 2 speaker), and everything an AHI program plays to the audio mode "BoingCast: 44.1 kHz 16 bit stereo" comes out of that receiver.
+BoingCast is a commodity. It puts a small button with a checkered ball into the Workbench screen's title bar. Click it, pick a receiver (Apple TV, HomePod, a Mac, an AirPlay 2 speaker, a Chromecast or a Google TV), and everything an AHI program plays to the audio mode "BoingCast: 44.1 kHz 16 bit stereo" comes out of that receiver.
 
 The rings next to the ball show the state: one lit ring when ready, two while connecting or pairing, three while streaming, a cross after an error.
 
-The sound arrives about two seconds late. That is how AirPlay works (the receiver buffers), and it is fine for music, but not for games or for video.
+The sound arrives about two seconds late. That is how AirPlay works (the receiver buffers), and it is fine for music, but not for games or for video. Google Cast receivers buffer as well.
 
 Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @endnode
@@ -87,11 +88,11 @@ The slider sets the receiver's volume. "Disconnect" ends the stream.
 @node Window "Main window"
 Open it with the ball in the title bar, the hotkey (ctrl alt b), "BoingCast..." in the Workbench Tools menu, or a double-click on the Workbench icon.
 
-@{b}List:@{ub} the receivers found, with their kind to the right (Apple TV, HomePod, Mac, AirPlay 2, AirPlay 1; "paired" when a code is stored, "added by hand" for your own entries). Click to select, double-click to connect. Return connects to the selected one. The receiver in use is marked.
+@{b}List:@{ub} the receivers found, with their kind to the right (Apple TV, HomePod, Mac, AirPlay 2, AirPlay 1, Google Cast, Chromecast; "paired" when a code is stored, "added by hand" for your own entries). Click to select, double-click to connect. Return connects to the selected one. The receiver in use is marked.
 
 @{b}Connect / Disconnect:@{ub} start and end the stream.
 
-@{b}Search:@{ub} looks for receivers again (two seconds).
+@{b}Search:@{ub} looks for receivers again (two seconds). The list does not refresh by itself: after switching a receiver on, click Search.
 
 @{b}Add...:@{ub} @{"a receiver by its address" link Add}.
 
@@ -161,6 +162,8 @@ The first time you connect to an Apple TV, it shows a four-digit code on the tel
 
 BoingCast keeps the pairing in ENVARC:BoingCast/, so the next connection needs no code. "Forget pairing" in the Receivers menu deletes it for one receiver, "Forget all pairings..." in the settings for all.
 
+@{"Google Cast" link Cast} receivers need no pairing at all.
+
 A HomePod and a Mac need no code, but calculate at every connection; a bar shows the progress. "Cancel" stops it.
 
 A Mac also asks on its own screen to accept every connection. A Mac asks for a code when its AirPlay Receiver is set to "Current User" or uses a password: see @{"Problems" link Problems}.
@@ -206,6 +209,16 @@ BoingCast streams what a program plays through AHI to the BoingCast audio mode.
 @{b}AirPods:@{ub} pair them with the Apple TV (Settings, Remotes and Devices, Bluetooth) and stream to the Apple TV: the Amiga plays in your ears.
 
 @{b}Not possible:@{ub} programs that write to Paula directly (most games and demos), and sound a card mixes in its own hardware. They never pass through AHI.
+@endnode
+
+@node Cast "Google Cast"
+Besides AirPlay, BoingCast plays to Google Cast receivers: a Chromecast, a Google TV or an Android TV with Chromecast built in. They appear in the list as "Google Cast" or "Chromecast". When a device offers both AirPlay and Google Cast under one name, the Cast entry gets "(Cast)" after the name.
+
+There is nothing to pair. Double-click the receiver; it starts Google's media player, which shows the BoingCast picture and "Amiga is playing" while the sound runs.
+
+The receiver fetches the sound from the Amiga: BoingCast serves it from a small HTTP server of its own, as uncompressed 44.1 kHz 16-bit stereo (about 180 KB/s). Nothing needs to be set up for that, but a firewall on the Amiga must let the receiver in.
+
+Volume, Disconnect and the ARexx commands work as with AirPlay.
 @endnode
 
 @node Mirror "Mirror mode"
@@ -336,6 +349,10 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}A Mac waits for "Accept" ("did not start the session"):@{ub} a Mac shows "... wants to AirPlay to this Mac" at every connection from a device that is not signed in to the same Apple Account, and that is every Amiga. Click "Accept" on the Mac within 30 seconds. If it was too late, choose "Retry" and click "Accept".
 
+@{b}"The receiver turned down the session":@{ub} pairing went through, but the receiver said no to the stream. On a Mac this means "Decline" was clicked, or the message was missed: choose "Retry" and click "Accept". If no message appeared on the Mac at all, switch its AirPlay Receiver off and on.
+
+@{b}A receiver is missing from the list:@{ub} it was switched on or woke up after the last search. Click Search.
+
 @{b}A Mac no longer answers ("Timed out waiting for the device"):@{ub} its AirPlay receiver can hang after a session. On the Mac, switch "AirPlay Receiver" off and on (System Settings, General, AirDrop & Handoff), then connect again.
 
 @{b}A Mac asks for a code:@{ub} with "Allow AirPlay for: Current User" (or a password) a Mac shows a code like an Apple TV. Type it soon: the Mac drops it after a short time. With "Anyone on the same network" it connects without a code.
@@ -364,7 +381,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @node Legal "Legal"
 BoingCast (c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
 
-BoingCast is not affiliated with, authorized or endorsed by Apple Inc. AirPlay, AirPods, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc., used only to describe compatibility.
+BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google LLC. AirPlay, AirPods, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.; Google Cast, Chromecast, Google TV and Android TV are trademarks of Google LLC. They are used only to describe compatibility.
 @endnode
 
 @node Index "Index"
@@ -379,6 +396,7 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. AirPlay, 
   @{" Errors              " link Problems}
   @{" Files, WAV          " link Players}
   @{" Forget pairing      " link Pairing}
+  @{" Google Cast         " link Cast}
   @{" HippoPlayer         " link Players}
   @{" Hotkey              " link Settings}
   @{" Installation        " link Install}

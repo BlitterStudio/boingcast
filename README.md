@@ -30,6 +30,9 @@ program plays comes out of that receiver.
   (on the Apple TV: Settings, Remotes and Devices, Bluetooth). Then send
   BoingCast to the Apple TV, and the Amiga plays in your ears while you sit
   at the machine, without a cable and without waking anyone.
+- **Amiga sound on the TV.** A Chromecast, or a Google TV / Android TV
+  with Chromecast built in, plays it over Google Cast. No pairing; the TV
+  shows the BoingCast picture while the Amiga plays.
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
@@ -50,12 +53,13 @@ program plays comes out of that receiver.
   the title-bar button, the Workbench icon, the hotkey, the sound card for
   mirror mode (listed by name, or the AmiGUS directly), its timing and fine
   tuning, Save / Use / Cancel.
-- **Finds receivers by itself** over mDNS. On TCP/IP stacks without
-  multicast, you add them by address.
+- **Finds receivers by itself** over mDNS: AirPlay and Google Cast. *Search*
+  looks again, for example after a receiver was switched on. On TCP/IP
+  stacks without multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
   remembers it. HomePod and Mac connect without a code (a Mac asks
-  on its screen to accept each connection). *Forget pairing* in
-  the menu starts over.
+  on its screen to accept each connection), Google Cast receivers too.
+  *Forget pairing* in the menu starts over.
 - **Notices when the receiver goes away**, for example an Apple TV that
   went to sleep, and offers to connect again.
 - **Lossless.** ALAC at 44.1 kHz, 16 bit, stereo, encrypted as AirPlay 2
@@ -123,6 +127,10 @@ To remove it, run **Install** again and choose *Remove*.
 
 The first time you pick an Apple TV, it shows a four-digit code. Type it into
 the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
+
+A Mac shows "... wants to AirPlay to this Mac" at every connection: click
+*Accept* there within 30 seconds. A receiver that is missing from the list
+(switched on later, or woken up) appears after *Search*.
 
 ### Example: HippoPlayer
 
@@ -197,6 +205,11 @@ vectors. On a PowerPC card under WarpOS, the same C code, built with a
 PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 `make test-ppc` runs that block under qemu-ppc against the C reference.
 
+Google Cast takes another road. BoingCast talks CASTV2 to the receiver over
+TLS, starts Google's Default Media Receiver and points it at a small HTTP
+server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
+WAV stream, paced to the Amiga's clock, together with the cover picture.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf (Akustikrausch).
@@ -208,5 +221,6 @@ for interoperability with your own devices.
 
 BoingCast is not affiliated with, authorized or endorsed by Apple Inc.
 AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.,
-named only to describe compatibility. Amiga is a trademark of its respective
+named only to describe compatibility. Google Cast, Chromecast, Google TV
+and Android TV are trademarks of Google LLC. Amiga is a trademark of its respective
 owner.

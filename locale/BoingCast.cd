@@ -379,3 +379,6 @@ AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED (126//120)
 The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+;
+MSG_AE_GOOGLE (127//80)
+Google Cast and Chromecast are trademarks of Google LLC.

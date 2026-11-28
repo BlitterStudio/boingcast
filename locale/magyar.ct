@@ -507,3 +507,7 @@ MSG_ERR_SESSION_REFUSED
 A vevő elutasította a munkamenetet. Macen kattintson az AirPlay-üzenetben az Elfogadás gombra.
 ; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
+MSG_AE_GOOGLE
+A Google Cast és a Chromecast a Google LLC védjegyei.
+; Google Cast and Chromecast are trademarks of Google LLC.
+;

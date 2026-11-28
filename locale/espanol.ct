@@ -507,3 +507,7 @@ MSG_ERR_SESSION_REFUSED
 El receptor rechazó la sesión. En un Mac, pulse Aceptar en el aviso de AirPlay (pregunta cada vez).
 ; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
+MSG_AE_GOOGLE
+Google Cast y Chromecast son marcas de Google LLC.
+; Google Cast and Chromecast are trademarks of Google LLC.
+;
