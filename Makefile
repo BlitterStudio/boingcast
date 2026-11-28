@@ -105,9 +105,9 @@ $(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_
 
 # The main act, the CLI for AmigaOS: needs the NDK 3.2 includes (with the
 # Roadshow SDK), kept outside the repository (NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)

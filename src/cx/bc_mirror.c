@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "bc_mirror.h"
+#include "bc_offload.h"
 #include "../audio/bc_mirror_core.h"
 
 #define RATE        44100UL
@@ -93,6 +94,9 @@ struct bc_mirror {
     struct AHIRequest *req[2];
     struct AHIRequest *link;
     bc_bool busy[2], device_open;
+    int unit;
+    LONG open_rc;                   /* OpenDevice's answer, from the helper */
+    bc_bool opening, closing, failed;   /* opening: the helper is still in OpenDevice */
     WORD *buf[2];
     uint32_t tmp[CHUNK];
     /* AmiGUS */
@@ -137,8 +141,37 @@ static void ahi_send(bc_mirror *m, int i)
     m->busy[i] = BC_TRUE;
 }
 
-/* two buffers, a port, and ahi.device opened on the unit with request 0;
- * request 1 is its clone. On failure ahi_close tidies whatever got built. */
+/* OpenDevice runs in a helper process (bc_offload): the unit's driver may
+ * put up a requester in there (an AmiGUS that ProTracker holds), and the
+ * stream must not wait for that click. */
+static void ahi_open_work(void *arg)
+{
+    bc_mirror *m = (bc_mirror *)arg;
+    m->open_rc = OpenDevice((STRPTR)AHINAME, (ULONG)m->unit, (struct IORequest *)m->req[0], 0);
+}
+
+static void ahi_free(bc_mirror *m);
+
+/* back on the main task: clone request 1, or note why it failed; a mirror
+ * closed in the meantime is freed here */
+static void ahi_open_done(void *arg)
+{
+    bc_mirror *m = (bc_mirror *)arg;
+    m->opening = BC_FALSE;
+    if (m->open_rc == 0) {
+        m->device_open = BC_TRUE;
+        m->req[1] = (struct AHIRequest *)AllocVec(sizeof(struct AHIRequest), MEMF_PUBLIC);
+        if (m->req[1]) CopyMem(m->req[0], m->req[1], sizeof(struct AHIRequest));
+        else { strcpy(mirror_err, "out of memory"); m->failed = BC_TRUE; }
+    } else {
+        strcpy(mirror_err, "AHI unit not available");
+        m->failed = BC_TRUE;
+    }
+    if (m->closing) ahi_free(m);
+}
+
+/* two buffers, a port and request 0; ahi.device is then opened on the unit
+ * in the background (above). On failure ahi_close tidies whatever got built. */
 static bc_bool ahi_open(bc_mirror *m, int unit)
 {
     m->buf[0] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
@@ -148,15 +181,13 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
     m->req[0] = (struct AHIRequest *)CreateIORequest(m->port, sizeof(struct AHIRequest));
     if (!m->req[0]) return BC_FALSE;
     m->req[0]->ahir_Version = 4;
-    if (OpenDevice((STRPTR)AHINAME, (ULONG)unit, (struct IORequest *)m->req[0], 0)) {
-        strcpy(mirror_err, "AHI unit not available");
-        return BC_FALSE;
-    }
-    m->device_open = BC_TRUE;
-    m->req[1] = (struct AHIRequest *)AllocVec(sizeof(struct AHIRequest), MEMF_PUBLIC);
-    if (!m->req[1]) return BC_FALSE;
-    CopyMem(m->req[0], m->req[1], sizeof(struct AHIRequest));
-    return BC_TRUE;
+    m->unit = unit;
+    m->opening = BC_TRUE;
+    if (bc_offload_run(ahi_open_work, ahi_open_done, m)) return BC_TRUE;
+    m->opening = BC_FALSE;                      /* no helper: open it here after all */
+    ahi_open_work(m);
+    ahi_open_done(m);
+    return !m->failed;
 }
 
 /* the double-buffer ping-pong: both idle, start both once the ring holds
@@ -164,6 +195,7 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
 static void ahi_poll(bc_mirror *m)
 {
     int i;
+    if (!m->device_open || !m->req[1]) return;  /* still opening, or it failed */
     if (!m->busy[0] && !m->busy[1]) {
         m->link = NULL;
         if (bc_ring_fill(&m->c.ring) < m->c.target) return;
@@ -335,11 +367,25 @@ void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG 
     *underruns = m->c.underruns;
 }
 
+/* the AHI side and the mirror itself, gone */
+static void ahi_free(bc_mirror *m)
+{
+    ahi_close(m);
+    if (m->store) FreeVec(m->store);
+    FreeVec(m);
+}
+
+bc_bool bc_mirror_failed(const bc_mirror *m) { return m && m->failed; }
+
 void bc_mirror_close(bc_mirror *m)
 {
     if (!m) return;
-    if (m->kind == BC_MIRROR_AMIGUS) ag_close(m);
-    else ahi_close(m);
+    if (m->kind != BC_MIRROR_AMIGUS) {
+        if (m->opening) m->closing = BC_TRUE;   /* the helper is still in OpenDevice: freed when it is back */
+        else ahi_free(m);
+        return;
+    }
+    ag_close(m);
     if (m->store) FreeVec(m->store);
     FreeVec(m);
 }

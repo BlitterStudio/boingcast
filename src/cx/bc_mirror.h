@@ -20,6 +20,9 @@ typedef struct bc_mirror bc_mirror;
  * bc_mirror_error() says why. */
 bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms);
 void bc_mirror_close(bc_mirror *m);
+/* An AHI unit opens in the background; TRUE once that failed (then
+ * bc_mirror_error() says why). */
+bc_bool bc_mirror_failed(const bc_mirror *m);
 const char *bc_mirror_error(void);
 /* Change the fine tuning while it plays: takes effect at once. */
 void bc_mirror_set_offset(bc_mirror *m, int offset_ms);

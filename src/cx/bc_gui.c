@@ -51,6 +51,7 @@
 #include <stdlib.h>
 
 #include "bc_gui.h"
+#include "bc_offload.h"
 #include "bc_mirror.h"
 
 /* amigus.library FindCard (LVO -30): is there a card to offer in the settings? */
@@ -1168,6 +1169,71 @@ void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail) { error_req(g
 
 /* ------------------------------------------------------------ settings */
 
+/* The AHI mode names of units 0..3 are asked in a helper process
+ * (bc_offload): ahi.device asks the driver, and a driver may put up a
+ * requester right there ("AmiGUS.audio: Error 257" while ProTracker holds
+ * the card). On the main task that would stop the stream until someone
+ * clicks. Until the answer is in, the cycle shows plain "Unit n". */
+static struct { ULONG mode[4]; char name[4][40]; } ahi_q;  /* the helper's in and out */
+static char ahi_names[4][40];           /* the last answer */
+static bc_bool ahi_asking, ahi_known;
+static bc_gui *ahi_gui;
+
+static void ahi_names_work(void *unused)
+{
+    struct MsgPort *mp = CreateMsgPort();
+    struct AHIRequest *io = mp ? (struct AHIRequest *)CreateIORequest(mp, sizeof *io) : NULL;
+    int u;
+    (void)unused;
+    if (io && OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)io, 0) == 0) {
+        struct Library *ahi = (struct Library *)io->ahir_Std.io_Device;
+        for (u = 0; u < 4; u++) {
+            struct TagItem t[3];
+            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)ahi_q.name[u];
+            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof ahi_q.name[u];
+            t[2].ti_Tag = TAG_DONE;
+            if (ahi_q.mode[u]) bc_ahi_attrs(ahi, ahi_q.mode[u], NULL, t);
+        }
+        CloseDevice((struct IORequest *)io);
+    }
+    if (io) DeleteIORequest((struct IORequest *)io);
+    if (mp) DeleteMsgPort(mp);
+}
+
+/* "Unit 1: AmiGUS: Fast 16 bit stereo" from the last answer */
+static void unit_labels_fill(bc_gui *g)
+{
+    int u;
+    for (u = 0; u < 4; u++) {
+        char name[40];
+        sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
+        strcpy(name, ahi_names[u]);
+        if (name[0]) {                      /* "AmiGUS: Fast 16 bit stereo" is enough */
+            char *cut = strstr(name, " - ");
+            if (cut) *cut = 0;
+            strcat(g->unit_names[u + 1], ": ");
+            strncat(g->unit_names[u + 1], name, 28);
+        }
+    }
+}
+
+/* back on the main task: keep the answer, and show it if the settings are open */
+static void ahi_names_done(void *unused)
+{
+    bc_gui *g = ahi_gui;
+    (void)unused;
+    memcpy(ahi_names, ahi_q.name, sizeof ahi_names);
+    ahi_asking = BC_FALSE;
+    ahi_known = BC_TRUE;
+    if (g && g->set.w && g->g_s[4]) {
+        ULONG v = 0;
+        GT_GetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
+        unit_labels_fill(g);
+        GT_SetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Labels, (ULONG)g->unit_labels,
+                          GTCY_Active, v, TAG_DONE);
+    }
+}
+
 /* AHI units 0..3 with the mode each is set to (ENV:Sys/ahi.prefs, names
  * from ahi.device), so nobody has to guess unit numbers. The prefs file is
  * walked as IFF by hand: FORM header, then chunks, AHIU holding the unit
@@ -1180,8 +1246,6 @@ static void unit_names(bc_gui *g)
     int u;
     static UBYTE buf[1024];
     LONG n = 0;
-    struct MsgPort *mp;
-    struct AHIRequest *io = NULL;
     f = Open((STRPTR)"ENV:Sys/ahi.prefs", MODE_OLDFILE);
     if (f) { n = Read(f, buf, sizeof buf); Close(f); }
     if (n > 12 && !memcmp(buf, "FORM", 4)) {
@@ -1198,32 +1262,13 @@ static void unit_names(bc_gui *g)
             p += 8 + (LONG)((len + 1) & ~1UL);
         }
     }
-    mp = CreateMsgPort();
-    if (mp) io = (struct AHIRequest *)CreateIORequest(mp, sizeof *io);
-    if (io && OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)io, 0) == 0) {
-        struct Library *ahi = (struct Library *)io->ahir_Std.io_Device;
-        for (u = 0; u < 4; u++) {
-            char name[40];
-            struct TagItem t[3];
-            name[0] = 0;
-            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)name;
-            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof name;
-            t[2].ti_Tag = TAG_DONE;
-            if (mode[u]) bc_ahi_attrs(ahi, mode[u], NULL, t);
-            sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
-            if (name[0]) {                      /* "AmiGUS: Fast 16 bit stereo" is enough */
-                char *cut = strstr(name, " - ");
-                if (cut) *cut = 0;
-                strcat(g->unit_names[u + 1], ": ");
-                strncat(g->unit_names[u + 1], name, 28);
-            }
-        }
-        CloseDevice((struct IORequest *)io);
-    } else {
-        for (u = 0; u < 4; u++) sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
+    if (!ahi_asking && (memcmp(mode, ahi_q.mode, sizeof mode) || !ahi_known)) {
+        memcpy(ahi_q.mode, mode, sizeof mode);  /* ask in the background: see ahi_names_work */
+        memset(ahi_q.name, 0, sizeof ahi_q.name);
+        ahi_gui = g;
+        if (bc_offload_run(ahi_names_work, ahi_names_done, NULL)) ahi_asking = BC_TRUE;
     }
-    if (io) DeleteIORequest((struct IORequest *)io);
-    if (mp) DeleteMsgPort(mp);
+    unit_labels_fill(g);
     strcpy(g->unit_names[0], bc_str(MSG_SET_OFF));
     for (u = 0; u < 5; u++) g->unit_labels[u] = g->unit_names[u];
     g->unit_labels[5] = NULL;

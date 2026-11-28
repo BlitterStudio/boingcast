@@ -48,6 +48,7 @@
 #include "bc_cx.h"
 #include "bc_gui.h"
 #include "bc_mirror.h"
+#include "bc_offload.h"
 #include "../crypto/bc_dispatch.h"
 #include "../crypto/bc_hash.h"
 #include "bc_strings.h"
@@ -338,6 +339,10 @@ static void mirror_check(cx *x)
 {
     bc_bool want = x->mirror_on && x->local_unit >= 0 && x->eng &&
                    bc_engine_state_of(x->eng) == BC_ENG_STREAMING;
+    if (x->mirror && bc_mirror_failed(x->mirror)) {   /* the AHI unit would not open */
+        mirror_down(x);
+        x->mirror_failed = BC_TRUE;
+    }
     if (want && !x->mirror && !x->mirror_failed) {
         x->mirror = bc_mirror_open(x->local_unit, x->local_sync, x->set.local_offset);
         if (x->mirror) bc_host_publish_mirror(x->h, bc_mirror_ring(x->mirror));
@@ -1029,6 +1034,7 @@ int bc_cx_run(int argc, char **argv)
         if (strcmp(x.set.hotkey, x.hotkey)) set_hotkey(&x, x.set.hotkey);
         strcpy(x.set.hotkey, x.hotkey);
     }
+    bc_offload_init();                  /* before anything that may need a helper */
     x.gui = bc_gui_open(x.set.button);
     if (x.gui && x.set.appicon) bc_gui_appicon(x.gui, BC_TRUE);
     gui_info(&x);
@@ -1048,7 +1054,7 @@ int bc_cx_run(int argc, char **argv)
         bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
                                  (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0) |
                                  (x.gui ? bc_gui_signals(x.gui) : 0) |
-                                 bc_mirror_signal(x.mirror));
+                                 bc_mirror_signal(x.mirror) | bc_offload_signal());
         if (x.eng) {
             if (bc_engine_poll(x.eng, 20000)) break;
         } else if (bc_host_poll(x.h, 500000)) {
@@ -1059,6 +1065,7 @@ int bc_cx_run(int argc, char **argv)
         if (x.rexx) handle_rexx(&x);
         while (x.gui && bc_gui_handle(x.gui, &ga))
             gui_action(&x, &ga);
+        bc_offload_poll();              /* helpers that came back (AHI opens, unit names) */
         mirror_check(&x);
         bc_mirror_poll(x.mirror);
         /* the list stays fresh while someone looks at it: a search every
@@ -1097,6 +1104,7 @@ int bc_cx_run(int argc, char **argv)
         }
     }
     engine_down(&x);
+    bc_offload_exit();                  /* a helper may still sit in a driver requester */
     if (x.gui) bc_gui_close(x.gui);
     bc_host_close(x.h);
 out_ports:
