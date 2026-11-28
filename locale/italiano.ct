@@ -440,8 +440,8 @@ BoingCast trova da solo porta e abbinamento.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-È acceso? Su un Mac spegni e riaccendi il ricevitore AirPlay.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+È acceso? Su un Mac fai clic su Accetta nell'avviso AirPlay (lo chiede ogni volta).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Dimenticare tutti gli abbinamenti salvati?\nGli Apple TV chiederanno di nuovo un codice.

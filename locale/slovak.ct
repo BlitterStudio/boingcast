@@ -440,8 +440,8 @@ Port a párovanie zistí BoingCast sám.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Je zapnutý? Na Macu vypnite a znova zapnite prijímač AirPlay.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Je zapnutý? Na Macu kliknite v hlásení AirPlay na Prijať (pýta sa zakaždým).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Zabudnúť všetky uložené párovania?\nApple TV sa potom znova opýtajú na kód.

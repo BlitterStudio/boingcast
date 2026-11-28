@@ -440,8 +440,8 @@ Port og parring finder BoingCast selv ud af.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Er den tændt? Sluk og tænd AirPlay-modtageren på Mac'en.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Er den tændt? Klik på Accepter i AirPlay-beskeden på Mac'en (den spørger hver gang).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Glem alle gemte parringer?\nApple TV beder så om en kode igen.

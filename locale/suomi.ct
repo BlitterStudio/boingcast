@@ -440,8 +440,8 @@ BoingCast selvittää portin ja parituksen itse.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Onko se päällä? Kytke Macissa AirPlay-vastaanotin pois ja takaisin päälle.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Onko se päällä? Napsauta Macissa AirPlay-ilmoituksen Hyväksy-painiketta (kysyy joka kerta).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Unohdetaanko kaikki tallennetut paritukset?\nApple TV:t kysyvät koodia uudelleen.

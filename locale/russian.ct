@@ -440,8 +440,8 @@ MSG_ADDR_HINT
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Он включён? На Mac выключите и снова включите приёмник AirPlay.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Он включён? На Mac нажмите "Принять" в сообщении AirPlay (спрашивает каждый раз).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Забыть все сохранённые сопряжения?\nApple TV снова запросят код.

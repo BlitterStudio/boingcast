@@ -53,7 +53,8 @@ program plays comes out of that receiver.
 - **Finds receivers by itself** over mDNS. On TCP/IP stacks without
   multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
-  remembers it. HomePod and Mac connect without a code. *Forget pairing* in
+  remembers it. HomePod and Mac connect without a code (a Mac asks
+  on its screen to accept each connection). *Forget pairing* in
   the menu starts over.
 - **Notices when the receiver goes away**, for example an Apple TV that
   went to sleep, and offers to connect again.

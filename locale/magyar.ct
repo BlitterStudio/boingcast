@@ -440,8 +440,8 @@ A portot és a párosítást a BoingCast maga deríti ki.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Be van kapcsolva? Macen kapcsolja ki, majd be az AirPlay-vevőt.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Be van kapcsolva? Macen kattintson az AirPlay-üzenetben az Elfogadás gombra (mindig kérdez).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Elfelejti az összes mentett párosítást?\nAz Apple TV-k újra kódot kérnek majd.

@@ -440,8 +440,8 @@ Port und Kopplung findet BoingCast selbst heraus.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Ist er eingeschaltet? Am Mac den AirPlay-Empfänger aus- und einschalten.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Ist er eingeschaltet? Am Mac in der AirPlay-Meldung auf Akzeptieren klicken (fragt jedes Mal).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Alle gespeicherten Kopplungen löschen?\nApple TVs fragen dann wieder nach einem Code.

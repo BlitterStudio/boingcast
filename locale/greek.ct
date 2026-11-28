@@ -440,8 +440,8 @@ MSG_ADDR_HINT
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Είναι αναμμένο; Σε Mac απενεργοποιήστε και ενεργοποιήστε τον δέκτη AirPlay.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Είναι αναμμένο; Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay (ρωτά κάθε φορά).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Διαγραφή όλων των αποθηκευμένων συζεύξεων;\nΤα Apple TV θα ζητήσουν ξανά κωδικό.

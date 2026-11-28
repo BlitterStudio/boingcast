@@ -440,8 +440,8 @@ BoingCast port ve eşlemeyi kendisi bulur.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Açık mı? Mac'te AirPlay Alıcısı'nı kapatıp yeniden açın.
-; Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Açık mı? Mac'te AirPlay bildiriminde Kabul Et'e tıklayın (her seferinde sorar).
+; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK
 Kayıtlı tüm eşlemeler unutulsun mu?\nApple TV'ler yeniden kod isteyecek.

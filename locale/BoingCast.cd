@@ -329,7 +329,7 @@ MSG_ADDR_HINT (109//80)
 Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT (110//120)
-Is it switched on? On a Mac, switch the AirPlay Receiver off and on.
+Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
 ;
 MSG_FORGET_ASK (111//120)
 Forget all stored pairings?

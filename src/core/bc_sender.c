@@ -40,6 +40,11 @@
 #define MAX_PKT_TICK    16         /* catch-up cap per tick, as the C++ sender */
 #define HANDSHAKE_US    10000000UL
 #define PIN_WAIT_US     180000000UL
+/* The session SETUP waits for a human: a Mac's AirPlay receiver puts up
+ * "... wants to AirPlay to this Mac" for every sender that is not on the
+ * same Apple Account (so: every Amiga, every time) and stays silent until
+ * someone clicks Accept. 10 s is not enough to walk over to the Mac. */
+#define SESSION_WAIT_US 30000000UL
 #define FEEDBACK_AP1_US 25000000UL
 #define FEEDBACK_AP2_US 2000000UL
 #define TIMING_GONE_US  15000000UL     /* no timing request for this long: the receiver is gone */
@@ -1221,6 +1226,7 @@ static void ap2_setup_session(bc_sender *s)
     s->stage = ST_AP2_SESSION;
     uri(s, u, sizeof u);
     send_ap2(s, "SETUP", u, "application/x-apple-binary-plist", s->body, n);
+    s->t[T_TIMEOUT].due = now_us(s) + SESSION_WAIT_US;
 }
 
 /* RECORD comes before the stream SETUP: the owntone order. */
@@ -2094,7 +2100,11 @@ void bc_sender_tick(bc_sender *s)
                 sb_s(&b, "handshake TIMEOUT, state="); sb_u(&b, (uint32_t)s->state);
                 sb_s(&b, " pairStage="); sb_u(&b, (uint32_t)s->stage);
                 logf_(s, BC_LOG_WARN, "AirPlay ", m);
-                fail(s, BC_ERR_TIMEOUT, "Timed out waiting for the device");
+                if (s->stage == ST_AP2_SESSION)    /* paired fine, then silence: the Mac dialog */
+                    fail(s, BC_ERR_TIMEOUT, "The receiver did not start the session "
+                         "(a Mac waits for Accept on its screen)");
+                else
+                    fail(s, BC_ERR_TIMEOUT, "Timed out waiting for the device");
             }
             break;
         case T_PIN:
