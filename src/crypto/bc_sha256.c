@@ -5,6 +5,7 @@
  * library calls, just rotates and adds all the way down. */
 #include <string.h>
 #include "bc_sha256.h"
+#include "bc_crypto_ref.h"
 
 /* the 64 round constants (cube roots of the first 64 primes) */
 static const uint32_t K[64] = {
@@ -113,6 +114,9 @@ static void hmac3(const uint8_t *key, size_t key_len, const uint8_t *a, size_t a
     bc_sha256_update(&c, pad, 64);
     bc_sha256_update(&c, out, 32);
     bc_sha256_final(&c, out);
+    bc_wipe(k, sizeof k);                  /* no key material left on the stack */
+    bc_wipe(pad, sizeof pad);
+    bc_wipe(&c, sizeof c);
 }
 
 void bc_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *m, size_t len, uint8_t out[32])
@@ -136,4 +140,6 @@ void bc_tls_prf(const uint8_t *secret, size_t slen, const char *label,
         out_len -= take;
         hmac3(secret, slen, a, 32, NULL, 0, NULL, 0, a);                            /* A(i+1) */
     }
+    bc_wipe(a, sizeof a);
+    bc_wipe(blk, sizeof blk);
 }

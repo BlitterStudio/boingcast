@@ -51,6 +51,10 @@ void bc_hkdf_sha512(const char *salt, const char *info,
     size_t info_len = strlen(info), done = 0, tlen = 0;
     uint8_t n = 1;
 
+    if (info_len > 256) {               /* t has room for 256: refuse, never overrun */
+        memset(out, 0, out_len);
+        return;
+    }
     bc_hmac_sha512((const uint8_t *)salt, strlen(salt), ikm, ikm_len, prk);
     while (done < out_len) {
         size_t take;

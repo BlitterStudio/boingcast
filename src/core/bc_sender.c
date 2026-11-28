@@ -1798,8 +1798,17 @@ static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
         for (i = 0; i + 3 < s->ev_plain_len; i++)
             if (pl[i] == '\r' && pl[i + 1] == '\n' && pl[i + 2] == '\r' && pl[i + 3] == '\n') { he = i; break; }
         if (i + 3 >= s->ev_plain_len) break;
-        if (header(pl, he, "content-length", v, sizeof v)) clen = parse_u(v, &ok);
+        if (header(pl, he, "content-length", v, sizeof v)) {
+            clen = parse_u(v, &ok);
+            if (!ok) clen = 0xFFFFFFFFUL;
+        }
         total = he + 4 + clen;
+        if (clen > sizeof s->ev_plain || total > sizeof s->ev_plain) {
+            /* a body that could never fit: drop it now instead of letting it
+             * block every event behind it until the buffer overflows */
+            s->ev_plain_len = 0;
+            break;
+        }
         if (s->ev_plain_len < total) break;
         have_cseq = header(pl, he, "cseq", v, sizeof v);
         {                               /* what the receiver tells us (debug log) */

@@ -1069,9 +1069,9 @@ int bc_cx_run(int argc, char **argv)
     }
     engine_down(&x);
     if (x.gui) bc_gui_close(x.gui);
-    bc_locale_close();
     bc_host_close(x.h);
 out_ports:
+    bc_locale_close();                  /* safe when it never opened */
     if (x.rexx) {
         struct Message *m;
         RemPort(x.rexx);

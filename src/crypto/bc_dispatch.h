@@ -65,8 +65,9 @@ typedef struct bc_kernels {
     const bc_aead_hw *aead_hw;
 } bc_kernels;
 
-/* Clock for timing the candidates (microseconds); without one, the first
- * correct candidate of the CPU's class wins. */
+/* Clock for timing the candidates (microseconds). Without one every race
+ * is a tie and the first correct candidate in the list wins, which is the
+ * C reference unless a target is forced; both hosts set a clock. */
 void bc_dispatch_set_clock(uint64_t (*now_us)(void *ctx), void *ctx);
 
 /* CPU from AttnFlags and resources on the Amiga; BC_T_C on the PC. */

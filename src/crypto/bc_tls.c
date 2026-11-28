@@ -126,10 +126,13 @@ bc_bool bc_tls_ready(const bc_tls *t) { return t->state == T_READY; }
 
 /* ECDHE shared secret -> master secret (48 bytes) -> key block: client
  * key, server key, client IV, server IV (32 + 32 + 12 + 12 = 88 bytes) */
-static void derive(bc_tls *t)
+static int derive(bc_tls *t)
 {
     uint8_t shared[32], seed[64], kb[88];
-    bc_x25519_shared(shared, t->priv, t->spub);
+    if (bc_x25519_shared(shared, t->priv, t->spub)) {   /* low-order point: an all-zero secret */
+        memset(shared, 0, sizeof shared);
+        return -1;
+    }
     memcpy(seed, t->crandom, 32);
     memcpy(seed + 32, t->srandom, 32);
     bc_tls_prf(shared, 32, "master secret", seed, 64, t->master, 48);
@@ -142,6 +145,7 @@ static void derive(bc_tls *t)
     memcpy(t->siv, kb + 76, 12);
     memset(shared, 0, sizeof shared);
     memset(kb, 0, sizeof kb);
+    return 0;
 }
 
 /* verify_data: PRF over the transcript hash so far (copied, so the
@@ -155,19 +159,21 @@ static void finished(bc_tls *t, const char *label, uint8_t out[12])
 }
 
 /* After ServerHelloDone: ClientKeyExchange, ChangeCipherSpec, Finished. */
-static void client_flight(bc_tls *t)
+static int client_flight(bc_tls *t)
 {
     uint8_t cke[33], fin[12];
     static const uint8_t ccs = 1;
     cke[0] = 32;
     bc_x25519_public(cke + 1, t->priv);
-    derive(t);
+    if (derive(t))
+        return fail(t, "TLS: the receiver's key share is not usable");
     hs_send(t, HS_CKE, cke, 33, BC_FALSE);
     record(t, REC_CCS, &ccs, 1);
     finished(t, "client finished", fin);
     hs_send(t, HS_FINISHED, fin, 12, BC_TRUE);
     memset(t->priv, 0, sizeof t->priv);
     t->state = T_WAIT_CCS;
+    return 0;
 }
 
 /* one complete handshake message; m points at its 4-byte header. Every
@@ -213,8 +219,7 @@ static int handshake(bc_tls *t, const uint8_t *m, size_t n)
         return fail(t, "TLS: the receiver asks for a client certificate");
     case HS_DONE:
         if (t->state != T_KEYS) return fail(t, "TLS: unexpected ServerHelloDone");
-        client_flight(t);
-        return 0;
+        return client_flight(t);
     default:
         return 0;                       /* NewSessionTicket and others: not asked for */
     }

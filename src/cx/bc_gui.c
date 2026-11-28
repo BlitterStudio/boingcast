@@ -1388,14 +1388,15 @@ static void add_line(bc_gui *g, int *n, const char *text)
     strncpy(buf, text, 79);
     buf[79] = 0;
     while (buf[ind] == ' ') ind++;      /* a wrapped line goes on at the same indent */
+    if (ind > 8) ind = 8;               /* rest[] below has room for 8 + 78 */
     if (g->about_tw > 0 && tlen(g, buf) > g->about_tw) {   /* too long: wrap at the last space that fits */
         int cut = (int)strlen(buf);
         while (cut > 0) {
             while (cut > 0 && buf[cut] != ' ') cut--;
-            if (cut <= 0) break;
+            if (cut <= ind) break;      /* only the indent left: no word fits, print as is */
             buf[cut] = 0;
             if (tlen(g, buf) <= g->about_tw) {
-                char rest[84];
+                char rest[8 + 78 + 1];
                 strcpy(g->line_text[*n], buf);
                 g->line_nodes[*n].ln_Name = g->line_text[*n];
                 AddTail(&g->lines, &g->line_nodes[*n]);
@@ -1582,7 +1583,8 @@ static void copy_about(bc_gui *g)
             n += l;
             text[n++] = '\n';
         }
-        text[n++] = '\n';
+        if (n + 1 < sizeof text)        /* the blank line between pages, if it still fits */
+            text[n++] = '\n';
     }
     g->about_page = old;
     about_lines(g);

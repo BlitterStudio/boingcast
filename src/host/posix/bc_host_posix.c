@@ -341,6 +341,12 @@ bc_host *bc_host_open(char *err, size_t errcap)
     for (i = 0; i < BC_TCP_COUNT; i++) {
         h->tcp[i].fd = -1;
         h->tcp[i].q = (uint8_t *)malloc(QMAX);
+        if (!h->tcp[i].q) {
+            snprintf(err, errcap, "out of memory");
+            while (i-- > 0) free(h->tcp[i].q);
+            free(h);
+            return NULL;
+        }
     }
     for (i = 0; i < BC_UDP_COUNT; i++)
         h->udp[i] = -1;
@@ -348,6 +354,8 @@ bc_host *bc_host_open(char *err, size_t errcap)
     bc_dispatch_set_clock(env_now_us, h);
     if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
         snprintf(err, errcap, "crypto self-test failed");
+        for (i = 0; i < BC_TCP_COUNT; i++)
+            free(h->tcp[i].q);
         free(h);
         return NULL;
     }

@@ -33,8 +33,11 @@ int main(int argc, char **argv)
     quick = argc > 1 && (!strcmp(argv[1], "QUICK") || !strcmp(argv[1], "quick") || !strcmp(argv[1], "--quick"));
 #ifdef BC_AMIGA
     {
-        struct StackSwapStruct sss;
-        APTR stack = AllocVec(65536, MEMF_ANY);
+        /* static: after StackSwap the automatic variables of this frame
+         * sit on the old stack and must not be reached through the new one */
+        static struct StackSwapStruct sss;
+        static APTR stack;
+        stack = AllocVec(65536, MEMF_ANY);
         (void)version;
         if (stack) {
             sss.stk_Lower = stack;

@@ -135,7 +135,7 @@ static int chacha_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uin
         key[i] = (uint32_t)(4 * i) | ((uint32_t)(4 * i + 1) << 8) |
                  ((uint32_t)(4 * i + 2) << 16) | ((uint32_t)(4 * i + 3) << 24);
     f(out, key, nonce, 1, 1);
-    return memcmp(out, st_cc_out, 16) == 0;
+    return memcmp(out, st_cc_out, sizeof st_cc_out) == 0;   /* the whole block */
 }
 
 /* a full Poly1305 run over bytes 0..63 with the self-test key; the tag

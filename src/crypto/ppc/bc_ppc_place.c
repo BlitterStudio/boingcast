@@ -19,7 +19,7 @@ void bc_ppc_place(uint8_t *mem, const uint8_t *blob, unsigned long len,
     for (i = 0; i < nrel; i++) {
         uint32_t type = rel[i][0] >> 24, off = rel[i][0] & 0xffffffUL;
         uint32_t v = rel[i][1] + base;
-        if (off + 4 > len)
+        if (off + (type == 1 ? 4UL : 2UL) > len)   /* ADDR32 needs 4 bytes, ADDR16 2 */
             continue;
         uint8_t *p = mem + off;
         switch (type) {

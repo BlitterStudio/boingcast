@@ -257,7 +257,8 @@ static void slave(void)
     if (d->enable_sig >= 0) FreeSignal(d->enable_sig);
     d->enable_sig = -1;
     d->slave = NULL;
-    Signal(d->master, 1UL << d->master_sig);
+    if (d->master_sig >= 0)          /* Stop() may run without a signal: it polls then */
+        Signal(d->master, 1UL << d->master_sig);
 }
 
 /* ---- AHIsub functions ---- */
@@ -386,6 +387,7 @@ static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac
         while (d->slave)
             Wait(1UL << d->master_sig);
         FreeSignal(d->master_sig);
+        d->master_sig = -1;
     } else {
         while (d->slave) Delay(1);
     }
