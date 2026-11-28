@@ -36,6 +36,7 @@
 #define PIN_WAIT_US     180000000UL
 #define FEEDBACK_AP1_US 25000000UL
 #define FEEDBACK_AP2_US 2000000UL
+#define TIMING_GONE_US  15000000UL     /* no timing request for this long: the receiver is gone */
 #define LATENCY         (22050 + 44100)
 
 enum stage {
@@ -128,6 +129,11 @@ struct bc_sender {
     uint8_t tlv_tmp[1024], tlv_tmp2[1024];
 
     int fb_missing;             /* feedback requests without an answer: the receiver went away */
+    /* A receiver that sleeps may still answer /feedback (an Apple TV does);
+     * but it stops asking for the time: when its timing requests stop, it
+     * has gone away too. */
+    uint64_t last_timing;       /* when the last timing request came (us) */
+    int timing_seen;
     uint8_t backlog[BACKLOG][PKT_MAX];
     uint16_t bl_len[BACKLOG];
     int32_t bl_seq[BACKLOG];
@@ -1548,6 +1554,10 @@ static void send_feedback(bc_sender *s)
         fail(s, BC_ERR_TIMEOUT, "The receiver stopped answering");
         return;
     }
+    if (s->timing_seen >= 2 && now_us(s) - s->last_timing > TIMING_GONE_US) {
+        fail(s, BC_ERR_TIMEOUT, "The receiver stopped answering (switched off or asleep)");
+        return;
+    }
     s->fb_missing++;
     if (s->ap2) {
         sb b;
@@ -1564,6 +1574,7 @@ static void start_streaming(bc_sender *s)
 {
     s->state = BC_ST_STREAMING;
     s->fb_missing = 0;
+    s->timing_seen = 0;
     disarm(s, T_TIMEOUT);
     s->start_ts = ntp2ts(s->env->ntp_now(s->env->ctx));
     s->frames_sent = 0;
@@ -1640,6 +1651,13 @@ static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
         total = he + 4 + clen;
         if (s->ev_plain_len < total) break;
         have_cseq = header(pl, he, "cseq", v, sizeof v);
+        {                               /* what the receiver tells us (debug log) */
+            char first[80];
+            size_t k = 0;
+            while (k < he && k < sizeof first - 1 && pl[k] != '\r') { first[k] = pl[k]; k++; }
+            first[k] = 0;
+            logf_(s, BC_LOG_DEBUG, "event from the receiver: ", first);
+        }
         memmove(s->ev_plain, s->ev_plain + total, s->ev_plain_len - total);
         s->ev_plain_len -= total;
         b.p = resp; b.cap = sizeof resp; b.len = 0; resp[0] = 0;
@@ -1834,6 +1852,15 @@ void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
         uint64_t now;
         if (n < 32)
             return;
+        {
+            uint64_t t = now_us(s);
+            if (s->timing_seen && t - s->last_timing > 4000000UL)
+                logf_(s, BC_LOG_DEBUG, "timing requests came back after a gap", NULL);
+            s->last_timing = t;
+            if (s->timing_seen < 1000) s->timing_seen++;
+            if (s->timing_seen == 1 || s->timing_seen % 30 == 0)
+                logf_(s, BC_LOG_DEBUG, "timing request from the receiver", NULL);
+        }
         now = s->env->ntp_now(s->env->ctx);
         r[0] = dg[0];
         r[1] = 0xD3;

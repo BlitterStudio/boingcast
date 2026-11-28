@@ -1,21 +1,22 @@
 #!/bin/sh
 # End-to-end over real sockets: boingcast-pc plays a WAV to the Python fake
 # receiver, which records what it decodes; the PCM must match bit for bit.
-#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone)
+#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone asleep)
 # lossy: every 10th audio send fails in the host; the CLI must report them.
 # slow: audio sends are held to ~80/s (125 needed); the CLI must give up with
 # "too slow" instead of streaming silence.
 set -eu
 BIN=$1; shift
-MODES=${*:-ap1 transient byname lossy slow gone}
+MODES=${*:-ap1 transient byname lossy slow gone asleep}
 DIR=$(mktemp -d)
 HERE=$(dirname "$0")
 python3 -I "$HERE/make_wav.py" "$DIR/in.wav" "$DIR/in.pcm"
 PORT=17000
 for m in $MODES; do
     PORT=$((PORT + 1))
-    case $m in byname|lossy|slow|gone) RXMODE=transient ;; *) RXMODE=$m ;; esac
+    case $m in byname|lossy|slow|gone|asleep) RXMODE=transient ;; *) RXMODE=$m ;; esac
     GONE=""; [ "$m" = gone ] && GONE="--gone-after 2 --timeout 40"
+    [ "$m" = asleep ] && GONE="--asleep-after 7 --timeout 40"
     python3 -I "$HERE/fake_receiver.py" --mode "$RXMODE" --port $PORT --out "$DIR/$m.pcm" $GONE > "$DIR/$m.log" 2>&1 &
     RX=$!
     i=0; while ! grep -q ready "$DIR/$m.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
@@ -31,7 +32,7 @@ for m in $MODES; do
         kill $MD 2>/dev/null || true
     elif [ "$m" = slow ]; then
         BOINGCAST_SLOW_AUDIO_US=12000 BOINGCAST_STORE="$DIR/store" "$BIN" --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
-    elif [ "$m" = gone ]; then
+    elif [ "$m" = gone ] || [ "$m" = asleep ]; then
         # the receiver stops answering 2 s into a 30 s file (an Apple TV gone to sleep)
         python3 -I "$HERE/make_wav.py" "$DIR/long.wav" "$DIR/long.pcm" 30
         T0=$(date +%s)
@@ -50,10 +51,10 @@ for m in $MODES; do
         echo "slow: ok ($(grep -o 'about [0-9]* of [0-9]* KB/s' "$DIR/$m.cli"))"
         continue
     fi
-    if [ "$m" = gone ]; then
-        grep -q "stopped answering" "$DIR/$m.cli" || { echo "gone: no 'stopped answering'"; cat "$DIR/$m.cli"; exit 1; }
-        [ $((T1 - T0)) -lt 25 ] || { echo "gone: took $((T1 - T0)) s"; exit 1; }
-        echo "gone: ok (ended after $((T1 - T0)) s)"
+    if [ "$m" = gone ] || [ "$m" = asleep ]; then
+        grep -q "stopped answering" "$DIR/$m.cli" || { echo "$m: no 'stopped answering'"; cat "$DIR/$m.cli"; exit 1; }
+        [ $((T1 - T0)) -lt 27 ] || { echo "$m: took $((T1 - T0)) s"; exit 1; }
+        echo "$m: ok (ended after $((T1 - T0)) s)"
         continue
     fi
     if [ "$m" = lossy ]; then

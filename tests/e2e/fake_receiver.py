@@ -136,6 +136,9 @@ def main():
     ap.add_argument("--timeout", type=float, default=60)
     ap.add_argument("--gone-after", type=float, default=0,
                     help="seconds after RECORD from which no request is answered (a receiver gone to sleep)")
+    ap.add_argument("--asleep-after", type=float, default=0,
+                    help="seconds after RECORD from which timing requests stop, but requests are still "
+                         "answered (an Apple TV switched off with its remote)")
     a = ap.parse_args()
 
     lsock = socket.socket()
@@ -159,6 +162,9 @@ def main():
     done = False
     stats = {"audio": 0, "sync": 0}
     record_at = None
+    timing_to = None                    # the sender's timing port (from SETUP)
+    next_timing = 0
+    timing = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); timing.bind(("0.0.0.0", 0))
 
     def send(data):
         conn.sendall(chan.seal(data) if chan else data)
@@ -166,6 +172,11 @@ def main():
     while not done and time.time() < deadline:
         socks = [conn, audio, control, events] + ([ev_conn] if ev_conn else [])
         r, _, _ = select.select(socks, [], [], 0.2)
+        # an awake receiver asks for the time every 3 s (NTP over UDP)
+        if timing_to and time.time() >= next_timing and not (
+                a.asleep_after and record_at and time.time() > record_at + a.asleep_after):
+            timing.sendto(bytes([0x80, 0xD2, 0, 7]) + bytes(28), ("127.0.0.1", timing_to))
+            next_timing = time.time() + 3
         for s in r:
             if s is events:
                 ev_conn, _ = events.accept()
@@ -233,6 +244,8 @@ def main():
                                    body=plistlib.dumps({"name": "fake"}, fmt=plistlib.FMT_BINARY)))
                     elif method == "SETUP" and a.mode == "transient":
                         pl = plistlib.loads(body) if body else {}
+                        if pl.get("timingPort"):
+                            timing_to = pl["timingPort"]
                         if "streams" in pl:
                             out = {"streams": [{"dataPort": audio.getsockname()[1],
                                                 "controlPort": control.getsockname()[1], "type": 96}]}
