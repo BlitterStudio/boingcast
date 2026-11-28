@@ -21,7 +21,7 @@ PCFLAGS  += $(SANFLAGS)
 VC       := VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH vc +aos68k
 AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=167 -dontwarn=65 -dontwarn=153
 
-CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c \
+CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audio/bc_mirror_core.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
@@ -37,7 +37,7 @@ PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_ae
 ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
-TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519
+TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga

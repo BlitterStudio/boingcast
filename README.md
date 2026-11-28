@@ -31,7 +31,9 @@ program plays comes out of that receiver.
   BoingCast to the Apple TV, and the Amiga plays in your ears while you sit
   at the machine, without a cable and without waking anyone.
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
-  the Amiga's own sound card at once, in step.
+  the Amiga's own sound at once, in step: through any AHI card, or directly
+  on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
+  it) matches the two rooms by ear.
 - **A file from the Workbench.** Drop a WAV file on the BoingCast icon, or
   use *Playback > Play file...*.
 
@@ -46,7 +48,8 @@ program plays comes out of that receiver.
   shortcuts.
 - **Settings without tooltypes.** Connect to the last receiver at start,
   the title-bar button, the Workbench icon, the hotkey, the sound card for
-  mirror mode (listed by name), Save / Use / Cancel.
+  mirror mode (listed by name, or the AmiGUS directly), its timing and fine
+  tuning, Save / Use / Cancel.
 - **Finds receivers by itself** over mDNS. On TCP/IP stacks without
   multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
@@ -141,8 +144,9 @@ All of these are also in the settings window; tooltypes give the defaults.
 | `CX_PRIORITY` | `0` | commodity priority |
 | `BUTTON` | `YES` | `NO` hides the title-bar button |
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
-| `LOCALUNIT` | | AHI unit for mirror mode |
+| `LOCALUNIT` | | AHI unit for mirror mode, or `AMIGUS` for the AmiGUS directly |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
+| `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
 | `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
 ### ARexx
@@ -156,6 +160,8 @@ PLAY song.wav        stream a WAV file (44.1 kHz, 16 bit)
 PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100
+MIRROR ON            mirror mode on or off
+MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
 STATUS               idle, connecting, streaming or error, and the receiver
 SHOW                 open the window
 SETTINGS             open the settings

@@ -46,6 +46,9 @@
 #include <stdlib.h>
 
 #include "bc_gui.h"
+#include "bc_mirror.h"
+
+static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
 #include "bc_glyph.h"
 #include "../bc_version.h"
 #define BC_STRINGS_DEFAULTS
@@ -100,7 +103,7 @@ const char *bc_str(int id)
 enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD, G_STATUS,
        G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_KIND, G_A_SAVE,
        G_A_CANCEL, G_P_CANCEL, G_B_PAGES, G_B_TEXT, G_B_COPY, G_B_CLOSE,
-       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FORGET,
+       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FINE, G_S_FORGET,
        G_S_SAVE, G_S_USE, G_S_CANCEL };
 
 /* menu ids (nm_UserData) */
@@ -169,8 +172,9 @@ struct bc_gui {
     struct DiskObject *icon;
     bc_gui_info info;
     bc_settings set_edit;           /* what the settings window shows */
-    char unit_names[5][48];
-    const char *unit_labels[6], *timing_labels[3], *kind_labels[6];
+    char unit_names[6][48];
+    bc_bool has_amigus;         /* the settings offer "AmiGUS, direct" */
+    const char *unit_labels[7], *timing_labels[3], *kind_labels[6];
     char status[160], pin_for[64], pair_text[120], pin_hint[2][100];
     WORD pin_hw, pin_hh;
     int pair_pct, mute_from;
@@ -1148,9 +1152,27 @@ static void unit_names(bc_gui *g)
     strcpy(g->unit_names[0], bc_str(MSG_SET_OFF));
     for (u = 0; u < 5; u++) g->unit_labels[u] = g->unit_names[u];
     g->unit_labels[5] = NULL;
+    {   /* an AmiGUS card, played directly (or already chosen) */
+        struct Library *ag = OpenLibrary((STRPTR)"amigus.library", 1);
+        bc_bool card = ag && ag_FindCard(ag, NULL) != NULL;
+        if (ag) CloseLibrary(ag);
+        g->has_amigus = card || g->set_edit.local_unit == BC_MIRROR_AMIGUS;
+        if (g->has_amigus) {
+            strcpy(g->unit_names[5], bc_str(MSG_SET_AMIGUS));
+            g->unit_labels[5] = g->unit_names[5];
+            g->unit_labels[6] = NULL;
+        }
+    }
     g->timing_labels[0] = bc_str(MSG_SET_SYNC);
     g->timing_labels[1] = bc_str(MSG_SET_DIRECT);
     g->timing_labels[2] = NULL;
+}
+
+/* the fine-tuning slider counts in 10 ms steps */
+static LONG fine_disp(struct Gadget *gad, LONG level)    /* WORD, passed as a long */
+{
+    (void)gad;
+    return (LONG)(WORD)level * 10;
 }
 
 /* a group frame with its caption, drawn after the window opened */
@@ -1188,16 +1210,18 @@ void bc_gui_settings(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    const char *lab[3];
-    WORD w = 46 * 8, lw, y, bw, i, row = (WORD)(g->fh + 8);
+    const char *lab[4];
+    WORD w = 46 * 8, lw, y, bw, i, row = (WORD)(g->fh + 8), levw;
     WORD pad = (WORD)(g->fh / 2 + 5);   /* from a frame to its first gadget: clear of the caption */
     if (g->set.w) { WindowToFront(g->set.w); return; }
     if (g->info.settings) g->set_edit = *g->info.settings;
     unit_names(g);
     lab[0] = bc_str(MSG_SET_HOTKEY); lab[1] = bc_str(MSG_SET_CARD); lab[2] = bc_str(MSG_SET_TIMING);
-    lw = (WORD)(maxlen(g, lab, 3) + 24);
+    lab[3] = bc_str(MSG_SET_FINE);
+    lw = (WORD)(maxlen(g, lab, 4) + 24);
+    levw = (WORD)(tlen(g, "+1000 ms") + 8);
     {
-        WORD need = (WORD)(lw + maxlen(g, g->unit_labels, 5) + 60);
+        WORD need = (WORD)(lw + maxlen(g, g->unit_labels, g->has_amigus ? 6 : 5) + 60);
         if (lw + maxlen(g, g->timing_labels, 2) + 60 > need) need = (WORD)(lw + maxlen(g, g->timing_labels, 2) + 60);
         if (need > w) w = need;
         need = (WORD)(tlen(g, bc_str(MSG_SET_APPICON)) + 60);
@@ -1229,6 +1253,13 @@ void bc_gui_settings(bc_gui *g)
     ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[2], G_S_TIMING, PLACETEXT_LEFT);
     g->g_s[5] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->timing_labels,
                                    GTCY_Active, g->set_edit.local_sync ? 0 : 1, TAG_DONE);
+    y = (WORD)(y + row);
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - 12 - levw), (WORD)(g->fh + 4), lab[3], G_S_FINE, PLACETEXT_LEFT);
+    g->g_s[6] = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, BC_MIRROR_OFFSET_MIN / 10,
+                                   GTSL_Max, BC_MIRROR_OFFSET_MAX / 10, GTSL_Level, g->set_edit.local_offset / 10,
+                                   GTSL_MaxLevelLen, 8, GTSL_LevelFormat, (ULONG)"%ld ms",
+                                   GTSL_LevelPlace, PLACETEXT_RIGHT, GTSL_DispFunc, (ULONG)fine_disp,
+                                   GA_RelVerify, TRUE, GA_Immediate, TRUE, TAG_DONE);
     y = (WORD)(y + row + 4);
     set_frames[1].h = (WORD)(y - set_frames[1].t);
     y = (WORD)(y + g->fh + 8);
@@ -1247,7 +1278,8 @@ void bc_gui_settings(bc_gui *g)
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->set); return; }
     open_win(g, &g->set, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(w + 8),
-             (WORD)(y + g->fh + 10), bc_str(MSG_SET_TITLE), CHECKBOXIDCMP | STRINGIDCMP | CYCLEIDCMP | BUTTONIDCMP);
+             (WORD)(y + g->fh + 10), bc_str(MSG_SET_TITLE),
+             CHECKBOXIDCMP | STRINGIDCMP | CYCLEIDCMP | BUTTONIDCMP | SLIDERIDCMP);
     draw_set_frames(g);
 }
 
@@ -1265,6 +1297,11 @@ static void read_settings(bc_gui *g, bc_settings *s)
     v = 0;
     GT_GetGadgetAttrs(g->g_s[5], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
     s->local_sync = v == 0;
+    {
+        LONG lv = 0;
+        GT_GetGadgetAttrs(g->g_s[6], g->set.w, NULL, GTSL_Level, (ULONG)&lv, TAG_DONE);
+        s->local_offset = (int)lv * 10;
+    }
 }
 
 /* ------------------------------------------------------------ about */
@@ -1348,6 +1385,20 @@ static void about_lines(bc_gui *g)
             } else add_line(g, &n, e);
         }
         add_line(g, &n, "  github.com/akustikrausch/airplay2-sender-cpp");
+        {                               /* "Google Cast:" / "AmiGUS output:", then the source */
+            static const int ids[2] = { MSG_AE_CAST, MSG_AE_AMIGUS };
+            int k;
+            for (k = 0; k < 2; k++) {
+                const char *e = bc_str(ids[k]), *c = strchr(e, ':');
+                if (c && c - e < 40) {
+                    sprintf(t, "%.*s", (int)(c - e + 1), e);
+                    add_line(g, &n, t);
+                    while (*++c == ' ') ;
+                    sprintf(t, "  %.70s", c);
+                    add_line(g, &n, t);
+                } else add_line(g, &n, e);
+            }
+        }
         add_line(g, &n, "");
         add_line(g, &n, bc_str(MSG_AE_THIRD));
         add_line(g, &n, "  pyatv (MIT), pair_ap (MIT),");
@@ -1987,6 +2038,11 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         if (cls == IDCMP_CLOSEWINDOW || (cls == IDCMP_VANILLAKEY && code == 27)) {
             close = BC_TRUE;
             if (which == 1 || which == 2) { a->act = BC_ACT_CANCEL_PAIRING; got = 1; }
+            if (which == 5) {               /* cancelled: back to the delay in force */
+                a->act = BC_ACT_MIRROR_DELAY;
+                a->value = g->set_edit.local_offset;
+                got = 1;
+            }
             break;
         }
         /* About: Tab or Space for the next page, 1-4 for a page directly. */
@@ -2013,7 +2069,8 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             refresh_about(g);
             continue;
         }
-        if (cls != IDCMP_GADGETUP && !(cls == IDCMP_MOUSEMOVE && gad && gad->GadgetID == G_VOLUME))
+        if (cls != IDCMP_GADGETUP && !((cls == IDCMP_MOUSEMOVE || cls == IDCMP_GADGETDOWN) && gad &&
+                                       (gad->GadgetID == G_VOLUME || gad->GadgetID == G_S_FINE)))
             continue;
         if (!gad) continue;
         switch (gad->GadgetID) {
@@ -2118,7 +2175,17 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             close = BC_TRUE;
             got = 1;
             break;
-        case G_S_CANCEL: close = BC_TRUE; break;
+        case G_S_FINE:                  /* heard at once while it moves */
+            a->act = BC_ACT_MIRROR_DELAY;
+            a->value = (int)(WORD)code * 10;
+            got = 1;
+            break;
+        case G_S_CANCEL:
+            close = BC_TRUE;
+            a->act = BC_ACT_MIRROR_DELAY;   /* back to the delay in force */
+            a->value = g->set_edit.local_offset;
+            got = 1;
+            break;
         default: break;
         }
     }

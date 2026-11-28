@@ -487,3 +487,19 @@ MSG_STATE_STREAMING2
 Ροή προς %s (%s)
 ; Streaming to %s (%s)
 ;
+MSG_SET_AMIGUS
+AmiGUS απευθείας
+; AmiGUS, direct
+;
+MSG_SET_FINE
+Λεπτή ρύθμιση
+; Fine tuning
+;
+MSG_AE_CAST
+Google Cast: από FXChainPlayer, Andreas Wendorf
+; Google Cast: from FXChainPlayer, by Andreas Wendorf
+;
+MSG_AE_AMIGUS
+Έξοδος AmiGUS: κατά ProTracker 4.1, Andreas Wendorf
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+;

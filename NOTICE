@@ -17,6 +17,11 @@ pyatv. Components and credits:
   Poly1305 radix-2^26 layout       after poly1305-donna (public domain,
                                    Andrew Moon)
 
+Also by the same author: the Google Cast sender follows FXChainPlayer's
+casting code; the AmiGUS output (mirror mode) follows ProTracker 4.1. The AmiGUS PCM register layout is taken from the AmiGUS AHI
+driver's hardware header (christoph-fassbach/amigaos-AmiGUS, LGPL); no code
+of it is used.
+
 Full license texts: licenses/THIRD-PARTY-NOTICES.txt.
 
 BoingCast is not affiliated with, authorized or endorsed by Apple Inc.

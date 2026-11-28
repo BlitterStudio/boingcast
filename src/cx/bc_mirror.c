@@ -1,14 +1,29 @@
-/* bc_mirror.c - mirror mode: play the mix BoingCast streams also on a local
- * sound card, through an ahi.device unit the user sets to that card.
+/* bc_mirror.c - mirror mode: play the mix BoingCast streams also on the
+ * Amiga's own sound, at the same time as the receiver (or at once).
  *
  * boingcast.audio writes every mixed frame into a second ring when one is
- * published (bc_audio_port.mirror). This player sends it to ahi.device with
- * two linked CMD_WRITE requests of 100 ms each. In sync mode it first lets
- * the ring fill up to the AirPlay latency (1.5 s), so the room with the
- * receiver and the room with the Amiga hear the same moment; direct mode
- * starts at once. The local card's crystal and the E-clock drift apart by a
- * few ppm: when the fill leaves its window, one frame per buffer is dropped
- * or repeated, so the card's clock stays the master of the local output. */
+ * published (bc_audio_port.mirror): BoingCast's AHI driver is the gateway,
+ * and this file plays the copy on one of two outputs:
+ *
+ *   - an ahi.device unit the user set to a card (Paula, Prelude, Toccata,
+ *     AmiGUS through its AHI driver ...): two linked CMD_WRITE requests of
+ *     50 ms each;
+ *   - an AmiGUS card directly, through amigus.library: the PCM part's
+ *     playback FIFO (2048 frames), filled from its watermark interrupt. The
+ *     FIFO fill is known to the frame, so the delay is too, and nothing of
+ *     AHI's own buffering comes in between. The library calls and the
+ *     interrupt feeding follow ProTracker 4.1 (src/sys/amigus41.asm);
+ * the PCM register layout is the one the
+ *     AmiGUS AHI driver uses.
+ *
+ * The delay: in step, the local sound waits as long as the receiver
+ * buffers (the sender's 1.5 s); at once, as little as the output needs.
+ * The user's fine tuning (bc_mirror_set_offset, -500..+1000 ms) is added
+ * to that and takes effect at once: silence is put in, or frames are
+ * skipped. The local card's crystal and the E-clock drift apart by a few
+ * ppm: when the ring's fill leaves its window around the target, one frame
+ * per block is dropped or repeated, so the card's clock stays the master of
+ * the local output. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <devices/ahi.h>
@@ -16,92 +31,97 @@
 #include <string.h>
 
 #include "bc_mirror.h"
+#include "../audio/bc_mirror_core.h"
 
-#define CHUNK       4410UL          /* frames per request: 100 ms */
+#define RATE        44100UL
+#define CHUNK       2205UL          /* AHI: frames per request, 50 ms */
 #define RING        (1UL << 18)     /* about 6 s */
-#define SYNC_DELAY  66150UL         /* the sender's latency: 22050 + 44100 */
-#define WINDOW      4410UL
+
+/* AmiGUS PCM part (registers relative to agus_PcmBase) */
+#define AG_INT_CONTROL   0x00       /* write: bit 15 set (1) or clear (0) the given flags */
+#define AG_INT_ENABLE    0x02
+#define AG_PLAY_FORMAT   0x04
+#define AG_PLAY_RATE     0x06
+#define AG_PLAY_RESET    0x08       /* strobe */
+#define AG_PLAY_WTMK     0x0A       /* in words */
+#define AG_PLAY_WRITE    0x0C       /* long: one stereo 16-bit frame */
+#define AG_PLAY_USAGE    0x10       /* words in the FIFO */
+#define AG_F_EMPTY       0x0001
+#define AG_F_FULL        0x0002
+#define AG_F_WTMK        0x0004
+#define AG_F_SET         0x8000
+#define AG_FMT_S16       0x0003     /* stereo, 16 bit, big-endian, signed */
+#define AG_RATE_44100    0x0006
+#define AG_RATE_INTERP   0x4000
+#define AG_RATE_ON       0x8000
+#define AG_FIFO_WORDS    4096UL
+#define AG_FIFO_FRAMES   2048UL
+#define AG_WTMK_WORDS    2048UL     /* interrupt at half full: 23 ms of room */
+#define AG_FLAG_PCM      0x0001
+#define AG_BUSY          0x0100     /* error: in use (| the busy parts) */
+
+#define AG_R16(o)    (*(volatile UWORD *)(m->pcm + (o)))
+#define AG_W16(o, v) (*(volatile UWORD *)(m->pcm + (o)) = (UWORD)(v))
+#define AG_W32(o, v) (*(volatile ULONG *)(m->pcm + (o)) = (ULONG)(v))
+
+struct AmiGUSCard {                 /* the start of amigus.library's struct AmiGUS */
+    APTR pcm_base, wavetable_base, codec_base;
+};
+
+static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
+static ULONG ag_ReserveCard(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
+                            __reg("d1") APTR owner) = "\tjsr\t-36(a6)";
+static void ag_FreeCard(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
+                        __reg("d1") APTR owner) = "\tjsr\t-42(a6)";
+static ULONG ag_InstallInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
+                                 __reg("d1") APTR owner, __reg("d2") APTR handler,
+                                 __reg("d3") APTR data) = "\tjsr\t-48(a6)";
+static void ag_RemoveInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
+                               __reg("d1") APTR owner) = "\tjsr\t-54(a6)";
 
 struct bc_mirror {
+    int kind;                       /* BC_MIRROR_AMIGUS, or an AHI unit (0-3) */
+    bc_mirror_core c;               /* ring, delay, drift (src/audio/bc_mirror_core.c) */
+    uint32_t *store;
+    /* AHI */
     struct MsgPort *port;
     struct AHIRequest *req[2];
     struct AHIRequest *link;
-    bc_bool busy[2], started, device_open;
-    bc_bool resync;                 /* the ring ran dry: start again at the full delay */
+    bc_bool busy[2], device_open;
     WORD *buf[2];
-    bc_ring ring;
-    uint32_t *store;
-    uint32_t tmp[CHUNK + 1];
-    ULONG target;
-    ULONG dropped, repeated, underruns;
+    uint32_t tmp[CHUNK];
+    /* AmiGUS */
+    struct Library *ag_lib;
+    APTR ag_card;
+    volatile UBYTE *pcm;
+    bc_bool reserved, irq_on;
+    volatile bc_bool playing;
+    uint32_t agtmp[AG_FIFO_FRAMES];
 };
 
-bc_mirror *bc_mirror_open(int unit, bc_bool sync)
-{
-    bc_mirror *m = (bc_mirror *)AllocVec(sizeof *m, MEMF_PUBLIC | MEMF_CLEAR);
-    int i;
-    if (!m) return NULL;
-    m->store = (uint32_t *)AllocVec(RING * 4, MEMF_PUBLIC | MEMF_CLEAR);
-    m->buf[0] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
-    m->buf[1] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
-    m->port = CreateMsgPort();
-    if (!m->store || !m->buf[0] || !m->buf[1] || !m->port) { bc_mirror_close(m); return NULL; }
-    m->req[0] = (struct AHIRequest *)CreateIORequest(m->port, sizeof(struct AHIRequest));
-    if (!m->req[0]) { bc_mirror_close(m); return NULL; }
-    m->req[0]->ahir_Version = 4;
-    if (OpenDevice((STRPTR)AHINAME, (ULONG)unit, (struct IORequest *)m->req[0], 0)) {
-        bc_mirror_close(m);
-        return NULL;
-    }
-    m->device_open = BC_TRUE;
-    m->req[1] = (struct AHIRequest *)AllocVec(sizeof(struct AHIRequest), MEMF_PUBLIC);
-    if (!m->req[1]) { bc_mirror_close(m); return NULL; }
-    CopyMem(m->req[0], m->req[1], sizeof(struct AHIRequest));
-    bc_ring_init(&m->ring, m->store, RING);
-    m->target = sync ? SYNC_DELAY : CHUNK * 2;
-    for (i = 0; i < 2; i++) m->busy[i] = BC_FALSE;
-    return m;
-}
+static char mirror_err[48];
+static const char ag_owner[] = "BoingCast";
 
-bc_ring *bc_mirror_ring(bc_mirror *m) { return &m->ring; }
+const char *bc_mirror_error(void) { return mirror_err; }
 
-ULONG bc_mirror_signal(bc_mirror *m) { return m ? 1UL << m->port->mp_SigBit : 0; }
+/* ------------------------------------------------------------ AHI */
 
-/* Take CHUNK frames from the ring into buf, adjusting by one frame when the
- * fill has drifted out of its window. */
-static void fill(bc_mirror *m, WORD *buf)
-{
-    ULONG have = bc_ring_fill(&m->ring), want = CHUNK, got, i;
-    ULONG centre = m->target - CHUNK;       /* the fill just before a read, in step */
-    if (have > centre + WINDOW) { want = CHUNK + 1; m->dropped++; }           /* local card slower */
-    else if (have + WINDOW < centre && have >= CHUNK) { want = CHUNK - 1; m->repeated++; }
-    got = bc_ring_read(&m->ring, m->tmp, want);
-    if (want == CHUNK + 1 && got == want) got = CHUNK;                         /* drop the last */
-    if (want == CHUNK - 1 && got == want) { m->tmp[CHUNK - 1] = m->tmp[CHUNK - 2]; got = CHUNK; }
-    if (got < CHUNK) {
-        m->underruns++;
-        /* the program stopped feeding (a pause, the next track): one frame per
-         * buffer would take hours to win the delay back, so start over */
-        if (got < CHUNK / 2) m->resync = BC_TRUE;
-    }
-    for (i = 0; i < CHUNK; i++) {
-        uint32_t f = i < got ? m->tmp[i] : 0;
-        buf[2 * i] = (WORD)(f >> 16);
-        buf[2 * i + 1] = (WORD)(f & 0xFFFF);
-    }
-}
-
-static void send(bc_mirror *m, int i)
+static void ahi_send(bc_mirror *m, int i)
 {
     struct AHIRequest *r = m->req[i];
-    fill(m, m->buf[i]);
+    ULONG k;
+    bc_mirror_core_take(&m->c, m->tmp, CHUNK);
+    for (k = 0; k < CHUNK; k++) {
+        m->buf[i][2 * k] = (WORD)(m->tmp[k] >> 16);
+        m->buf[i][2 * k + 1] = (WORD)(m->tmp[k] & 0xFFFF);
+    }
     r->ahir_Std.io_Message.mn_Node.ln_Pri = 0;
     r->ahir_Std.io_Command = CMD_WRITE;
     r->ahir_Std.io_Data = m->buf[i];
     r->ahir_Std.io_Length = CHUNK * 4;
     r->ahir_Std.io_Offset = 0;
     r->ahir_Type = AHIST_S16S;
-    r->ahir_Frequency = 44100;
+    r->ahir_Frequency = RATE;
     r->ahir_Volume = 0x10000;
     r->ahir_Position = 0x8000;
     r->ahir_Link = m->link;           /* gapless: queued behind the other one */
@@ -110,15 +130,34 @@ static void send(bc_mirror *m, int i)
     m->busy[i] = BC_TRUE;
 }
 
-void bc_mirror_poll(bc_mirror *m)
+static bc_bool ahi_open(bc_mirror *m, int unit)
+{
+    m->buf[0] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
+    m->buf[1] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
+    m->port = CreateMsgPort();
+    if (!m->buf[0] || !m->buf[1] || !m->port) return BC_FALSE;
+    m->req[0] = (struct AHIRequest *)CreateIORequest(m->port, sizeof(struct AHIRequest));
+    if (!m->req[0]) return BC_FALSE;
+    m->req[0]->ahir_Version = 4;
+    if (OpenDevice((STRPTR)AHINAME, (ULONG)unit, (struct IORequest *)m->req[0], 0)) {
+        strcpy(mirror_err, "AHI unit not available");
+        return BC_FALSE;
+    }
+    m->device_open = BC_TRUE;
+    m->req[1] = (struct AHIRequest *)AllocVec(sizeof(struct AHIRequest), MEMF_PUBLIC);
+    if (!m->req[1]) return BC_FALSE;
+    CopyMem(m->req[0], m->req[1], sizeof(struct AHIRequest));
+    return BC_TRUE;
+}
+
+static void ahi_poll(bc_mirror *m)
 {
     int i;
-    if (!m) return;
-    if (!m->started) {
-        if (bc_ring_fill(&m->ring) < m->target) return;
-        m->started = BC_TRUE;
-        send(m, 0);
-        send(m, 1);
+    if (!m->busy[0] && !m->busy[1]) {
+        m->link = NULL;
+        if (bc_ring_fill(&m->c.ring) < m->c.target) return;
+        ahi_send(m, 0);
+        ahi_send(m, 1);
         return;
     }
     for (i = 0; i < 2; i++)
@@ -126,26 +165,13 @@ void bc_mirror_poll(bc_mirror *m)
             WaitIO((struct IORequest *)m->req[i]);
             m->busy[i] = BC_FALSE;
             if (m->link == m->req[i]) m->link = NULL;
-            if (!m->resync) send(m, i);
+            if (m->c.started) ahi_send(m, i);   /* ran dry: let both play out, wait again */
         }
-    if (m->resync && !m->busy[0] && !m->busy[1]) {   /* both played out: wait for the delay again */
-        m->resync = BC_FALSE;
-        m->started = BC_FALSE;
-        m->link = NULL;
-    }
 }
 
-void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG *underruns)
-{
-    *dropped = m->dropped;
-    *repeated = m->repeated;
-    *underruns = m->underruns;
-}
-
-void bc_mirror_close(bc_mirror *m)
+static void ahi_close(bc_mirror *m)
 {
     int i;
-    if (!m) return;
     for (i = 0; i < 2; i++)
         if (m->req[i] && m->busy[i]) {
             AbortIO((struct IORequest *)m->req[i]);
@@ -157,6 +183,143 @@ void bc_mirror_close(bc_mirror *m)
     if (m->port) DeleteMsgPort(m->port);
     if (m->buf[0]) FreeVec(m->buf[0]);
     if (m->buf[1]) FreeVec(m->buf[1]);
+}
+
+/* ------------------------------------------------------------ AmiGUS */
+
+/* top the FIFO up from the ring (interrupt, or the task at the start) */
+static void ag_fill(bc_mirror *m)
+{
+    LONG room = ((LONG)AG_FIFO_WORDS - (LONG)AG_R16(AG_PLAY_USAGE)) / 2 - 4;
+    ULONG k;
+    if (room <= 0) return;
+    if (room > (LONG)AG_FIFO_FRAMES) room = (LONG)AG_FIFO_FRAMES;
+    bc_mirror_core_take(&m->c, m->agtmp, (ULONG)room);
+    for (k = 0; k < (ULONG)room; k++)
+        AG_W32(AG_PLAY_WRITE, m->agtmp[k]);
+}
+
+static LONG ag_irq(__reg("a0") APTR data)
+{
+    bc_mirror *m = (bc_mirror *)data;
+    UWORD st = AG_R16(AG_INT_CONTROL) & AG_R16(AG_INT_ENABLE);
+    if (!(st & (AG_F_EMPTY | AG_F_WTMK)))
+        return 0;
+    if (m->playing)
+        ag_fill(m);
+    AG_W16(AG_INT_CONTROL, AG_F_EMPTY | AG_F_WTMK);      /* clear what was handled */
+    return 1;
+}
+
+static void ag_stop_hw(bc_mirror *m)
+{
+    AG_W16(AG_PLAY_RATE, 0);
+    AG_W16(AG_INT_ENABLE, AG_F_EMPTY | AG_F_FULL | AG_F_WTMK);   /* mask */
+    AG_W16(AG_INT_CONTROL, AG_F_EMPTY | AG_F_FULL | AG_F_WTMK);  /* clear */
+    AG_W16(AG_PLAY_RESET, 0);
+}
+
+/* reserve the PCM part and start it: it plays silence until the ring holds
+ * the delay, so the card's clock runs all the time */
+static bc_bool ag_open(bc_mirror *m)
+{
+    ULONG e;
+    m->ag_lib = OpenLibrary((STRPTR)"amigus.library", 1);
+    if (!m->ag_lib) { strcpy(mirror_err, "no amigus.library"); return BC_FALSE; }
+    m->ag_card = ag_FindCard(m->ag_lib, NULL);
+    if (!m->ag_card) { strcpy(mirror_err, "no AmiGUS card"); return BC_FALSE; }
+    m->pcm = (volatile UBYTE *)((struct AmiGUSCard *)m->ag_card)->pcm_base;
+    Forbid();
+    e = ag_ReserveCard(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner);
+    Permit();
+    if (e) {
+        strcpy(mirror_err, (e & 0xFF00) == AG_BUSY ? "AmiGUS in use (AHI?)" : "AmiGUS not available");
+        return BC_FALSE;
+    }
+    m->reserved = BC_TRUE;
+    ag_stop_hw(m);
+    AG_W16(AG_PLAY_WTMK, AG_WTMK_WORDS);
+    if (ag_InstallInterrupt(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner, (APTR)ag_irq, m)) {
+        strcpy(mirror_err, "AmiGUS interrupt not available");
+        return BC_FALSE;
+    }
+    m->irq_on = BC_TRUE;
+    ag_fill(m);                                       /* the first FIFO full (silence) */
+    m->playing = BC_TRUE;
+    AG_W16(AG_INT_ENABLE, AG_F_SET | AG_F_EMPTY | AG_F_WTMK);
+    AG_W16(AG_PLAY_FORMAT, AG_FMT_S16);
+    AG_W16(AG_PLAY_RATE, AG_RATE_44100 | AG_RATE_INTERP | AG_RATE_ON);
+    return BC_TRUE;
+}
+
+static void ag_close(bc_mirror *m)
+{
+    if (m->reserved) {
+        m->playing = BC_FALSE;
+        ag_stop_hw(m);
+        if (m->irq_on) ag_RemoveInterrupt(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner);
+        ag_FreeCard(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner);
+    }
+    if (m->ag_lib) CloseLibrary(m->ag_lib);
+}
+
+/* ------------------------------------------------------------ common */
+
+bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms)
+{
+    bc_mirror *m = (bc_mirror *)AllocVec(sizeof *m, MEMF_PUBLIC | MEMF_CLEAR);
+    bc_bool ok;
+    mirror_err[0] = 0;
+    if (!m) { strcpy(mirror_err, "out of memory"); return NULL; }
+    m->store = (uint32_t *)AllocVec(RING * 4, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!m->store) { strcpy(mirror_err, "out of memory"); FreeVec(m); return NULL; }
+    m->kind = output == BC_MIRROR_AMIGUS ? BC_MIRROR_AMIGUS : output;
+    if (m->kind == BC_MIRROR_AMIGUS)   /* the FIFO holds between the watermark and full */
+        bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms,
+                            (AG_FIFO_FRAMES + AG_WTMK_WORDS / 2) / 2, 512);
+    else                               /* one request playing, one queued */
+        bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms, CHUNK * 3 / 2, CHUNK);
+    ok = m->kind == BC_MIRROR_AMIGUS ? ag_open(m) : ahi_open(m, output);
+    if (!ok) {
+        if (!mirror_err[0]) strcpy(mirror_err, "out of memory");
+        bc_mirror_close(m);
+        return NULL;
+    }
+    return m;
+}
+
+void bc_mirror_set_offset(bc_mirror *m, int offset_ms)
+{
+    if (!m) return;
+    if (m->kind == BC_MIRROR_AMIGUS) Disable();     /* the interrupt takes from the same core */
+    bc_mirror_core_set_offset(&m->c, offset_ms);
+    if (m->kind == BC_MIRROR_AMIGUS) Enable();
+}
+
+bc_ring *bc_mirror_ring(bc_mirror *m) { return &m->c.ring; }
+
+ULONG bc_mirror_signal(bc_mirror *m)
+{
+    return m && m->kind != BC_MIRROR_AMIGUS ? 1UL << m->port->mp_SigBit : 0;
+}
+
+void bc_mirror_poll(bc_mirror *m)
+{
+    if (m && m->kind != BC_MIRROR_AMIGUS) ahi_poll(m);   /* the AmiGUS runs on its interrupt */
+}
+
+void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG *underruns)
+{
+    *dropped = m->c.dropped;
+    *repeated = m->c.repeated;
+    *underruns = m->c.underruns;
+}
+
+void bc_mirror_close(bc_mirror *m)
+{
+    if (!m) return;
+    if (m->kind == BC_MIRROR_AMIGUS) ag_close(m);
+    else ahi_close(m);
     if (m->store) FreeVec(m->store);
     FreeVec(m);
 }

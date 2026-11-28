@@ -1,4 +1,5 @@
-/* bc_mirror.h - mirror mode: also play the streamed mix on a local AHI unit. */
+/* bc_mirror.h - mirror mode: also play the streamed mix on the Amiga, on an
+ * AHI unit or directly on an AmiGUS card, with an adjustable delay. */
 #ifndef BC_MIRROR_H
 #define BC_MIRROR_H
 
@@ -7,12 +8,23 @@
 
 typedef struct bc_mirror bc_mirror;
 
-/* unit: the ahi.device unit set to the local card. sync: delay by the
- * AirPlay latency so both rooms hear the same moment. NULL on failure. */
-bc_mirror *bc_mirror_open(int unit, bc_bool sync);
+/* output: an ahi.device unit (0-3) set to the local card, or BC_MIRROR_AMIGUS */
+#define BC_MIRROR_AMIGUS 4
+/* the fine tuning, in ms */
+#define BC_MIRROR_OFFSET_MIN (-500)
+#define BC_MIRROR_OFFSET_MAX 1000
+
+/* sync: delay by the AirPlay latency so both rooms hear the same moment;
+ * offset_ms is added (later when positive). NULL on failure, then
+ * bc_mirror_error() says why. */
+bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms);
 void bc_mirror_close(bc_mirror *m);
+const char *bc_mirror_error(void);
+/* Change the fine tuning while it plays: takes effect at once. */
+void bc_mirror_set_offset(bc_mirror *m, int offset_ms);
 /* The ring boingcast.audio writes the mirror copy into. */
 bc_ring *bc_mirror_ring(bc_mirror *m);
+/* Signal to wait for (AHI); 0 for the AmiGUS, which runs on its interrupt. */
 ULONG bc_mirror_signal(bc_mirror *m);
 /* Start once filled, refill finished requests. */
 void bc_mirror_poll(bc_mirror *m);

@@ -123,7 +123,11 @@
 #define MSG_AE_APPLE2 119
 #define MSG_KEYS_WINDOW 120
 #define MSG_STATE_STREAMING2 121
-#define BC_MSG_COUNT 122
+#define MSG_SET_AMIGUS 122
+#define MSG_SET_FINE 123
+#define MSG_AE_CAST 124
+#define MSG_AE_AMIGUS 125
+#define BC_MSG_COUNT 126
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -249,6 +253,10 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "and macOS are trademarks of Apple Inc.",
     "Main window: double-click a receiver to connect.",
     "Streaming to %s (%s)",
+    "AmiGUS, direct",
+    "Fine tuning",
+    "Google Cast: from FXChainPlayer, by Andreas Wendorf",
+    "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf",
 };
 #endif
 

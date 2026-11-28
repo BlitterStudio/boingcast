@@ -487,3 +487,19 @@ MSG_STATE_STREAMING2
 Közvetítés: %s (%s)
 ; Streaming to %s (%s)
 ;
+MSG_SET_AMIGUS
+AmiGUS közvetlenül
+; AmiGUS, direct
+;
+MSG_SET_FINE
+Finomhangolás
+; Fine tuning
+;
+MSG_AE_CAST
+Google Cast: a FXChainPlayerből, Andreas Wendorf
+; Google Cast: from FXChainPlayer, by Andreas Wendorf
+;
+MSG_AE_AMIGUS
+AmiGUS-kimenet: a ProTracker 4.1 nyomán, Andreas Wendorf
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+;

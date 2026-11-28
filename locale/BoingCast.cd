@@ -364,3 +364,15 @@ Main window: double-click a receiver to connect.
 ;
 MSG_STATE_STREAMING2 (121//60)
 Streaming to %s (%s)
+;
+MSG_SET_AMIGUS (122//40)
+AmiGUS, direct
+;
+MSG_SET_FINE (123//24)
+Fine tuning
+;
+MSG_AE_CAST (124//80)
+Google Cast: from FXChainPlayer, by Andreas Wendorf
+;
+MSG_AE_AMIGUS (125//80)
+AmiGUS output: after ProTracker 4.1, by Andreas Wendorf

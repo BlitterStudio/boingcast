@@ -487,3 +487,19 @@ MSG_STATE_STREAMING2
 Трансляция на %s (%s)
 ; Streaming to %s (%s)
 ;
+MSG_SET_AMIGUS
+AmiGUS напрямую
+; AmiGUS, direct
+;
+MSG_SET_FINE
+Подстройка
+; Fine tuning
+;
+MSG_AE_CAST
+Google Cast: из FXChainPlayer, автор Andreas Wendorf
+; Google Cast: from FXChainPlayer, by Andreas Wendorf
+;
+MSG_AE_AMIGUS
+Вывод AmiGUS: по ProTracker 4.1, автор Andreas Wendorf
+; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+;

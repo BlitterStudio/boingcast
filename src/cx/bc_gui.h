@@ -17,7 +17,8 @@ typedef enum bc_gui_act {
     BC_ACT_FORGET_ALL,          /* forget every pairing */
     BC_ACT_SETTINGS,            /* settings: new values; value 1 = also save */
     BC_ACT_SAVE_WINDOW,         /* text: "left top width height" */
-    BC_ACT_RETRY                /* connect again to the last receiver */
+    BC_ACT_RETRY,               /* connect again to the last receiver */
+    BC_ACT_MIRROR_DELAY         /* value: fine tuning in ms, tried while the slider moves */
 } bc_gui_act;
 
 /* What the settings window edits (tooltypes give the defaults). */
@@ -26,8 +27,9 @@ typedef struct bc_settings {
     bc_bool button;             /* the title-bar button */
     bc_bool appicon;            /* an icon on the Workbench */
     char hotkey[40];
-    int local_unit;             /* AHI unit for "also play here", -1 off */
+    int local_unit;             /* "also play here": AHI unit 0-3, 4 AmiGUS direct, -1 off */
     bc_bool local_sync;         /* in step with the receiver, else at once */
+    int local_offset;           /* fine tuning of that delay, ms (-500..1000) */
 } bc_settings;
 
 typedef struct bc_gui_action {
