@@ -11,7 +11,7 @@ Kurz:         Schickt den Ton des Amiga an AirPlay-2-Empfänger
 BoingCast sends the Amiga's sound to AirPlay 2 receivers on the home
 network: Apple TV, HomePod, a Mac, AirPlay 2 speakers.
 
-It is a commodity: a small speaker button in the Workbench screen's title
+It is a commodity: a small button with a checkered ball in the Workbench screen's title
 bar lists the receivers; pick one, and every AHI program that plays to the
 audio mode "BoingCast: 44.1 kHz 16 bit stereo" plays there. The same in the
 Tools menu, on a hotkey (ctrl alt b), and through the ARexx port BOINGCAST.

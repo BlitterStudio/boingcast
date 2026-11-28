@@ -9,8 +9,13 @@
  *   STOP                  stop streaming
  *   VOLUME <0..100>       volume; without a number: the current one
  *   STATUS                idle / connecting to X / streaming to X ...
- *   SHOW                  open the popup
+ *   INFO                  everything at once, one key=value per line
+ *   MIRROR ON|OFF         also play on this Amiga; without argument: the state
+ *   VERSION               the version number
+ *   SHOW                  open the main window
+ *   SETTINGS              open the settings window
  *   ABOUT [1-4]           open the About window (at a page)
+ *   HELP [node]           open the manual (at a node)
  *   UITEST PIN|PAIRING|ERROR|ADDRESS|CLOSE   open a requester with sample data (look tests)
  *   QUIT                  end BoingCast
  * The frontend (bc_gui.c): title-bar button (tooltype BUTTON=NO hides it),
@@ -42,6 +47,7 @@
 #include "bc_mirror.h"
 #include "../crypto/bc_dispatch.h"
 #include "bc_strings.h"
+#include "../bc_version.h"
 
 struct Library *CxBase;
 struct Library *IconBase;
@@ -477,6 +483,44 @@ static int command(cx *x, char *line)
             strcat(x->result, ": ");
             strcat(x->result, x->last_error);
         }
+        return 0;
+    }
+    if (ieq(line, "VERSION")) { strcpy(x->result, BC_VERSION); return 0; }
+    if (ieq(line, "HELP")) {            /* HELP [node]: the manual */
+        if (!x->gui) return 10;
+        bc_gui_help(x->gui, arg);
+        return 0;
+    }
+    if (ieq(line, "MIRROR")) {          /* MIRROR ON|OFF: also play on this Amiga */
+        if (*arg) {
+            if (x->local_unit < 0 || (!ieq(arg, "ON") && !ieq(arg, "OFF"))) return 10;
+            x->mirror_on = ieq(arg, "ON");
+            save_setting(x, "mirror", x->mirror_on ? "1" : "0");
+            mirror_check(x);
+        }
+        strcpy(x->result, x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off");
+        return 0;
+    }
+    if (ieq(line, "INFO")) {            /* for scripts: one key=value per line */
+        static const char *const sn[] = { "idle", "connecting", "pairing", "code", "streaming", "failed" };
+        unsigned long pk = 0, rt = 0, ur = 0;
+        int st = x->eng ? (int)bc_engine_state_of(x->eng) : 0;
+        char play[160];
+        play[0] = 0;
+        if (x->eng) {
+            bc_engine_stats(x->eng, &pk, &rt, &ur);
+            bc_engine_status(x->eng, play, sizeof play);
+            if (strncmp(play, "playing ", 8)) play[0] = 0;
+        }
+        sprintf(x->result,
+                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nmirror=%s\nreceivers=%d\n"
+                "packets=%lu\nretransmits=%lu\nunderruns=%lu\nnotsent=%lu\nplaying=%.150s\nerror=%.200s",
+                BC_VERSION, sn[st < 0 || st > 5 ? 0 : st], x->connected,
+                x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100),
+                x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->nrs,
+                (unsigned long)pk, (unsigned long)rt, (unsigned long)ur,
+                (unsigned long)(x->eng ? bc_engine_send_failures(x->eng) : 0),
+                play[0] ? play + 8 : "", x->last_error);
         return 0;
     }
     if (ieq(line, "QUIT")) { x->quit = BC_TRUE; return 0; }

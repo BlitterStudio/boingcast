@@ -93,6 +93,7 @@ void bc_gui_error(bc_gui *g, int msg_id, const char *detail);
 void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail);
 void bc_gui_settings(bc_gui *g);           /* the settings window */
 void bc_gui_close_windows(bc_gui *g);      /* all but the button (look tests) */
+void bc_gui_help(bc_gui *g, const char *node);   /* the manual at a node (NULL: its start) */
 void bc_gui_address(bc_gui *g);            /* the Add receiver window */
 
 #endif

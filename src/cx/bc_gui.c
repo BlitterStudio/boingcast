@@ -36,6 +36,8 @@
 #include <proto/icon.h>
 #include <proto/dos.h>
 #include <proto/asl.h>
+#include <libraries/amigaguide.h>
+#include <proto/amigaguide.h>
 #include <clib/alib_protos.h>
 #include <string.h>
 #include <stdio.h>
@@ -52,6 +54,7 @@ struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
 struct LocaleBase *LocaleBase;
 struct Library *WorkbenchBase;
+struct Library *AmigaGuideBase;      /* opened with the first help page */
 struct Library *AslBase;             /* only the file requester process opens it */
 extern struct Library *IconBase;     /* opened by bc_cx.c for the tooltypes */
 
@@ -170,6 +173,10 @@ struct bc_gui {
     int pair_pct, mute_from;
     bc_gui_action pending;
     bc_bool have_pending;
+    APTR help;                      /* the manual, open in AmigaGuide (NULL: closed) */
+    struct NewAmigaGuide help_nag;
+    char help_path[200], help_node[24];
+    bc_bool help_ready;             /* AmigaGuide takes commands */
     ULONG list_hash;                /* of the names shown, to redraw the list only when it changed */
 };
 
@@ -222,7 +229,7 @@ static struct Window *open_win(bc_gui *g, win *x, WORD left, WORD top, WORD iw, 
         WA_Gadgets, (ULONG)x->glist,
         WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE,
         WA_Activate, TRUE, WA_RMBTrap, TRUE,
-        WA_IDCMP, idcmp | IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW | IDCMP_VANILLAKEY,
+        WA_IDCMP, idcmp | IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW | IDCMP_VANILLAKEY | IDCMP_RAWKEY,
         TAG_DONE);
     if (x->w)
         GT_RefreshWindow(x->w, NULL);
@@ -796,7 +803,7 @@ void bc_gui_popup(bc_gui *g)
         WA_MaxWidth, ~0UL, WA_MaxHeight, ~0UL,
         WA_IDCMP, LISTVIEWIDCMP | SLIDERIDCMP | BUTTONIDCMP | CHECKBOXIDCMP | IDCMP_NEWSIZE |
                   IDCMP_MENUPICK | IDCMP_CHANGEWINDOW | IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW |
-                  IDCMP_VANILLAKEY,
+                  IDCMP_VANILLAKEY | IDCMP_RAWKEY,
         TAG_DONE);
     if (!g->main.w) { close_win(&g->main); return; }
     GT_RefreshWindow(g->main.w, NULL);
@@ -1585,22 +1592,89 @@ static void choose_file(bc_gui *g)
     if (p) g->asl_busy = BC_TRUE;
 }
 
-static void show_guide(void)
+/* the manual's full path: PROGDIR: would be the viewer's own drawer */
+static void guide_path(char *path, int size)
 {
-    BPTR nil = Open((STRPTR)"NIL:", MODE_NEWFILE);
     BPTR l = Lock((STRPTR)"PROGDIR:BoingCast.guide", ACCESS_READ);
-    char path[200], cmd[260];
-    /* PROGDIR: would be MultiView's own drawer: give it the full path */
     strcpy(path, "HELP:BoingCast.guide");
     if (l) {
-        if (!NameFromLock(l, (STRPTR)path, sizeof path)) strcpy(path, "HELP:BoingCast.guide");
+        if (!NameFromLock(l, (STRPTR)path, size)) strcpy(path, "HELP:BoingCast.guide");
         UnLock(l);
     }
-    sprintf(cmd, "Run >NIL: SYS:Utilities/MultiView \"%s\"", path);
-    if (!nil) return;
-    if (SystemTags((STRPTR)cmd,
-                   SYS_Input, nil, SYS_Output, NULL, SYS_Asynch, TRUE, TAG_DONE) == -1)
-        Close(nil);
+}
+
+static void help_close(bc_gui *g)
+{
+    if (g->help) {
+        CloseAmigaGuide(g->help);
+        g->help = NULL;
+    }
+    g->help_ready = BC_FALSE;
+    if (AmigaGuideBase) {
+        CloseLibrary(AmigaGuideBase);
+        AmigaGuideBase = NULL;
+    }
+}
+
+static void help_link(bc_gui *g)
+{
+    char cmd[40];
+    sprintf(cmd, "LINK %s", g->help_node);
+    SendAmigaGuideCmdA(g->help, (STRPTR)cmd, NULL);
+}
+
+/* The manual at a node, in AmigaGuide's own window (opened in the
+ * background: bc_gui_handle follows its messages). Without
+ * amigaguide.library, MultiView shows the manual from its start. */
+void bc_gui_help(bc_gui *g, const char *node)
+{
+    strncpy(g->help_node, node && node[0] ? node : "Main", sizeof g->help_node - 1);
+    g->help_node[sizeof g->help_node - 1] = 0;
+    if (g->help) {
+        if (g->help_ready) help_link(g);
+        return;
+    }
+    guide_path(g->help_path, sizeof g->help_path);
+    if (!AmigaGuideBase) AmigaGuideBase = OpenLibrary((STRPTR)"amigaguide.library", 34);
+    if (AmigaGuideBase) {
+        memset(&g->help_nag, 0, sizeof g->help_nag);
+        g->help_nag.nag_Name = (STRPTR)g->help_path;
+        g->help_nag.nag_Screen = g->scr;
+        g->help_nag.nag_BaseName = (STRPTR)"BoingCast";
+        g->help_nag.nag_ClientPort = (STRPTR)"BOINGCAST_HELP";
+        g->help_nag.nag_Node = (STRPTR)g->help_node;
+        g->help = OpenAmigaGuideAsyncA(&g->help_nag, NULL);
+        if (g->help) return;
+        help_close(g);
+    }
+    {
+        BPTR nil = Open((STRPTR)"NIL:", MODE_NEWFILE);
+        char cmd[260];
+        sprintf(cmd, "Run >NIL: SYS:Utilities/MultiView \"%s\"", g->help_path);
+        if (!nil) return;
+        if (SystemTags((STRPTR)cmd,
+                       SYS_Input, nil, SYS_Output, NULL, SYS_Asynch, TRUE, TAG_DONE) == -1)
+            Close(nil);
+    }
+}
+
+/* AmigaGuide's messages: ready for commands, failed, or closed by the user */
+static void help_poll(bc_gui *g)
+{
+    struct AmigaGuideMsg *m;
+    bc_bool link = BC_FALSE, shut = BC_FALSE;
+    if (!g->help) return;
+    while ((m = GetAmigaGuideMsg(g->help)) != NULL) {
+        if (m->agm_Type == ActiveToolID) {
+            if (!g->help_ready) link = BC_TRUE;
+            g->help_ready = BC_TRUE;
+        } else if (m->agm_Type == ShutdownMsgID || (m->agm_Type == ToolStatusID && m->agm_Pri_Ret)) {
+            shut = BC_TRUE;
+        }
+        ReplyAmigaGuideMsg(m);
+    }
+    if (shut) help_close(g);
+    else if (link) help_link(g);
 }
 
 /* ------------------------------------------------------------ open/close */
@@ -1688,6 +1762,7 @@ void bc_gui_close(bc_gui *g)
 {
     if (!g) return;
     bc_gui_close_windows(g);
+    help_close(g);
     if (g->menus) FreeMenus(g->menus);
     if (g->asl_busy) {                  /* the file requester must be answered first */
         WaitPort(g->asl_port);
@@ -1730,6 +1805,7 @@ ULONG bc_gui_signals(bc_gui *g)
     if (g->asl_port) m |= 1UL << g->asl_port->mp_SigBit;
     if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
     if (g->ask_w) m |= 1UL << g->ask_w->UserPort->mp_SigBit;
+    if (g->help) m |= AmigaGuideSignal(g->help);
     return m;
 }
 
@@ -1771,7 +1847,7 @@ static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
 {
     switch (id) {
     case M_ABOUT: open_about(g); return 0;
-    case M_GUIDE: show_guide(); return 0;
+    case M_GUIDE: bc_gui_help(g, "Main"); return 0;
     case M_CLOSE: close_main(g); return 0;
     case M_QUIT: a->act = BC_ACT_QUIT; return 1;
     case M_CONNECT:
@@ -1856,6 +1932,11 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
                 got = 1;
                 break;
             }
+            continue;
+        }
+        if (cls == IDCMP_RAWKEY) {      /* Help: the manual's page for this window */
+            static const char *const node[] = { "Window", "Pairing", "Pairing", "Add", "About", "Settings" };
+            if (code == 0x5F) bc_gui_help(g, node[which]);
             continue;
         }
         if (cls == IDCMP_CLOSEWINDOW || (cls == IDCMP_VANILLAKEY && code == 27)) {
@@ -2001,6 +2082,7 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
         g->have_pending = BC_FALSE;
         return 1;
     }
+    help_poll(g);
     if (g->button) {
         struct IntuiMessage *m;
         while ((m = (struct IntuiMessage *)GetMsg(g->button->UserPort)) != NULL) {
