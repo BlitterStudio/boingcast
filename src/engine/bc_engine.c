@@ -1,13 +1,17 @@
-/* bc_engine.c - streaming session, audio feed and receiver lookup. */
+/* bc_engine.c - streaming session, audio feed and receiver lookup: the
+ * conductor between the sender, the frame ring and whoever wants sound out
+ * of the box. It keeps the ring topped up from a WAV, remembers pairing
+ * credentials per address, and watches the clock so a link that cannot keep
+ * real time gets a clear verdict instead of a slow death. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "bc_engine.h"
 #include "../audio/bc_wav.h"
 
-#define RING_FRAMES (1UL << 17)     /* about 3 s */
+#define RING_FRAMES (1UL << 17)     /* about 3 s, power of two as the ring likes it */
 #define AHEAD_FRAMES 44100UL        /* keep 1 s queued from a WAV */
-/* Too slow: checked once a second over the last WATCH_S seconds. The stream
+/* The too-slow detector: checked once a second over the last WATCH_S seconds. The stream
  * is given up when the sender is more than LAG_MAX frames behind the clock
  * and the lag grew by more than GROW_MIN frames a second (under ~97 % of
  * real time). Short stalls (a disk access, a busy moment) catch up. */
@@ -40,6 +44,7 @@ struct bc_engine {
     bc_mdns_catalog cat;
 };
 
+/* Change state and tell the owner, but only on an actual change. */
 static void set_state(bc_engine *e, bc_engine_state st)
 {
     if (e->state == st) return;
@@ -47,6 +52,8 @@ static void set_state(bc_engine *e, bc_engine_state st)
     if (e->ev.state) e->ev.state(e->ev.ctx, st);
 }
 
+/* ---- sender callbacks: translate sender events into engine states and
+ * pass them on to the owner */
 static void ev_launched(void *c, bc_bool ok)
 {
     bc_engine *e = (bc_engine *)c;
@@ -87,6 +94,8 @@ static void ev_creds(void *c, const uint8_t *b, size_t n)
     e->env->store_put(e->env->ctx, e->key, b, n);
 }
 
+/* Allocate the engine, its ~3 s ring and the sender, wire up the callbacks
+ * and offer the ring to the AHI driver. NULL when memory runs out. */
 bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
 {
     const bc_env *env = bc_host_env(h);
@@ -124,6 +133,7 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     return e;
 }
 
+/* Withdraw the ring from the driver first, then stop and free it all. */
 void bc_engine_close(bc_engine *e)
 {
     const bc_env *env;
@@ -140,6 +150,8 @@ void bc_engine_close(bc_engine *e)
     env->free(env->ctx, e);
 }
 
+/* Start a session: look up stored credentials under "creds-a.b.c.d", reset
+ * the per-session counters and the rate watch, then kick off the sender. */
 int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
 {
     bc_receiver r = *r0;
@@ -174,7 +186,7 @@ void bc_engine_stop(bc_engine *e)
     int i;
     if (bc_sender_state(e->s) == BC_ST_IDLE) { set_state(e, BC_ENG_IDLE); return; }
     bc_sender_stop(e->s);
-    for (i = 0; i < 10; i++)            /* let the TEARDOWN out */
+    for (i = 0; i < 10; i++)            /* 10 x 10 ms: let the TEARDOWN out */
         bc_host_poll(e->h, 10000);
     e->launched = BC_FALSE;
     set_state(e, BC_ENG_IDLE);
@@ -194,6 +206,8 @@ void bc_engine_set_volume(bc_engine *e, int pct)
 
 int bc_engine_volume(const bc_engine *e) { return e->volume < 0 ? 100 : e->volume; }
 
+/* Open a WAV as the audio source (44100 Hz only) and keep its base name
+ * (after the last '/' or ':') for the status line. */
 int bc_engine_play_wav(bc_engine *e, const char *path, const char **err)
 {
     if (e->wav_open) { bc_wav_close(&e->wav); e->wav_open = BC_FALSE; }
@@ -226,7 +240,8 @@ void bc_engine_stats(const bc_engine *e, unsigned long *p, unsigned long *r, uns
 unsigned long bc_engine_send_failures(const bc_engine *e) { return bc_host_udp_failed(e->h) - e->fail_base; }
 const char *bc_engine_receiver_name(const bc_engine *e) { return e->name; }
 
-/* Give up with BC_ERR_NET_TOO_SLOW when the stream can't keep real time. */
+/* Give up with BC_ERR_NET_TOO_SLOW when the stream can't keep real time,
+ * and say how many KB/s made it versus how many the stream needs. */
 static void watch_rate(bc_engine *e)
 {
     uint64_t now = e->env->now_us(e->env->ctx);
@@ -260,6 +275,10 @@ static void watch_rate(bc_engine *e)
     ev_failed(e, BC_ERR_NET_TOO_SLOW, d);
 }
 
+/* One turn of the crank: sleep until the sender's next deadline (at most
+ * max_us), keep the AHI driver out while a file plays, top the ring up to
+ * 1 s ahead from the WAV, give the receiver 2.5 s to drain after the last
+ * frame, watch the rate, tick the sender. */
 int bc_engine_poll(bc_engine *e, long max_us)
 {
     long dl = bc_sender_next_deadline_us(e->s);
@@ -293,6 +312,8 @@ int bc_engine_poll(bc_engine *e, long max_us)
     return 0;
 }
 
+/* One line for STATUS and the GUI; while a WAV plays, mm:ss of what has
+ * actually left the ring out of the total. */
 void bc_engine_status(const bc_engine *e, char *out, size_t cap)
 {
     static const char *names[] = { "idle", "connecting to", "pairing with", "waiting for the code of",
@@ -315,6 +336,8 @@ void bc_engine_status(const bc_engine *e, char *out, size_t cap)
     out[cap - 1] = 0;
 }
 
+/* A fresh catalog and a 2 s browse; mdns_server is "host[:port]" (port
+ * 5353 when left out) for stacks without multicast. */
 int bc_engine_browse(bc_engine *e, const char *mdns_server, bc_mdns_receiver *out,
                      int max, char *how, size_t howcap)
 {

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Write an LHA archive with stored (-lh0-) members, level-1 headers.
+"""lha_store.py - the scene's favourite wrapper, written by hand.
+
+Write an LHA archive with stored (-lh0-) members, level-1 headers.
   lha_store.py <archive.lha> <base dir> <folder>
 Every file below <base dir>/<folder> goes in with its path (Amiga style /).
 Stored, not compressed: every LhA reads it, and it needs no foreign tool."""
 import os, struct, sys, time
 
 
+# CRC-16/ARC (reflected polynomial 0xA001), the checksum LhA wants
 def crc16(data, crc=0):
     for b in data:
         crc ^= b
@@ -14,6 +17,7 @@ def crc16(data, crc=0):
     return crc
 
 
+# MS-DOS date and time packed into 32 bits (2-second resolution, from 1980)
 def dostime(t):
     lt = time.localtime(t)
     d = ((lt.tm_year - 1980) << 9) | (lt.tm_mon << 5) | lt.tm_mday
@@ -21,6 +25,7 @@ def dostime(t):
     return (d << 16) | s
 
 
+# one archive member: header size, header checksum, header, data
 def member(name, data, mtime):
     fname = name.encode("latin-1")
     ext = b""                                   # no extended headers (next size 0)
@@ -32,6 +37,7 @@ def member(name, data, mtime):
     return bytes([hsize, hsum]) + body + ext + data
 
 
+# walk the folder in sorted order; a zero byte ends the archive
 def main():
     arc, base, folder = sys.argv[1:4]
     out = b""

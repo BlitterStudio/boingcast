@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stage the release folder and pack BoingCast.lha (not uploaded anywhere).
+"""make_release.py - assembles the release, ready for the scene.
+
+Stage the release folder and pack BoingCast.lha (not uploaded anywhere).
   make_release.py <build/amiga> <out dir>"""
 import os, shutil, subprocess, sys
 
@@ -13,6 +15,7 @@ os.makedirs(os.path.join(stage, "Devs", "AHI"))
 os.makedirs(os.path.join(stage, "Devs", "AudioModes"))
 
 
+# a .info file via make_icon.py: kind, default tool, tool types
 def icon(kind, path, tool="-", *tt):
     subprocess.check_call([sys.executable, "-I", os.path.join(here, "make_icon.py"), kind, path, tool] + list(tt))
 

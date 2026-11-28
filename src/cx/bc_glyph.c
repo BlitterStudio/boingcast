@@ -1,10 +1,16 @@
 /* bc_glyph.c - the BoingCast ball at any height, for the title-bar button
  * and the requesters: a checkered ball with a one-pixel outline, and up to
- * its upper right three rings (lit by state) or an error cross. Drawn from
- * its geometry row by row in 1/16 pixel fixed point, integer maths only;
- * the caller fills the spans (Amiga: RectFill, PC tests: a pixel buffer). */
+ * its upper right three rings (lit by state) or an error cross.
+ *
+ * No bitmaps, no scaling blur: the ball is computed from its geometry, row
+ * by row, in 1/16 pixel fixed point with integer maths only, so it comes
+ * out crisp at every bar height and no FPU is harmed. Adjacent pixels of
+ * one ink are merged into runs and handed to the caller (Amiga: RectFill,
+ * PC tests: a pixel buffer), which keeps the blitter calls few. */
 #include "bc_glyph.h"
 
+/* integer square root, the classic bit-pair method: one subtract and two
+ * shifts per step, no multiply, no FPU */
 static long isqrt(long v)
 {
     long r = 0, b = 1L << 30;
@@ -18,6 +24,8 @@ static long isqrt(long v)
     return r;
 }
 
+/* division that rounds towards minus infinity (C rounds towards zero), so
+ * the checker squares keep their size on both sides of the centre */
 static long floordiv(long a, long b)
 {
     long q = a / b;
@@ -25,9 +33,11 @@ static long floordiv(long a, long b)
     return q;
 }
 
+/* margin, inner height, aspect; radius, ring thickness, ring radii, centre */
 typedef struct geo { int m, hh, ax; long r, t, rr[3], cx, cy; } geo;
 
-/* r: ball radius; rings at 1.5, 2 and 2.5 r, from 8 to 55 degrees up */
+/* The blueprint, all in 1/16 px. r: ball radius; rings at 1.5, 2 and 2.5 r,
+ * from 8 to 55 degrees up; m: the margin above and below (h/12). */
 static void geometry(int x0, int y0, int h, int ax, geo *g)
 {
     g->ax = ax < 4 ? 4 : ax > 32 ? 32 : ax;
@@ -47,11 +57,12 @@ int bc_glyph_width(int h, int ax)
 {
     geo g;
     geometry(0, 0, h, ax, &g);
-    /* the outer ring at 8 degrees: cos 8 = 0.99 */
+    /* the outer ring reaches furthest right at 8 degrees: cos 8 = 0.99 */
     return (int)((g.cx + (g.rr[2] * 99 / 100 + g.t / 2) * g.ax / 8 + 15) / 16) + 1;
 }
 
-/* a pixel column's distance from the centre, in square units */
+/* a pixel column's distance from the centre, in square units (the aspect
+ * squeezed out, so a circle is a circle) */
 #define DX(x) ((((long)(x) * 16 + 8 - g.cx) * 8) / g.ax)
 
 typedef struct span { bc_glyph_fill fill; void *ctx; int x0, y0, x1, y1; } span;
@@ -65,6 +76,9 @@ static void run(span *s, int xa, int xb, int y, int ink)
     if (xa <= xb) s->fill(s->ctx, xa, y, xb, y, ink);
 }
 
+/* This is where the ball gets rolled: per rasterline first the ball as
+ * runs of one ink, then each ring's pixels inside its band and angle, and
+ * for an error a cross where the rings would be. */
 void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill, void *ctx)
 {
     geo g;
@@ -79,7 +93,7 @@ void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill,
     for (y = y0; y < y0 + h; y++) {
         long dy = (long)y * 16 + 8 - g.cy;
         int start = -1, cur = -1;
-        /* the ball: runs of one ink along the row */
+        /* the ball: runs of one ink along the row, flushed on each colour change */
         for (x = x0; x < x0 + w; x++) {
             long dx = DX(x), d2 = dx * dx + dy * dy;
             int ink = -1;
@@ -100,7 +114,8 @@ void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill,
         }
         if (cur >= 0) run(&s, start, x0 + w - 1, y, cur);
         if (waves < 0) continue;
-        /* the rings: per ring, the pixels of this row inside its band and angle */
+        /* the rings: per ring, the pixels of this row inside its band and angle
+         * (only above the centre; one column past the box closes an open run) */
         {
             int k;
             for (k = 0; k < 3; k++) {
@@ -118,7 +133,7 @@ void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill,
         }
     }
     (void)xr;
-    if (waves < 0) {                    /* error: a cross where the rings are */
+    if (waves < 0) {                    /* error: a cross where the rings would sing */
         long cx = g.cx + g.rr[1] * 82 / 100 * g.ax / 8, cy = g.cy - g.rr[1] * 57 / 100;   /* at 35 degrees */
         int half = (int)(g.r * 7 / 10 / 16), k, tp = (int)(g.t * g.ax / 8 / 16);
         int px = (int)(cx / 16), py = (int)(cy / 16);

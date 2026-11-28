@@ -1,8 +1,9 @@
-# BoingCast build.
+# Makefile - the BoingCast build: one tree, two worlds. The host PC for fast
+# turnaround, vbcc for the real 68020 iron.
 #   make pc          C modules and tests with the host compiler
 #   make test-pc     run the PC tests
 #   make amiga       the same with vbcc for AmigaOS (68020)
-#   make SANITIZE=1  PC build with ASan/UBSan
+#   make SANITIZE=1  PC build with ASan/UBSan (let the sanitizers hunt)
 # VBCC points at a vbcc built from source (vc, vbccm68k, vasm, vlink).
 
 VBCC     ?= /opt/vbcc
@@ -29,8 +30,8 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audi
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
             src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c
 APP_SRC  := src/app/bc_cli.c src/audio/bc_wav.c src/engine/bc_engine.c
-# The WarpOS PowerPC coprocessor: the 68k loader and the PowerPC code as
-# data (regenerated with make ppc-blob, needs a PowerPC gcc).
+# The WarpOS PowerPC coprocessor: the 68k loader plus the PowerPC code riding
+# along as plain data (regenerated with make ppc-blob, needs a PowerPC gcc).
 PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c
 PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c \
             keypair.c sign.c verify.c x25519_raw.c)
@@ -41,14 +42,16 @@ TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 t
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga
-# third-party code: built with relaxed warnings, linked into every test
+# third-party code: built with relaxed warnings (not our dance floor), linked
+# into every test
 ED_OBJ_PC := $(patsubst third_party/%.c,$(PC_DIR)/tp/%.o,$(ED_SRC))
 ED_OBJ_AM := $(patsubst third_party/%.c,$(AM_DIR)/tp/%.o,$(ED_SRC))
 $(PC_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(CC) -std=c99 -O2 -DED25519_NO_SEED $(subst undefined,,$(subst address$(comma),address,$(SANFLAGS))) -c -o $@ $<
-# vbcc 0.9h -O2 miscompiles orlp's ge/fe code (Ed25519 base-point multiply
-# wrong on a real A1200; -O0 verified right): build it without optimisation.
+# Here be dragons: vbcc 0.9h -O2 miscompiles orlp's ge/fe code (Ed25519
+# base-point multiply wrong on a real A1200; -O0 verified right), so this part
+# is built without optimisation. Correct beats fast, every single frame.
 $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(VC) -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
@@ -56,7 +59,8 @@ $(AM_DIR)/tp/%.o: third_party/%.c
 .PHONY: all pc amiga test-pc clean version
 all: pc
 
-# src/bc_version.h from VERSION and git (rewritten only when it changes)
+# src/bc_version.h from VERSION and git (rewritten only when it changes, so
+# no needless rebuild of the whole world)
 version:
 	python3 -I tools/make_version.py src/bc_version.h
 src/bc_version.h: VERSION
@@ -74,14 +78,15 @@ $(PC_DIR)/boingcast-pc: src/app/main_posix.c src/host/posix/bc_host_posix.c $(AP
 amiga: version $(addprefix $(AM_DIR)/,$(TESTS)) $(AM_DIR)/BoingCast $(AM_DIR)/BoingCastBench $(AM_DIR)/boingcast.audio $(AM_DIR)/BOINGCAST \
        $(AM_DIR)/BoingCast.ppc
 
-# The AHI driver: a library without C startup code (needs the AHI 4
+# The AHI driver: a bare library without C startup code (needs the AHI 4
 # developer includes, AHIDEV=...), and its mode file for DEVS:AudioModes.
 $(AM_DIR)/boingcast.audio: src/ahi/bc_ahi_regs.s src/ahi/boingcast_audio.c src/ahi/bc_audio_port.h src/audio/bc_ring.c
 	@mkdir -p $(AM_DIR)
 	$(VC) $(AFLAGS) -nostdlib $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/ahi/boingcast_audio.c src/audio/bc_ring.c src/ahi/bc_ahi_regs.s \
 	  -L$(VBCC)/targets/m68k-amigaos/lib -lvc -lamiga
-# Catalogs for LOCALE:Catalogs/<language>/ (folder names in UTF-8 here; the
-# installer copies them under their Latin-1 names).
+# Catalogs for LOCALE:Catalogs/<language>/, so BoingCast speaks your tongue
+# (folder names in UTF-8 here; the installer copies them under their Latin-1
+# names).
 CT_FILES := $(wildcard locale/*.ct)
 .PHONY: catalogs
 catalogs: src/cx/bc_strings.h
@@ -98,8 +103,8 @@ $(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_
 	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 
-# The CLI for AmigaOS: needs the NDK 3.2 includes (with the Roadshow SDK),
-# kept outside the repository (NDK=...).
+# The main act, the CLI for AmigaOS: needs the NDK 3.2 includes (with the
+# Roadshow SDK), kept outside the repository (NDK=...).
 $(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
 	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
@@ -119,10 +124,10 @@ test-pc: pc
 clean:
 	rm -rf build
 
-# Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp) run
-# against the C port through tests/oracle/raop_sender.h. Needs a checkout and
-# a CMake build of airplay2-sender-cpp (its crypto library and Mbed TLS are
-# used by the fake receiver only).
+# Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp)
+# thrown at the C port through tests/oracle/raop_sender.h, the elder judging
+# the young one. Needs a checkout and a CMake build of airplay2-sender-cpp
+# (its crypto library and Mbed TLS are used by the fake receiver only).
 SENDER_SRC   ?= ../airplay2-sender-cpp
 SENDER_BUILD ?= $(SENDER_SRC)/build
 ORACLE_OBJ   := $(patsubst src/%.c,$(PC_DIR)/oracle/%.o,$(CORE_SRC))
@@ -144,26 +149,28 @@ $(PC_DIR)/oracle_tests: tests/oracle/oracle_tests.cpp tests/oracle/raop_sender.h
 	  $(SENDER_BUILD)/_deps/mbedtls-build/library/libmbedcrypto.a
 
 # End-to-end over real sockets against the Python fake receiver (AirPlay 1
-# and AirPlay 2 transient); needs python3 with pyca/cryptography.
+# and AirPlay 2 transient): real packets, no mocks in between. Needs python3
+# with pyca/cryptography.
 .PHONY: e2e
 e2e: $(PC_DIR)/boingcast-pc
 	sh tests/e2e/run_e2e.sh $(PC_DIR)/boingcast-pc
 
-# Release folder and archive (build/release/BoingCast, BoingCast.lha). Not
-# uploaded: publishing is the owner's decision.
+# Release folder and archive (build/release/BoingCast, BoingCast.lha), packed
+# and ready for the scene. Not uploaded: publishing is the owner's decision.
 .PHONY: release
 release: amiga catalogs
 	python3 -I tools/make_release.py $(AM_DIR) build/release
 
 # BoingCast.ppc: the PowerPC block as the file the Amiga loads next to the
-# program (only when WarpOS is there).
+# program (only when WarpOS is there to wake up the second CPU).
 $(AM_DIR)/BoingCast.ppc: tools/ppc_pack.c src/crypto/ppc/bc_ppc_blob.c src/crypto/ppc/bc_ppc_blob.h
 	@mkdir -p $(AM_DIR) $(PC_DIR)
 	$(CC) -std=c99 -O2 -o $(PC_DIR)/ppc_pack tools/ppc_pack.c src/crypto/ppc/bc_ppc_blob.c
 	$(PC_DIR)/ppc_pack $@
 
-# The PowerPC code for WarpOS, and its test under qemu-ppc (user mode):
-# the generated block runs as raw bytes against the C exponentiation.
+# The PowerPC code for WarpOS, and its test under qemu-ppc (user mode): the
+# generated block runs as raw bytes against the C exponentiation, on a 603e
+# and on a 604e, the accelerator chips of old.
 .PHONY: ppc-blob test-ppc
 ppc-blob:
 	tools/make_ppc_blob.sh src/crypto/ppc/bc_ppc_blob.c $(PPC_SRC)

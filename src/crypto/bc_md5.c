@@ -1,7 +1,12 @@
-/* bc_md5.c - MD5 after RFC 1321. */
+/* bc_md5.c - MD5 after RFC 1321.
+ *
+ * The old warhorse, here only for RTSP digest auth: compact, table driven,
+ * one loop for all 64 steps instead of four unrolled rounds. Small beats
+ * fast for a handshake hash. */
 #include <string.h>
 #include "bc_md5.h"
 
+/* the sine-derived step constants, then the per-step rotate amounts */
 static const uint32_t K[64] = {
     0xd76aa478UL, 0xe8c7b756UL, 0x242070dbUL, 0xc1bdceeeUL, 0xf57c0fafUL, 0x4787c62aUL,
     0xa8304613UL, 0xfd469501UL, 0x698098d8UL, 0x8b44f7afUL, 0xffff5bb1UL, 0x895cd7beUL,
@@ -22,6 +27,8 @@ static const uint8_t R[64] = {
     6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
 };
 
+/* one 64-byte block: 64 steps, the round function and message index g
+ * switch every 16 steps */
 static void block(uint32_t h[4], const uint8_t *p)
 {
     uint32_t w[16], a = h[0], b = h[1], c = h[2], d = h[3], f, t;
@@ -41,6 +48,8 @@ static void block(uint32_t h[4], const uint8_t *p)
     h[0] += a; h[1] += b; h[2] += c; h[3] += d;
 }
 
+/* Whole message in one go: full blocks straight from m, then a one or two
+ * block tail with 0x80, zeros and the 64-bit little-endian bit length. */
 void bc_md5(const uint8_t *m, size_t len, uint8_t out[16])
 {
     uint32_t h[4] = { 0x67452301UL, 0xefcdab89UL, 0x98badcfeUL, 0x10325476UL };
@@ -60,6 +69,7 @@ void bc_md5(const uint8_t *m, size_t len, uint8_t out[16])
         bc_put_le32(out + 4 * i, h[i]);
 }
 
+/* MD5 of a C string as lowercase hex, the form RFC 2617 digests want */
 void bc_md5_hex(const char *text, char out[33])
 {
     static const char hx[] = "0123456789abcdef";

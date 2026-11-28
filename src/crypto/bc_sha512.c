@@ -2,10 +2,12 @@
  *
  * No 64-bit arithmetic at all: on the 68k every 64-bit operation is a
  * library call in vbcc, and orlp's 64-bit SHA-512 came out wrong there
- * (found on the A1200). Each 64-bit word is a (hi, lo) pair of uint32. */
+ * (found on the A1200). Each 64-bit word is a (hi, lo) pair of uint32.
+ * Twice the registers, half the drama: carries are done by hand. */
 #include <string.h>
 #include "bc_hash.h"
 
+/* the 80 round constants, each as (hi, lo) */
 static const uint32_t K[160] = {
     0x428a2f98UL,0xd728ae22UL,0x71374491UL,0x23ef65cdUL,0xb5c0fbcfUL,0xec4d3b2fUL,0xe9b5dba5UL,0x8189dbbcUL,
     0x3956c25bUL,0xf348b538UL,0x59f111f1UL,0xb605d019UL,0x923f82a4UL,0xaf194f9bUL,0xab1c5ed5UL,0xda6d8118UL,
@@ -32,11 +34,15 @@ static const uint32_t K[160] = {
 /* rotate right / shift right of (h, l) by a constant n, 0 < n < 32 */
 #define ROTR(oh, ol, h, l, n) do { \
     oh = ((h) >> (n)) | ((l) << (32 - (n))); ol = ((l) >> (n)) | ((h) << (32 - (n))); } while (0)
-/* by n + 32: swap the halves, then by n */
+/* by n + 32: swap the halves, then by n (free swap, no shifts spent) */
 #define ROTR32(oh, ol, h, l, n) ROTR(oh, ol, l, h, n)
 #define SHR(oh, ol, h, l, n) do { oh = (h) >> (n); ol = ((l) >> (n)) | ((h) << (32 - (n))); } while (0)
+/* (h, l) += (ah, al), the carry out of the low half by unsigned compare */
 #define ADD(h, l, ah, al) do { uint32_t t_ = (l) + (al); (h) += (ah) + (t_ < (l)); (l) = t_; } while (0)
 
+/* One 128-byte block: expand the schedule to 80 pairs (sigma0 = rotr 1,
+ * 8, shr 7; sigma1 = rotr 19, 61, shr 6), then 80 rounds with
+ * Sigma1 = rotr 14, 18, 41 and Sigma0 = rotr 28, 34, 39. */
 static void compress(uint32_t st[16], const uint8_t *p)
 {
     uint32_t w[160], v[16];
@@ -109,6 +115,8 @@ void bc_sha512_init(bc_sha512_ctx *c)
     c->used = 0;
 }
 
+/* full blocks straight from the caller's buffer while buf is empty,
+ * everything else through buf: no copy where none is needed */
 void bc_sha512_update(bc_sha512_ctx *c, const uint8_t *m, size_t len)
 {
     uint32_t add = (uint32_t)len;
@@ -134,6 +142,8 @@ void bc_sha512_update(bc_sha512_ctx *c, const uint8_t *m, size_t len)
     }
 }
 
+/* 0x80, zero pad to 112, the 128-bit big-endian bit length (the top
+ * 64 bits stay zero), last compress */
 void bc_sha512_final(bc_sha512_ctx *c, uint8_t out[64])
 {
     uint32_t bits_hi = (c->len_hi << 3) | (c->len_lo >> 29), bits_lo = c->len_lo << 3;

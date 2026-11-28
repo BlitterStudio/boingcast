@@ -1,9 +1,12 @@
-/* test_codec.c - TLV8 and bplist. */
+/* test_codec.c - the wire formats of the Apple world: TLV8 (fragmented at
+ * 255 bytes) and binary plists, built and parsed. */
 #include "bc_test.h"
 #include "../src/core/bc_tlv8.h"
 #include "../src/core/bc_bplist.h"
 #include "vectors_plist.h"
 
+/* writing, fragmenting, reading back, and the error paths: missing, too
+ * long, truncated, overflow */
 static void test_tlv(void)
 {
     static uint8_t big[600], buf[1024], out[700];
@@ -30,6 +33,7 @@ static void test_tlv(void)
     BC_CHECK(w.overflow);
 }
 
+/* a SETUP stream dict, built node by node; must match the vector byte for byte */
 static void test_plist_build(void)
 {
     static bc_pl_node nodes[40];
@@ -62,6 +66,7 @@ static void test_plist_build(void)
     BC_CHECK(bc_plb_encode(&b, out, 20) == 0);
 }
 
+/* the reader on a receiver-style response, a cut trailer and our own SETUP */
 static void test_plist_read(void)
 {
     bc_plr r;

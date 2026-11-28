@@ -1,11 +1,18 @@
 ; montmul_68k.s - Montgomery product for the SRP bignum, 68020/030/040.
 ;
+; The engine room of the pairing: a 3072-bit modexp is thousands of these,
+; so every instruction in the two inner loops counts. mulu.l with a 64-bit
+; result does in one go what C has to fake with library calls.
+;
 ; Same prototype and result as bc_mont_mul_c (bc_bignum.h):
 ;   void f(uint32_t *out, const uint32_t *a, const uint32_t *b,
 ;          const uint32_t *m, uint32_t m0inv, size_t nw)
 ; out = a * b / 2^(32 nw) mod m, limbs little-endian (index 0 lowest);
 ; out may alias a or b. CIOS with the 64-bit mulu.l (not on a 68060, where
 ; it traps; the dispatcher keeps the 060 on C).
+;
+; Register map: a0 = t, a2 = b[i], a4 = a[] or m[], a5 = t walker,
+; a6 = argument base, d5 = nw, d6 = b[i] or q, d4 = carry, d7 = 0.
 
 	machine	68020
 	section	"CODE",code
@@ -20,6 +27,7 @@ A_M	equ	ARGS+12
 A_M0	equ	ARGS+16
 A_NW	equ	ARGS+20
 
+; entry: carve t[] out of the stack, clear it, start the outer loop
 _bc_mont_mul_020:
 	movem.l	d2-d7/a2-a6,-(sp)
 	move.l	sp,a6				; a6: arguments base (sp moves below)
@@ -40,7 +48,7 @@ _bc_mont_mul_020:
 	lea	4(sp),a0
 
 .outer:
-	; t += a * b[i]
+	; t += a * b[i]  (64-bit products, carry chained through d4)
 	move.l	(a2)+,d6
 	move.l	A_A(a6),a4
 	move.l	a0,a5
@@ -64,6 +72,8 @@ _bc_mont_mul_020:
 	move.l	d3,(a5)				; t[nw + 1] = C
 
 	; q = t[0] * m0inv;  t = (t + q m) / 2^32
+	; (the low word becomes zero by design, so the shift is free:
+	;  every store simply lands one long lower)
 	move.l	(a0),d6
 	mulu.l	A_M0(a6),d6
 	move.l	A_M(a6),a4
@@ -98,6 +108,7 @@ _bc_mont_mul_020:
 	bne	.outer
 
 	; if t[nw] != 0 or t >= m: t -= m
+	; (compare from the top limb down; equal all the way also subtracts)
 	move.l	A_M(a6),a3
 	move.l	d5,d0
 	lsl.l	#2,d0
@@ -122,6 +133,7 @@ _bc_mont_mul_020:
 	subx.l	d3,d2
 	move.l	d2,(a5)+
 	dbra	d1,.sloop
+; t to out, then the stack goes back in one move
 .copy:	move.l	A_OUT(a6),a1
 	move.l	a0,a5
 	move.l	d5,d1

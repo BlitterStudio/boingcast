@@ -1,4 +1,6 @@
-/* main_posix.c - boingcast-pc: the CLI player on Linux/macOS. */
+/* main_posix.c - boingcast-pc: the CLI player on Linux/macOS, the test rig
+ * that lets the protocol code get its reps in on a PC before it goes on
+ * tour on the real hardware. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +21,8 @@ static void usage(void)
         "  <receiver> is an address or a receiver name\n");
 }
 
+/* GNU-ish long options to bc_cli_opts; two positionals (receiver, file)
+ * unless --list. Returns the AmigaOS-style codes of bc_cli_run(). */
 int main(int argc, char **argv)
 {
     bc_cli_opts o;

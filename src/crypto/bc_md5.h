@@ -1,5 +1,6 @@
 /* bc_md5.h - MD5 (RFC 1321), only for RTSP digest authentication (RFC 2617)
- * of password-protected AirPlay 1 receivers. Not used for security. */
+ * of password-protected AirPlay 1 receivers. Not used for security: a
+ * protocol handshake, not a vault door. */
 #ifndef BC_MD5_H
 #define BC_MD5_H
 

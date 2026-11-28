@@ -1,5 +1,11 @@
 /* bc_mdns.c - mDNS / DNS-SD codec, catalog and classification (see
- * bc_mdns.h). Behaviour follows airplay2-sender-cpp's raop_mdns.cpp. */
+ * bc_mdns.h). Behaviour follows airplay2-sender-cpp's raop_mdns.cpp.
+ *
+ * Every packet from the network is treated as hostile until proven
+ * otherwise: bounds checks on every byte, a cap on compression jumps, and
+ * a dry run over the whole message before a single record is believed.
+ * Then the bookkeeping: services, hosts, and a little detective work to
+ * decide which announcements belong to the same box. */
 #include <string.h>
 #include "bc_mdns.h"
 
@@ -11,6 +17,7 @@ static void cpy(char *dst, size_t cap, const char *src)
     dst[n] = 0;
 }
 
+/* ASCII lowercase, locale-free (DNS names are compared this way) */
 static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 
 static void lower_copy(char *dst, const char *src, size_t cap)
@@ -20,6 +27,7 @@ static void lower_copy(char *dst, const char *src, size_t cap)
     dst[n] = 0;
 }
 
+/* case-insensitive string equality */
 static int ieq(const char *a, const char *b)
 {
     while (*a && *b) if (lc(*a++) != lc(*b++)) return 0;
@@ -28,8 +36,12 @@ static int ieq(const char *a, const char *b)
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 
-/* ------------------------------------------------------------ query */
+/* ------------------------------------------------------------ query
+ * the shout into the void */
 
+/* A 12-byte header with QDCOUNT = n, then each name as length-prefixed
+ * labels (dots split them, labels cut at 63, empty ones skipped), type,
+ * class IN with the QU bit when a unicast answer is wanted. */
 size_t bc_mdns_build_query(uint8_t *out, size_t cap, const bc_mdns_question *q,
                            int n, bc_bool unicast)
 {
@@ -64,15 +76,19 @@ size_t bc_mdns_build_query(uint8_t *out, size_t cap, const bc_mdns_question *q,
     return len;
 }
 
+/* the QR bit in the flags: a response, not somebody else's question */
 bc_bool bc_mdns_is_response(const uint8_t *m, size_t len)
 {
     return len >= 12 && (m[2] & 0x80) != 0;
 }
 
-/* ------------------------------------------------------------ parse */
+/* ------------------------------------------------------------ parse
+ * and what comes back */
 
 /* Read a (possibly compressed) name at *pos into joined lowercase text and
- * the first label (case kept). Returns 0, or -1 when malformed. */
+ * the first label (case kept). Returns 0, or -1 when malformed.
+ * Compression pointers are followed at most 32 times, so a pointer loop
+ * cannot spin us forever; *pos ends just past the name in the record. */
 static int read_name(const uint8_t *d, size_t n, size_t *pos, char *joined,
                      char *first, int *nlabels)
 {
@@ -121,6 +137,9 @@ static int read_name(const uint8_t *d, size_t n, size_t *pos, char *joined,
     return 0;
 }
 
+/* One walk over the message: skip the questions, then decode every
+ * answer, authority and additional record (PTR, SRV, TXT, A; others only
+ * skipped). cb may be NULL, which makes it a pure validity check. */
 static int parse_pass(const uint8_t *m, size_t len,
                       void (*cb)(void *, const bc_mdns_rr *), void *ctx)
 {
@@ -190,10 +209,11 @@ static int parse_pass(const uint8_t *m, size_t len,
 int bc_mdns_parse(const uint8_t *m, size_t len,
                   void (*cb)(void *ctx, const bc_mdns_rr *rr), void *ctx)
 {
-    if (parse_pass(m, len, NULL, NULL)) return -1;      /* all or nothing */
+    if (parse_pass(m, len, NULL, NULL)) return -1;      /* all or nothing: a dry run first */
     return parse_pass(m, len, cb, ctx);
 }
 
+/* walk the length-prefixed TXT strings, match "key=" (or a bare "key") */
 long bc_mdns_txt_get(const uint8_t *txt, size_t len, const char *key, char *out, size_t cap)
 {
     size_t p = 0, kl = strlen(key);
@@ -219,8 +239,10 @@ long bc_mdns_txt_get(const uint8_t *txt, size_t len, const char *key, char *out,
     return -1;
 }
 
-/* ------------------------------------------------------------ classify */
+/* ------------------------------------------------------------ classify
+ * what kind of receiver is this, and how does it want to be greeted? */
 
+/* hex (optional 0x) into a 64-bit (lo, hi) pair; FALSE on junk or empty */
 static bc_bool hexval(const char *s, uint32_t *lo, uint32_t *hi)
 {
     uint32_t l = 0, h = 0;
@@ -240,6 +262,8 @@ static bc_bool hexval(const char *s, uint32_t *lo, uint32_t *hi)
     return BC_TRUE;
 }
 
+/* spaces dropped first; "LO,HI" gives two 32-bit halves, one value gives
+ * a 64-bit number */
 void bc_mdns_parse_features(const char *v, uint32_t *lo, uint32_t *hi)
 {
     char s[64], *comma;
@@ -266,6 +290,10 @@ uint32_t bc_mdns_parse_hex(const char *v)
     return hexval(v, &lo, &hi) ? lo : 0;
 }
 
+/* The pairing decision tree: a password (pw or status flag bit 7) wins;
+ * AirPlay 2 asks for a PIN when flag bit 9 says so (Macs excepted), else
+ * transient pairing; flag bit 3 means legacy pairing; otherwise "et"
+ * containing 4 means auth-setup, and none means none. */
 void bc_mdns_classify(bc_mdns_receiver *r)
 {
     /* features 38, 40, 41, 46, 48, 51 (all in the high word) */
@@ -296,13 +324,15 @@ void bc_mdns_classify(bc_mdns_receiver *r)
     }
 }
 
+/* the port to connect to: Cast, else RAOP, else AirPlay */
 uint16_t bc_mdns_receiver_port(const bc_mdns_receiver *r)
 {
     if (r->auth == BC_AUTH_CAST) return r->cast_port;
     return r->raop_port ? r->raop_port : r->airplay_port;
 }
 
-/* ------------------------------------------------------------ catalog */
+/* ------------------------------------------------------------ catalog
+ * the guest list */
 
 void bc_mdns_catalog_init(bc_mdns_catalog *c) { memset(c, 0, sizeof *c); }
 
@@ -312,6 +342,8 @@ static bc_bool ends_with(const char *s, const char *suffix)
     return a >= b && strcmp(s + a - b, suffix) == 0;
 }
 
+/* find the service with this key, or claim a free slot for it; NULL when
+ * the table is full */
 static bc_mdns_service *svc_get(bc_mdns_service *t, const char *key)
 {
     int i, free_i = -1;
@@ -338,6 +370,7 @@ static bc_bool is_target(const bc_mdns_catalog *c, const char *host)
     return BC_FALSE;
 }
 
+/* which table an instance name belongs to, by its service suffix */
 static bc_mdns_service *svc_for(bc_mdns_catalog *c, const char *name)
 {
     if (ends_with(name, "." BC_MDNS_RAOP)) return c->raop;
@@ -346,6 +379,9 @@ static bc_mdns_service *svc_for(bc_mdns_catalog *c, const char *name)
     return NULL;
 }
 
+/* Fold one record into the catalog: PTR creates (or, with TTL 0, drops)
+ * an instance, SRV gives it host and port, TXT its key/value list (one
+ * that does not fit is stored empty), A maps a host to an address. */
 void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
 {
     bc_mdns_service *t, *s;
@@ -407,11 +443,13 @@ void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr)
 
 static void add_cb(void *ctx, const bc_mdns_rr *rr) { bc_mdns_catalog_add((bc_mdns_catalog *)ctx, rr); }
 
+/* parse and fold in a whole message (nothing at all if it is malformed) */
 int bc_mdns_catalog_add_message(bc_mdns_catalog *c, const uint8_t *m, size_t len)
 {
     return bc_mdns_parse(m, len, add_cb, c);
 }
 
+/* the address for a host name, if an A record told us; 1 when found */
 static int host_ip(const bc_mdns_catalog *c, const char *host, uint32_t *ip)
 {
     int i;
@@ -420,7 +458,8 @@ static int host_ip(const bc_mdns_catalog *c, const char *host, uint32_t *ip)
     return 0;
 }
 
-/* indices of used services, sorted by key (std::map order) */
+/* indices of used services, sorted by key (std::map order); an insertion
+ * sort, fine for 24 entries */
 static int sorted(const bc_mdns_service *t, int *idx)
 {
     int n = 0, i, j;
@@ -433,6 +472,8 @@ static int sorted(const bc_mdns_service *t, int *idx)
     return n;
 }
 
+/* A RAOP name prefix of twelve hex digits becomes the MAC-style device id
+ * "AA:BB:CC:DD:EE:FF" (uppercase); anything else is copied as is. */
 static void colonize(char *out, const char *s, size_t l)
 {
     static const char hx[] = "0123456789ABCDEF";
@@ -459,6 +500,7 @@ static void colonize(char *out, const char *s, size_t l)
     out[l] = 0;
 }
 
+/* a TXT flag: "true", "1" or "yes", any case */
 static bc_bool txt_true(const uint8_t *t, size_t n, const char *key)
 {
     char v[16], low[16];
@@ -467,6 +509,9 @@ static bc_bool txt_true(const uint8_t *t, size_t n, const char *key)
     return !strcmp(low, "true") || !strcmp(low, "1") || !strcmp(low, "yes");
 }
 
+/* Fill in model, features, status flags, password and device id from the
+ * TXT records (RAOP keys first, the _airplay names as fallback), then
+ * classify. */
 static void finish(bc_mdns_receiver *r)
 {
     char v[96];
@@ -488,6 +533,11 @@ static void finish(bc_mdns_receiver *r)
     bc_mdns_classify(r);
 }
 
+/* The big merge. Each RAOP service becomes a receiver, paired with the
+ * _airplay service on the same host (the one with the same name if there
+ * are several), or failing that the same name on any host. Leftover
+ * _airplay services stand alone, Cast devices join after. Then sort by
+ * name and collapse duplicates. */
 int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
 {
     int ri[BC_MDNS_SERVICES], ai[BC_MDNS_SERVICES], nr, na, i, j, n = 0;
@@ -585,7 +635,7 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
             n++;
         }
     }
-    /* stable sort by name, case-insensitive */
+    /* stable sort by name, case-insensitive (insertion sort, small n) */
     for (i = 1; i < n; i++) {
         for (j = i; j > 0; j--) {
             char x[BC_MDNS_LABEL_MAX], y[BC_MDNS_LABEL_MAX];
@@ -616,6 +666,8 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
     return n;
 }
 
+/* SRV targets of all three tables that still lack an A record, without
+ * duplicates */
 int bc_mdns_unresolved(const bc_mdns_catalog *c, const char **out, int max)
 {
     const bc_mdns_service *tabs[3];

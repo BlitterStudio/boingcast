@@ -1,19 +1,24 @@
-/* bc_mirror_core.c - see bc_mirror_core.h.
+/* bc_mirror_core.c - the metronome of mirror mode (see bc_mirror_core.h).
  *
  * The delay: in step, the local sound waits as long as the receiver
  * buffers (the sender's 1.5 s); at once, as little as the output needs. The
  * user's fine tuning is added. Both become the target: the ring's fill
  * just before a block is taken (the output's own buffer is subtracted).
  * Changing the fine tuning while playing puts silence in or skips frames,
- * so it is heard at once. The local card's crystal and the sender's clock
- * drift apart by a few ppm: when the fill leaves its window around the
- * target, one frame per block is dropped or repeated, and the card's clock
- * stays the master of the local output. When the program stops feeding (a
- * pause, the next track), a frame per block would take hours to win the
- * delay back, so it starts over and waits for the full delay again. */
+ * so it is heard at once.
+ *
+ * Two clocks, one truth: the local card's crystal and the sender's clock
+ * drift apart by a few ppm. When the fill leaves its window around the
+ * target, one frame per block is dropped or repeated, and the
+ * card's clock stays the master of the local output. When the program
+ * stops feeding (a pause, the next track), a frame per block would take
+ * hours to win the delay back, so it starts over and waits for the full
+ * delay again. */
 #include <string.h>
 #include "bc_mirror_core.h"
 
+/* target = full delay + fine tuning - what the output buffers itself,
+ * clamped to least..most: the output stays fed, the ring keeps headroom */
 static void set_target(bc_mirror_core *c)
 {
     long total = (c->sync ? BC_MC_SYNC_DELAY : 0) + c->offset;
@@ -23,6 +28,8 @@ static void set_target(bc_mirror_core *c)
     c->target = (uint32_t)t;
 }
 
+/* a clean slate: empty ring, not started, the upper bound four drift
+ * windows below the ring's capacity */
 void bc_mirror_core_init(bc_mirror_core *c, uint32_t *storage, uint32_t capacity_pow2,
                          bc_bool sync, int offset_ms, uint32_t downstream, uint32_t least)
 {
@@ -36,6 +43,8 @@ void bc_mirror_core_init(bc_mirror_core *c, uint32_t *storage, uint32_t capacity
     set_target(c);
 }
 
+/* once playing, the difference between the old and the new target becomes
+ * a jump that the next take carries out */
 void bc_mirror_core_set_offset(bc_mirror_core *c, int offset_ms)
 {
     uint32_t old = c->target;
@@ -45,6 +54,9 @@ void bc_mirror_core_set_offset(bc_mirror_core *c, int offset_ms)
         c->jump += (long)c->target - (long)old;
 }
 
+/* This is where the magic happens, once per block: wait for the target
+ * fill, carry out a pending jump, then read the block with at most one
+ * frame of drift correction, and pad with silence if the ring ran dry. */
 void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n)
 {
     uint32_t i = 0, have, want, got, rest;
@@ -62,7 +74,7 @@ void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n)
         c->jump -= (long)k;
         i = k;
     }
-    while (c->jump < 0) {                   /* earlier: skip */
+    while (c->jump < 0) {                   /* earlier: skip (dst is scratch here) */
         uint32_t k = (uint32_t)(-c->jump) < n ? (uint32_t)(-c->jump) : n;
         k = bc_ring_read(&c->ring, dst, k);
         if (!k) break;
@@ -84,7 +96,7 @@ void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n)
         got = bc_ring_read(&c->ring, dst + i, want);
         if (want < rest && got == want && got) { dst[i + got] = dst[i + got - 1]; got++; }
     }
-    if (got < rest) {
+    if (got < rest) {                       /* ran dry: silence; under half a block: start over */
         c->underruns++;
         memset(dst + i + got, 0, (rest - got) * 4);
         if (got < rest / 2) c->started = BC_FALSE;

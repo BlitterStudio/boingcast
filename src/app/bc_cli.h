@@ -1,5 +1,6 @@
 /* bc_cli.h - "BoingCast <receiver> <file.wav>": the portable part of the
- * command-line player. The platform's main() fills the options. */
+ * command-line player, Shell-window warrior edition. The platform's main()
+ * fills the options, this half does the rest. */
 #ifndef BC_CLI_H
 #define BC_CLI_H
 
@@ -19,8 +20,8 @@ typedef struct bc_cli_opts {
     const char *mdns_server;    /* "addr[:port]": query this host directly */
 } bc_cli_opts;
 
-/* Returns 0, 5 (warn: stopped by the user) or 10/20 (error), the AmigaOS
- * return codes. */
+/* Returns 0, 5 (warn: stopped by the user) or 10/20 (error), the good old
+ * AmigaOS return codes that every script's IF WARN understands. */
 int bc_cli_run(bc_host *h, const bc_cli_opts *o);
 
 #endif

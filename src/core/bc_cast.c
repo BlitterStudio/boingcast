@@ -1,11 +1,17 @@
 /* bc_cast.c - Google Cast sender: CASTV2 over TLS, and the HTTP stream the
- * receiver pulls. See bc_cast.h. */
+ * receiver pulls. See bc_cast.h.
+ *
+ * Two conversations at once: a polite protobuf-and-JSON chat on the
+ * control channel (CONNECT, LAUNCH, LOAD, PING), and a firehose of raw
+ * PCM on the HTTP side, paced to the microsecond clock so the receiver
+ * never chokes and never starves. */
 #include <stdio.h>
 #include <string.h>
 #include "bc_cast.h"
 #include "bc_sender.h"
 #include "bc_cast_art.h"
 
+/* session states, in the order a good session walks through them */
 enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
 
 #define APP_ID      "CC1AD845"          /* Default Media Receiver */
@@ -15,7 +21,7 @@ enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
 #define NS_MEDIA    "urn:x-cast:com.google.cast.media"
 #define SENDER_ID   "sender-boingcast"
 
-#define START_US    20000000UL          /* connect to playing */
+#define START_US    20000000UL          /* connect to playing: the whole show must start in 20 s */
 #define PING_US     5000000UL
 #define SILENT_US   15000000UL          /* nothing from the receiver: gone */
 #define NOFETCH_US  12000000UL          /* nobody fetches the stream: gone */
@@ -25,6 +31,7 @@ enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
 
 static uint64_t now(bc_cast *c) { return c->env->now_us(c->env->ctx); }
 
+/* "Cast: " + a + b into the host log, each part capped at 90 characters */
 static void logm(bc_cast *c, bc_log_level lv, const char *a, const char *b)
 {
     char line[200];
@@ -33,8 +40,10 @@ static void logm(bc_cast *c, bc_log_level lv, const char *a, const char *b)
     c->env->log(c->env->ctx, lv, line);
 }
 
-/* ------------------------------------------------------------ framing */
+/* ------------------------------------------------------------ framing
+ * protobuf by hand: varints and length-delimited strings, nothing more */
 
+/* base-128 varint, low 7 bits first, top bit = more to come */
 static size_t put_varint(uint8_t *p, unsigned long v)
 {
     size_t n = 0;
@@ -43,6 +52,7 @@ static size_t put_varint(uint8_t *p, unsigned long v)
     return n;
 }
 
+/* a length-delimited field: tag (field << 3 | 2), length, bytes */
 static size_t put_str(uint8_t *p, int field, const char *s, size_t l)
 {
     size_t n = put_varint(p, (unsigned long)(field << 3 | 2));
@@ -51,6 +61,9 @@ static size_t put_str(uint8_t *p, int field, const char *s, size_t l)
     return n + l;
 }
 
+/* One CastMessage, framed: 4-byte big-endian length, then the six fields
+ * (version, source, destination, namespace, payload type, JSON payload),
+ * out through TLS. Too-big payloads are quietly not sent. */
 static void send_msg(bc_cast *c, const char *ns, const char *dest, const char *json)
 {
     static uint8_t m[2048];
@@ -66,7 +79,9 @@ static void send_msg(bc_cast *c, const char *ns, const char *dest, const char *j
     bc_tls_write(&c->tls, m, n);
 }
 
-/* ------------------------------------------------------------ JSON bits */
+/* ------------------------------------------------------------ JSON bits
+ * no parser, just a few well-aimed string searches: the receiver's JSON is
+ * predictable enough for that */
 
 /* "key":"value" from js[0..n), first occurrence; 0 when found */
 static int jstr(const char *js, size_t n, const char *key, char *out, size_t cap)
@@ -108,6 +123,7 @@ static int jobject(const char *js, size_t n, size_t at, size_t *a, size_t *b)
     return -1;
 }
 
+/* memmem in miniature: first needle in js[0..n), or NULL */
 static const char *jfind(const char *js, size_t n, const char *needle)
 {
     size_t l = strlen(needle), i;
@@ -120,6 +136,7 @@ static const char *jfind(const char *js, size_t n, const char *needle)
 
 static void fail(bc_cast *c, bc_error e, const char *detail);
 
+/* drop every HTTP client and stop listening */
 static void http_close_all(bc_cast *c)
 {
     int i;
@@ -132,6 +149,8 @@ static void http_close_all(bc_cast *c)
     c->http_port = 0;
 }
 
+/* Curtain down: STOP the receiver app if a session runs, close TLS and
+ * the control channel, close the HTTP side, back to idle. */
 static void teardown(bc_cast *c)
 {
     if (c->session[0] && bc_tls_ready(&c->tls)) {
@@ -145,6 +164,8 @@ static void teardown(bc_cast *c)
     c->state = C_IDLE;
 }
 
+/* tear down and tell the sender: failed, then launched(FALSE) if it never
+ * got to streaming, then closed */
 static void fail(bc_cast *c, bc_error e, const char *detail)
 {
     bc_bool starting = c->state != C_STREAMING;
@@ -156,12 +177,15 @@ static void fail(bc_cast *c, bc_error e, const char *detail)
     if (c->ev->closed) c->ev->closed(c->ev->ctx);
 }
 
+/* dotted quad from a host-order address */
 static void ip_text(char *out, uint32_t a)
 {
     sprintf(out, "%lu.%lu.%lu.%lu", (unsigned long)(a >> 24), (unsigned long)((a >> 16) & 255),
             (unsigned long)((a >> 8) & 255), (unsigned long)(a & 255));
 }
 
+/* a JSON-safe copy: quote and backslash escaped, anything outside
+ * printable ASCII becomes '?' */
 static void json_text(char *out, size_t cap, const char *s)
 {
     size_t o = 0;
@@ -174,6 +198,8 @@ static void json_text(char *out, size_t cap, const char *s)
     out[o] = 0;
 }
 
+/* LOAD: point the Default Media Receiver at our own stream.wav as a LIVE
+ * audio/wav stream, with title, artist line and the cover art URL */
 static void send_load(bc_cast *c)
 {
     char ip[20], j[900], title[80];
@@ -190,6 +216,9 @@ static void send_load(bc_cast *c)
     c->load_sent = BC_TRUE;
 }
 
+/* While launching: wait for our app to show up, take its transportId and
+ * sessionId, CONNECT to it and send LOAD. Later: if our session vanishes
+ * from the status, someone else has taken the screen. */
 static void on_receiver_status(bc_cast *c, const char *js, size_t n)
 {
     const char *app = jfind(js, n, "\"" APP_ID "\"");
@@ -209,6 +238,8 @@ static void on_receiver_status(bc_cast *c, const char *js, size_t n)
         fail(c, BC_ERR_CLOSED, "Stopped on the receiver");     /* another app took over */
 }
 
+/* PLAYING or BUFFERING after LOAD: we are on air. IDLE with a reason
+ * afterwards: the show is over, with or without an ERROR. */
 static void on_media_status(bc_cast *c, const char *js, size_t n)
 {
     char st[24], why[24];
@@ -227,6 +258,10 @@ static void on_media_status(bc_cast *c, const char *js, size_t n)
     }
 }
 
+/* Decode one CastMessage just far enough: namespace (field 4) and the
+ * JSON payload (field 6); varints are skipped, any other wire type ends
+ * the walk. Then route by namespace and "type". Any message counts as a
+ * sign of life. */
 static void on_message(bc_cast *c, const uint8_t *m, size_t n)
 {
     char ns[64], type[32];
@@ -307,19 +342,24 @@ static void tls_data(void *ctx, const uint8_t *d, size_t n)
     }
 }
 
+/* TLS records out to the control socket */
 static void tls_send(void *ctx, const uint8_t *d, size_t n)
 {
     bc_cast *c = (bc_cast *)ctx;
     c->io->tcp_send(c->io->ctx, BC_TCP_CONTROL, d, n);
 }
 
-/* ------------------------------------------------------------ HTTP */
+/* ------------------------------------------------------------ HTTP
+ * the world's smallest web server: three slots, two files, one 404 */
 
 static void http_send(bc_cast *c, int slot, const char *s)
 {
     c->io->tcp_send(c->io->ctx, (bc_tcp)(BC_TCP_HTTP0 + slot), (const uint8_t *)s, strlen(s));
 }
 
+/* Answer GET /stream.wav: headers, then a 44-byte WAV header with the
+ * sizes set to 0xFFFFFFFF (endless), then the pacing clock starts with
+ * PREROLL frames owed. HEAD gets the headers only. */
 static void stream_begin(bc_cast *c, int slot, bc_bool head)
 {
     static const uint8_t wav[44] = {
@@ -343,6 +383,7 @@ static void stream_begin(bc_cast *c, int slot, bc_bool head)
     logm(c, BC_LOG_DEBUG, "the receiver fetches the stream", NULL);
 }
 
+/* route a complete request: the stream, the cover, or a 404 */
 static void http_request(bc_cast *c, int slot)
 {
     bc_cast_http *h = &c->http[slot];
@@ -364,6 +405,7 @@ static void http_request(bc_cast *c, int slot)
     memset(h, 0, sizeof *h);
 }
 
+/* collect the request until the blank line (or a full buffer) */
 static void http_data(bc_cast *c, int slot, const uint8_t *d, size_t n)
 {
     bc_cast_http *h = &c->http[slot];
@@ -375,8 +417,13 @@ static void http_data(bc_cast *c, int slot, const uint8_t *d, size_t n)
     if (strstr(h->req, "\r\n\r\n") || h->rl == sizeof h->req - 1) http_request(c, slot);
 }
 
-/* ------------------------------------------------------------ the stream */
+/* ------------------------------------------------------------ the stream
+ * the beam waits for no one, and neither does the receiver's buffer */
 
+/* The pacer. Elapsed microseconds become frames owed (44100 / 1e6 =
+ * 441 / 10000, the remainder carried so no frame is lost to rounding).
+ * Owed frames go out in chunks while the socket queue has room; an empty
+ * ring is padded with silence and counted as an underrun once per gap. */
 static void stream_tick(bc_cast *c)
 {
     uint64_t t = now(c);
@@ -399,7 +446,7 @@ static void stream_tick(bc_cast *c)
             memset(c->frames + got, 0, (want - got) * 4);
         }
         c->last_full = got == want;
-        for (i = 0; i < want; i++) {    /* to little-endian 16 bit, with the volume */
+        for (i = 0; i < want; i++) {    /* to LE 16 bit, times the gain (/ 32768) */
             uint32_t f = c->frames[i];
             long l = (long)(int16_t)(f >> 16), r = (long)(int16_t)f;
             if (c->gain != 32768UL) { l = l * (long)c->gain >> 15; r = r * (long)c->gain >> 15; }
@@ -423,7 +470,8 @@ static void stream_tick(bc_cast *c)
     }
 }
 
-/* ------------------------------------------------------------ API */
+/* ------------------------------------------------------------ API
+ * what bc_sender sees */
 
 void bc_cast_init(bc_cast *c, const bc_io *io, const bc_env *env,
                   const struct bc_sender_events *ev, const bc_kernels *k)
@@ -446,6 +494,8 @@ void bc_cast_set_title(bc_cast *c, const char *t)
     c->title[sizeof c->title - 1] = 0;
 }
 
+/* Fresh session: reset everything per-session, connect the control
+ * channel (port 8009 unless told otherwise). */
 void bc_cast_start(bc_cast *c, uint32_t addr, uint16_t port, const char *name)
 {
     if (c->state != C_IDLE) teardown(c);
@@ -478,7 +528,8 @@ void bc_cast_stop(bc_cast *c)
 void bc_cast_set_volume(bc_cast *c, int pct)
 {
     c->volume = pct < 0 ? 0 : pct > 100 ? 100 : pct;
-    /* a gentle curve: half the slider is about a quarter of the level */
+    /* a gentle curve: half the slider is about a quarter of the level
+     * (gain = volume^2, scaled so 100 gives 32768) */
     c->gain = (uint32_t)((unsigned long)c->volume * (unsigned long)c->volume * 32768UL / 10000UL);
 }
 
@@ -504,6 +555,8 @@ long bc_cast_next_deadline_us(const bc_cast *c)
     return c->stream_slot >= 0 ? 20000L : 100000L;
 }
 
+/* Control channel up: note our own address (the receiver needs it for
+ * the stream URL), start TLS. An HTTP slot up: a fresh client. */
 void bc_cast_on_tcp_connected(bc_cast *c, bc_tcp ch, const bc_endpoint *local)
 {
     if (ch == BC_TCP_CONTROL) {
@@ -532,6 +585,9 @@ void bc_cast_on_tcp_failed(bc_cast *c, bc_tcp ch, const char *reason)
     if (ch == BC_TCP_CONTROL) fail(c, BC_ERR_CONNECT, reason ? reason : "connection failed");
 }
 
+/* Control bytes go through TLS; the moment the handshake completes we
+ * open the HTTP port, CONNECT and LAUNCH the Default Media Receiver. HTTP
+ * bytes go to their slot. */
 void bc_cast_on_tcp_data(bc_cast *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     if (c->state == C_IDLE) return;
@@ -557,6 +613,8 @@ void bc_cast_on_tcp_data(bc_cast *c, bc_tcp ch, const uint8_t *d, size_t n)
     if (ch >= BC_TCP_HTTP0 && ch <= BC_TCP_HTTP2) http_data(c, ch - BC_TCP_HTTP0, d, n);
 }
 
+/* Control gone: the session is over. The stream slot gone: start the
+ * NOFETCH_US countdown, the receiver may come back for more. */
 void bc_cast_on_tcp_closed(bc_cast *c, bc_tcp ch, const char *reason)
 {
     if (c->state == C_IDLE) return;
@@ -576,6 +634,8 @@ void bc_cast_on_tcp_closed(bc_cast *c, bc_tcp ch, const char *reason)
     }
 }
 
+/* The heartbeat: start timeout, PING every 5 s, the silence watchdog,
+ * the no-fetch watchdog, then feed the stream. */
 void bc_cast_tick(bc_cast *c)
 {
     uint64_t t;

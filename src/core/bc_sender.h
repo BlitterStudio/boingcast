@@ -3,7 +3,8 @@
  * C99 port of RaopSender from airplay2-sender-cpp. The caller provides the
  * memory (bc_sender_size() bytes, longword aligned), the io seam and the
  * environment; the host pushes events in and calls bc_sender_tick() at
- * least every 10 ms while a session is active.
+ * least every 10 ms while a session is active. No sockets, no mallocs, no
+ * hidden threads: just events in, bytes out, and the beam keeps running.
  */
 #ifndef BC_SENDER_H
 #define BC_SENDER_H
@@ -28,6 +29,7 @@ typedef enum bc_auth {
     BC_AUTH_CAST         /* not AirPlay: a Google Cast receiver (bc_cast.c) */
 } bc_auth;
 
+/* Where the session stands, from cold start to music. */
 typedef enum bc_state {
     BC_ST_IDLE, BC_ST_CONNECTING, BC_ST_PAIRING, BC_ST_HANDSHAKE, BC_ST_STREAMING
 } bc_state;
@@ -48,6 +50,7 @@ typedef struct bc_sender_events {
     void (*credentials)(void *ctx, const uint8_t *blob, size_t len);
 } bc_sender_events;
 
+/* The target: where it lives and how it wants to be greeted. */
 typedef struct bc_receiver {
     uint32_t addr;              /* IPv4, host order */
     uint16_t port;
@@ -67,6 +70,7 @@ typedef struct bc_identity {
     const char *model;          /* "iPhone14,3" */
 } bc_identity;
 
+/* Setup: how much memory to hand over, then build the sender in it. */
 size_t bc_sender_size(void);
 bc_sender *bc_sender_init(void *mem, const bc_io *io, const bc_env *env,
                           const bc_sender_events *ev,
@@ -79,6 +83,7 @@ void bc_sender_set_strict(bc_sender *s, bc_bool strict);
  * silence. */
 void bc_sender_attach_ring(bc_sender *s, bc_ring *ring);
 
+/* Session control: start, stop, and the PIN round-trip. */
 void bc_sender_start(bc_sender *s, const bc_receiver *r);
 void bc_sender_stop(bc_sender *s);
 void bc_sender_submit_pin(bc_sender *s, const char *pin);
@@ -108,7 +113,7 @@ unsigned long bc_sender_frames_behind(const bc_sender *s);
 /* Microseconds until the next timer, or -1 when none is armed. */
 long bc_sender_next_deadline_us(const bc_sender *s);
 
-/* Host events. */
+/* Host events: the outside world knocking on our door. */
 void bc_sender_on_tcp_connected(bc_sender *s, bc_tcp ch,
                                 const bc_endpoint *local, const bc_endpoint *peer);
 void bc_sender_on_tcp_failed(bc_sender *s, bc_tcp ch, const char *reason);

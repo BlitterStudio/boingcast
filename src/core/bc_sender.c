@@ -1,5 +1,6 @@
 /* bc_sender.c - AirPlay sender state machine (see bc_sender.h).
  *
+ * The main part of the production: an Amiga talking HomeKit to a HomePod.
  * Port of airplay2-sender-cpp's RaopSender (which follows pyatv for the
  * RAOP/RTSP model and the HAP pairing sequence). Covered: AirPlay 2 with
  * on-screen PIN pairing, pair-verify with stored credentials and transient
@@ -8,6 +9,9 @@
  * ALAC realtime stream, sync/timing/retransmit packets, volume, feedback
  * keep-alive, now-playing metadata; AirPlay 1 with and without an RTSP
  * digest password. Not yet: MFi auth-setup (AirPort Express 2).
+ *
+ * Everything is driven from the outside: bytes and timer ticks come in,
+ * requests and packets go out, and not a single blocking call in between.
  */
 #include <string.h>
 #include "bc_sender.h"
@@ -22,6 +26,7 @@
 #include "../crypto/bc_md5.h"
 #include "../audio/bc_alac.h"
 
+/* The tuning knobs. Times are in microseconds, sizes in bytes. */
 #define RATE            44100
 #define FRAMES          352
 #define BACKLOG         256        /* packets kept for retransmit (power of 2) */
@@ -38,14 +43,16 @@
 #define FEEDBACK_AP1_US 25000000UL
 #define FEEDBACK_AP2_US 2000000UL
 #define TIMING_GONE_US  15000000UL     /* no timing request for this long: the receiver is gone */
-#define LATENCY         (22050 + 44100)
+#define LATENCY         (22050 + 44100)   /* RTP timestamp head start, in frames (1.5 s) */
 
+/* Fine-grained position inside pairing and AP2 setup (state is the coarse one). */
 enum stage {
     ST_NONE, ST_AUTH_SETUP, ST_PIN_START, ST_SETUP_M2, ST_SETUP_M4, ST_SETUP_M6,
     ST_VERIFY_M2, ST_VERIFY_DONE, ST_AP2_INFO, ST_AP2_SESSION, ST_AP2_RECORD,
     ST_AP2_STREAM, ST_DONE
 };
 
+/* Our software CIA: five timers, polled from bc_sender_tick(). */
 enum { T_TIMEOUT, T_PIN, T_FEEDBACK, T_SYNC, T_PACER, T_COUNT };
 
 typedef struct timer {
@@ -53,12 +60,15 @@ typedef struct timer {
     uint64_t due, interval;
 } timer;
 
+/* A request on the wire still waiting for its answer. */
 typedef struct pending {
     char method[16];
     bc_bool http;
     uint32_t cseq;              /* the request's CSeq, to match its answer */
 } pending;
 
+/* The whole session in one block of caller-owned memory: no malloc at runtime
+ * except the SRP context while pairing. */
 struct bc_sender {
     bc_bool cast_on;            /* this session goes to a Google Cast receiver */
     bc_cast cast;
@@ -157,8 +167,9 @@ struct bc_sender {
     bc_bool digest_retried;
 };
 
-/* ------------------------------------------------------------ helpers */
+/* ------------------------------------------------------------ helpers: the toolbox */
 
+/* Glue two strings into one log line (truncated at 255 chars); no printf needed. */
 static void logf_(bc_sender *s, bc_log_level lv, const char *a, const char *b)
 {
     char line[256];
@@ -173,6 +184,7 @@ static void logf_(bc_sender *s, bc_log_level lv, const char *a, const char *b)
 
 static uint64_t now_us(bc_sender *s) { return s->env->now_us(s->env->ctx); }
 
+/* 32 fresh random bits from the environment. */
 static uint32_t rand32(bc_sender *s)
 {
     uint8_t b[4];
@@ -180,6 +192,7 @@ static uint32_t rand32(bc_sender *s)
     return bc_get_le32(b);
 }
 
+/* Timer control: arm fires interval us from now, disarm parks it. */
 static void arm(bc_sender *s, int i)
 {
     s->t[i].active = BC_TRUE;
@@ -195,7 +208,8 @@ static void stop_timers(bc_sender *s)
         disarm(s, i);
 }
 
-/* Small string builder over a fixed buffer. */
+/* Small string builder over a fixed buffer: always NUL-terminated, never
+ * overruns, silently truncates. */
 typedef struct sb { char *p; size_t cap, len; } sb;
 
 static void sb_s(sb *b, const char *s)
@@ -204,6 +218,7 @@ static void sb_s(sb *b, const char *s)
     b->p[b->len] = 0;
 }
 
+/* Unsigned decimal, digits collected backwards then flipped. */
 static void sb_u(sb *b, uint32_t v)
 {
     char t[12];
@@ -215,6 +230,7 @@ static void sb_u(sb *b, uint32_t v)
     b->p[b->len] = 0;
 }
 
+/* Dotted quad from a host-order IPv4 address. */
 static void sb_ip(sb *b, uint32_t a)
 {
     sb_u(b, a >> 24); sb_s(b, ".");
@@ -223,6 +239,8 @@ static void sb_ip(sb *b, uint32_t a)
     sb_u(b, a & 255);
 }
 
+/* Copy with CR and LF stripped (no header injection), def when src is
+ * NULL or empty. */
 static void copy_clean(char *dst, size_t cap, const char *src, const char *def)
 {
     size_t n = 0;
@@ -234,6 +252,7 @@ static void copy_clean(char *dst, size_t cap, const char *src, const char *def)
     dst[n] = 0;
 }
 
+/* Random RFC 4122 version 4 UUID, lower or upper case hex, 36 chars + NUL. */
 static void uuid_v4(bc_sender *s, char *out, bc_bool upper)
 {
     static const char lo[] = "0123456789abcdef", up[] = "0123456789ABCDEF";
@@ -270,15 +289,18 @@ static void hex64(bc_sender *s, char *out)
 
 static void put_be16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 
-/* NTP <-> RTP timestamp (pyatv timing.py). */
+/* NTP <-> RTP timestamp (pyatv timing.py). Shifts instead of a 64-bit
+ * multiply of the full fraction: 44.1 kHz in fixed point. */
 static uint64_t ntp2ts(uint64_t ntp) { return ((ntp >> 16) * RATE) >> 16; }
 static uint64_t ts2ntp(uint64_t ts) { return ((ts << 16) / RATE) << 16; }
 static uint32_t rtptime(const bc_sender *s) { return (uint32_t)(LATENCY + s->frames_sent); }
 
-/* ------------------------------------------------------------ lifecycle */
+/* ------------------------------------------------------------ lifecycle: boot and shutdown */
 
 size_t bc_sender_size(void) { return sizeof(bc_sender); }
 
+/* Clear the block, wire up the seams, set the timer intervals and defaults.
+ * The Cast sender lives inside us and gets the same seams. */
 bc_sender *bc_sender_init(void *mem, const bc_io *io, const bc_env *env,
                           const bc_sender_events *ev, const bc_kernels *k)
 {
@@ -302,6 +324,7 @@ bc_sender *bc_sender_init(void *mem, const bc_io *io, const bc_env *env,
     return s;
 }
 
+/* Who we claim to be; NULL fields fall back to the verified defaults. */
 void bc_sender_set_identity(bc_sender *s, const bc_identity *id)
 {
     copy_clean(s->ident_name, sizeof s->ident_name, id ? id->name : NULL, "BoingCast");
@@ -311,6 +334,7 @@ void bc_sender_set_identity(bc_sender *s, const bc_identity *id)
 
 void bc_sender_set_strict(bc_sender *s, bc_bool strict) { s->strict = strict; }
 void bc_sender_attach_ring(bc_sender *s, bc_ring *ring) { s->ring = ring; bc_cast_attach_ring(&s->cast, ring); }
+/* For Cast, map its 0/1/2 state onto ours: idle, connecting, streaming. */
 bc_state bc_sender_state(const bc_sender *s)
 {
     if (s->cast_on) {
@@ -321,6 +345,7 @@ bc_state bc_sender_state(const bc_sender *s)
 }
 bc_bool bc_sender_waiting_for_pin(const bc_sender *s) { return s->waiting_pin; }
 
+/* Wipe and free the SRP context (it holds secrets). */
 static void free_srp(bc_sender *s)
 {
     if (s->srp) {
@@ -330,6 +355,7 @@ static void free_srp(bc_sender *s)
     }
 }
 
+/* Close the three UDP sockets and the event channel; control stays as is. */
 static void release_sockets(bc_sender *s)
 {
     if (s->udp_bound) {
@@ -342,6 +368,7 @@ static void release_sockets(bc_sender *s)
     s->io->tcp_close(s->io->ctx, BC_TCP_EVENT, BC_FALSE);
 }
 
+/* Mark every retransmit slot empty (-1 never matches a 16-bit seq). */
 static void clear_backlog(bc_sender *s)
 {
     int i;
@@ -349,6 +376,8 @@ static void clear_backlog(bc_sender *s)
         s->bl_seq[i] = -1;
 }
 
+/* The one exit for errors: log, tear everything down, then tell the owner
+ * failed, launched(false) if we never got to streaming, and closed. */
 static void fail(bc_sender *s, bc_error e, const char *why)
 {
     bc_bool starting = s->state != BC_ST_STREAMING;
@@ -365,13 +394,14 @@ static void fail(bc_sender *s, bc_error e, const char *why)
     if (s->ev.closed) s->ev.closed(s->ev.ctx);
 }
 
-/* ------------------------------------------------------------ writing */
+/* ------------------------------------------------------------ writing: bytes to the wire */
 
+/* Remember a request just sent so its answer can find its way home. */
 static void pend_push(bc_sender *s, const char *method, bc_bool http)
 {
     int i;
     if (s->pend_count == PENDING_MAX)
-        return;                          /* cannot happen in the sequence */
+        return;                          /* cannot happen in the sequence: never more in flight */
     i = (s->pend_head + s->pend_count) % PENDING_MAX;
     copy_clean(s->pend[i].method, sizeof s->pend[i].method, method, "");
     s->pend[i].http = http;
@@ -379,6 +409,10 @@ static void pend_push(bc_sender *s, const char *method, bc_bool http)
     s->pend_count++;
 }
 
+/* Send on the control channel. Plain until pairing is done; after that in
+ * HAP frames: 2-byte little-endian length (also the AAD), up to 1024 bytes
+ * of ChaCha20-Poly1305 ciphertext, 16-byte tag, counter nonce. Frames are
+ * batched in s->wire and flushed when it fills up. */
 static void write_ctl(bc_sender *s, const uint8_t *data, size_t n)
 {
     size_t off = 0, w = 0;
@@ -403,6 +437,7 @@ static void write_ctl(bc_sender *s, const uint8_t *data, size_t n)
     s->io->tcp_send(s->io->ctx, BC_TCP_CONTROL, s->wire, w);
 }
 
+/* Request line, CSeq (post-incremented) and User-Agent into s->req. */
 static void begin_req(bc_sender *s, sb *b, const char *method, const char *uri,
                       const char *proto)
 {
@@ -412,7 +447,8 @@ static void begin_req(bc_sender *s, sb *b, const char *method, const char *uri,
     sb_s(b, "User-Agent: AirPlay/550.10\r\n");
 }
 
-/* Authorization header after a 401 (RFC 2617, user "iTunes"). */
+/* Authorization header after a 401 (RFC 2617, user "iTunes"): MD5 of
+ * MD5(user:realm:pw), nonce and MD5(method:uri). The cleartext is wiped. */
 static void digest_header(bc_sender *s, sb *b, const char *method, const char *u)
 {
     char text[400], ha1[33], ha2[33], resp[33];
@@ -435,6 +471,7 @@ static void digest_header(bc_sender *s, sb *b, const char *method, const char *u
     bc_wipe(text, sizeof text);
 }
 
+/* The DACP ids every request carries, plus our name when asked. */
 static void common_headers(bc_sender *s, sb *b, bc_bool client_name)
 {
     sb_s(b, "DACP-ID: "); sb_s(b, s->dacp); sb_s(b, "\r\n");
@@ -445,7 +482,8 @@ static void common_headers(bc_sender *s, sb *b, bc_bool client_name)
     }
 }
 
-/* Finish headers, append the body and send. */
+/* Finish headers, append the body and send. Bodies that do not fit behind
+ * the head in s->req go out as a second write, straight from the caller. */
 static void finish_req(bc_sender *s, sb *b, const char *ctype, const uint8_t *body,
                        size_t blen, bc_bool always_length)
 {
@@ -456,12 +494,13 @@ static void finish_req(bc_sender *s, sb *b, const char *ctype, const uint8_t *bo
         if (blen)
             memcpy(s->req + b->len, body, blen);
         write_ctl(s, (const uint8_t *)s->req, b->len + blen);
-    } else {                    /* large body (cover art): send it in place */
+    } else {                    /* large body (cover art): send it in place, no copy */
         write_ctl(s, (const uint8_t *)s->req, b->len);
         write_ctl(s, body, blen);
     }
 }
 
+/* The session URI: rtsp://<our address>/<session id>. */
 static void uri(bc_sender *s, char *out, size_t cap)
 {
     sb b;
@@ -469,7 +508,8 @@ static void uri(bc_sender *s, char *out, size_t cap)
     sb_s(&b, "rtsp://"); sb_ip(&b, s->local_addr); sb_s(&b, "/"); sb_u(&b, s->session_id);
 }
 
-/* RTSP request for the AirPlay 1 path and the in-session messages. */
+/* RTSP request for the AirPlay 1 path and the in-session messages. The
+ * handshake timeout is only armed while we are still setting up. */
 static void send_request(bc_sender *s, const char *method, const char *u,
                          const char *ctype, const uint8_t *body, size_t blen,
                          const char *extra)
@@ -499,6 +539,8 @@ static void send_ap2(bc_sender *s, const char *method, const char *u,
     arm(s, T_TIMEOUT);
 }
 
+/* HTTP POST for pairing (X-Apple-HKP 4 for transient, 3 otherwise). No
+ * timeout while a human is typing the PIN. */
 static void http_post(bc_sender *s, const char *u, const uint8_t *body, size_t blen)
 {
     sb b;
@@ -512,11 +554,13 @@ static void http_post(bc_sender *s, const char *u, const uint8_t *body, size_t b
         arm(s, T_TIMEOUT);
 }
 
+/* Session: header, once SETUP gave us one. */
 static void session_header(bc_sender *s, sb *b)
 {
     if (s->rtsp_session[0]) { sb_s(b, "Session: "); sb_s(b, s->rtsp_session); sb_s(b, "\r\n"); }
 }
 
+/* "volume: -12.300000" from tenths of a dB, integer maths only, no FPU. */
 static void volume_body(int tenths, char *out)
 {
     sb b;
@@ -528,6 +572,7 @@ static void volume_body(int tenths, char *out)
     sb_u(&b, (uint32_t)(a % 10)); sb_s(&b, "00000");
 }
 
+/* SET_PARAMETER text/parameters with the current volume. */
 static void send_volume(bc_sender *s)
 {
     char u[48], body[40], extra[96];
@@ -540,6 +585,7 @@ static void send_volume(bc_sender *s)
                  strlen(body), extra);
 }
 
+/* One DMAP item: 4-char code, 32-bit big-endian length, payload. */
 static size_t dmap(uint8_t *out, const char *code, const uint8_t *payload, size_t n)
 {
     memcpy(out, code, 4);
@@ -549,6 +595,9 @@ static size_t dmap(uint8_t *out, const char *code, const uint8_t *payload, size_
     return 8 + n;
 }
 
+/* Now playing, AirPlay style: an mlit container with minm (title), asal
+ * (album), asar (artist) as DMAP, then the cover as its own SET_PARAMETER
+ * (at most 8 MB). Only while streaming, only if there is something to say. */
 static void send_metadata(bc_sender *s)
 {
     char u[48], extra[160];
@@ -575,6 +624,8 @@ static void send_metadata(bc_sender *s)
                      s->np_cover, s->np_cover_len, extra);
 }
 
+/* Store the metadata (cleaned) and resend only when something changed. The
+ * cover is compared by pointer and length, not by content. */
 void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *artist,
                                const char *album, const uint8_t *cover,
                                size_t cover_len, const char *mime)
@@ -595,8 +646,10 @@ void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *arti
         send_metadata(s);
 }
 
-/* ------------------------------------------------------------ public */
+/* ------------------------------------------------------------ public: the owner's controls */
 
+/* Percent to AirPlay dB: 0 is mute (-144 dB), 1..100 map linearly onto
+ * -29.7..0 dB in tenths. */
 void bc_sender_set_volume(bc_sender *s, int pct)
 {
     if (pct < 0) pct = 0;
@@ -608,6 +661,8 @@ void bc_sender_set_volume(bc_sender *s, int pct)
         send_volume(s);
 }
 
+/* Polite exit: TEARDOWN if a session exists, flush and close, clean up.
+ * Fires no events: the owner asked for it. */
 void bc_sender_stop(bc_sender *s)
 {
     if (s->cast_on) { bc_cast_stop(&s->cast); return; }
@@ -635,6 +690,9 @@ void bc_sender_stop(bc_sender *s)
 
 static int creds_parse(bc_sender *s, const uint8_t *b, size_t n);
 
+/* Reset every per-session field, roll fresh ids, load stored credentials,
+ * bind the UDP trio and start the TCP connect. Cast receivers are handed
+ * over to bc_cast.c right away. */
 void bc_sender_start(bc_sender *s, const bc_receiver *r)
 {
     uint8_t rnd[2];
@@ -702,13 +760,14 @@ void bc_sender_start(bc_sender *s, const bc_receiver *r)
 
 void bc_sender_submit_pin(bc_sender *s, const char *pin);
 
-/* ------------------------------------------------------------ pairing */
+/* ------------------------------------------------------------ pairing: HomeKit on a 68k */
 
 static void send_tlv_post(bc_sender *s, const char *u, bc_tlvw *w)
 {
     http_post(s, u, w->out, w->len);
 }
 
+/* Pair-setup M1: method 0, state 1, plus flags 0x10 for transient pairing. */
 static void pair_setup_m1(bc_sender *s)
 {
     bc_tlvw w;
@@ -721,12 +780,15 @@ static void pair_setup_m1(bc_sender *s)
     send_tlv_post(s, "/pair-setup", &w);
 }
 
+/* Ask the receiver to put a PIN on its screen. */
 static void pair_pin_start(bc_sender *s)
 {
     s->stage = ST_PIN_START;
     http_post(s, "/pair-pin-start", NULL, 0);
 }
 
+/* SRP callback: the big-number maths takes a while on a 68k, so show a
+ * progress bar while the CPU grinds. */
 static void srp_progress(void *ctx, size_t done, size_t total)
 {
     bc_sender *s = (bc_sender *)ctx;
@@ -734,6 +796,9 @@ static void srp_progress(void *ctx, size_t done, size_t total)
         s->ev.progress(s->ev.ctx, (int)(done * 100 / total));
 }
 
+/* Pair-setup M3: allocate the SRP context, run the SRP-6a client with the
+ * PIN against the salt and B from M2, send our A and proof M1. This is
+ * where the cycles go. */
 static void pair_setup_m3(bc_sender *s, const char *pin)
 {
     uint8_t a[32];
@@ -759,6 +824,7 @@ static void pair_setup_m3(bc_sender *s, const char *pin)
     send_tlv_post(s, "/pair-setup", &w);
 }
 
+/* The human typed the PIN: stop the PIN wait, rearm the timeout, go M3. */
 void bc_sender_submit_pin(bc_sender *s, const char *pin)
 {
     if (!s->waiting_pin || s->state == BC_ST_IDLE)
@@ -769,6 +835,7 @@ void bc_sender_submit_pin(bc_sender *s, const char *pin)
     pair_setup_m3(s, pin);
 }
 
+/* An Error TLV in the reply means game over: fail with e and say so. */
 static bc_bool tlv_error(bc_sender *s, const uint8_t *b, size_t n, bc_error e, const char *what)
 {
     uint8_t err[4];
@@ -779,11 +846,13 @@ static bc_bool tlv_error(bc_sender *s, const uint8_t *b, size_t n, bc_error e, c
     return BC_FALSE;
 }
 
+/* HKDF-SHA-512 to a 32-byte key; the HAP salt and info strings do the rest. */
 static void derive(const char *salt, const char *info, const uint8_t *ikm, size_t n, uint8_t out[32])
 {
     bc_hkdf_sha512(salt, info, ikm, n, out, 32);
 }
 
+/* Control channel keys, one per direction, from the shared secret. */
 static void control_keys(bc_sender *s)
 {
     derive("Control-Salt", "Control-Write-Encryption-Key", s->shared, s->shared_len, s->ctl_out);
@@ -794,6 +863,8 @@ static void control_keys(bc_sender *s)
 static void pair_verify_m1(bc_sender *s);
 static void after_auth_ok(bc_sender *s);
 
+/* M2: keep salt and B. Transient goes straight on with the fixed PIN 3939;
+ * PIN pairing waits for the human (T_PIN instead of the handshake timer). */
 static void handle_m2(bc_sender *s, const uint8_t *b, size_t n)
 {
     long sl, pl;
@@ -816,6 +887,9 @@ static void handle_m2(bc_sender *s, const uint8_t *b, size_t n)
 
 static void pair_setup_m5(bc_sender *s);
 
+/* M4: check the server's proof (strict mode fails, otherwise log and go
+ * on, as the C++ sender). Transient ends here: the SRP key K becomes the
+ * shared secret. PIN pairing continues with M5. */
 static void handle_m4(bc_sender *s, const uint8_t *b, size_t n)
 {
     uint8_t proof[64];
@@ -843,6 +917,9 @@ static void handle_m4(bc_sender *s, const uint8_t *b, size_t n)
     pair_setup_m5(s);
 }
 
+/* M5: make (or reuse) our long-term Ed25519 key and pairing id, sign
+ * controller-sign-key || id || public key, and send id, key and signature
+ * sealed with the PS-Msg05 nonce. */
 static void pair_setup_m5(bc_sender *s)
 {
     uint8_t x[32], info[32 + 40 + 32], sig[64];
@@ -881,6 +958,8 @@ static void pair_setup_m5(bc_sender *s)
     bc_wipe(x, sizeof x);
 }
 
+/* Credentials blob: "BCC1", our seed (32), the device's LTPK (32), the
+ * device id (length byte + bytes), our pairing id (length byte + bytes). */
 static size_t creds_write(bc_sender *s, uint8_t *b)
 {
     size_t n = 0, idl = strlen(s->pairing_id);
@@ -894,6 +973,7 @@ static size_t creds_write(bc_sender *s, uint8_t *b)
     return n;
 }
 
+/* The inverse of creds_write(), every length checked; 0 on success. */
 static int creds_parse(bc_sender *s, const uint8_t *b, size_t n)
 {
     size_t p = 68, al, il;
@@ -915,6 +995,8 @@ static int creds_parse(bc_sender *s, const uint8_t *b, size_t n)
     return 0;
 }
 
+/* M6: decrypt, keep the device id and its long-term public key, hand the
+ * owner the credentials blob, then go straight on to pair-verify. */
 static void handle_m6(bc_sender *s, const uint8_t *b, size_t n)
 {
     long el, il, kl;
@@ -941,6 +1023,7 @@ static void handle_m6(bc_sender *s, const uint8_t *b, size_t n)
     pair_verify_m1(s);
 }
 
+/* Pair-verify M1: a fresh X25519 key pair, state 1, our public key. */
 static void pair_verify_m1(bc_sender *s)
 {
     bc_tlvw w;
@@ -953,6 +1036,9 @@ static void pair_verify_m1(bc_sender *s)
     send_tlv_post(s, "/pair-verify", &w);
 }
 
+/* Pair-verify M2/M3: ECDH, decrypt the device's id and signature, check it
+ * against the stored LTPK (strict or log), sign our side and send M3. The
+ * control and event keys are derived here; the ephemeral key is wiped. */
 static void handle_verify_m2(bc_sender *s, const uint8_t *b, size_t n)
 {
     uint8_t spub[32], vkey[32], nonce[12], sig[64], info[32 + 64 + 32];
@@ -1021,6 +1107,8 @@ static void begin_auth(bc_sender *s);
 static void send_options(bc_sender *s);
 static void ap2_info(bc_sender *s);
 
+/* Auth done: AirPlay 2 switches the control channel to encrypted (counters
+ * from 0) and goes to /info; AirPlay 1 starts with OPTIONS. */
 static void after_auth_ok(bc_sender *s)
 {
     if (s->ap2) {
@@ -1038,6 +1126,8 @@ static void after_auth_ok(bc_sender *s)
     }
 }
 
+/* TCP is up: pick the pairing route for this receiver's auth mode. Stored
+ * credentials let PIN receivers skip straight to pair-verify. */
 static void begin_auth(bc_sender *s)
 {
     s->state = BC_ST_PAIRING;
@@ -1084,14 +1174,17 @@ static void begin_auth(bc_sender *s)
     }
 }
 
-/* ------------------------------------------------------------ AP2 setup */
+/* ------------------------------------------------------------ AP2 setup: plists and SETUPs */
 
+/* GET /info, the first encrypted request; its answer is not inspected. */
 static void ap2_info(bc_sender *s)
 {
     s->stage = ST_AP2_INFO;
     send_ap2(s, "GET", "/info", NULL, NULL, 0);
 }
 
+/* Session SETUP: a bplist describing us as an iPhone (the values are the
+ * recipe that was verified, keep them) with our NTP timing port. */
 static void ap2_setup_session(bc_sender *s)
 {
     bc_pl_node nodes[20];
@@ -1123,6 +1216,7 @@ static void ap2_setup_session(bc_sender *s)
     send_ap2(s, "SETUP", u, "application/x-apple-binary-plist", s->body, n);
 }
 
+/* RECORD comes before the stream SETUP: the owntone order. */
 static void ap2_record(bc_sender *s)
 {
     char u[48];
@@ -1131,6 +1225,8 @@ static void ap2_record(bc_sender *s)
     send_ap2(s, "RECORD", u, NULL, NULL, 0);
 }
 
+/* Session SETUP answer: connect the event channel if an eventPort came
+ * back, then RECORD. */
 static void handle_ap2_session(bc_sender *s, const uint8_t *b, size_t n)
 {
     bc_plr r;
@@ -1144,6 +1240,8 @@ static void handle_ap2_session(bc_sender *s, const uint8_t *b, size_t n)
     ap2_record(s);
 }
 
+/* Stream SETUP: realtime ALAC (type 0x60, ct 2, 352 frames at 44.1 kHz)
+ * with the audio key shk, our control port and the latency window. */
 static void ap2_setup_stream(bc_sender *s)
 {
     bc_pl_node nodes[20];
@@ -1180,6 +1278,8 @@ static void ap2_setup_stream(bc_sender *s)
 
 static void start_streaming(bc_sender *s);
 
+/* Stream SETUP answer: streams[0].dataPort is a must, controlPort falls
+ * back to it, timing uses it too. Then: music. */
 static void handle_ap2_stream(bc_sender *s, const uint8_t *b, size_t n)
 {
     bc_plr r;
@@ -1202,6 +1302,9 @@ static void handle_ap2_stream(bc_sender *s, const uint8_t *b, size_t n)
     start_streaming(s);
 }
 
+/* Router for every HTTP-style answer (pairing and the AP2 plist requests),
+ * driven by stage. Handles the fallbacks: 470 on transient -> PIN pairing,
+ * 403 on pin-start -> transient, once. */
 static void on_pairing_response(bc_sender *s, int code, const uint8_t *body, size_t blen)
 {
     if (s->state == BC_ST_IDLE || s->state == BC_ST_STREAMING)
@@ -1257,13 +1360,14 @@ static void on_pairing_response(bc_sender *s, int code, const uint8_t *body, siz
     }
 }
 
-/* ------------------------------------------------------------ AP1 */
+/* ------------------------------------------------------------ AP1: classic RAOP */
 
 static void send_options(bc_sender *s)
 {
     send_request(s, "OPTIONS", "*", NULL, NULL, 0, NULL);
 }
 
+/* ANNOUNCE with the SDP: L16 44.1 kHz stereo, 352 frames per packet. */
 static void send_announce(bc_sender *s)
 {
     char u[48];
@@ -1277,6 +1381,7 @@ static void send_announce(bc_sender *s)
     send_request(s, "ANNOUNCE", u, "application/sdp", s->body, b.len, NULL);
 }
 
+/* SETUP with our control and timing ports in the Transport header. */
 static void send_setup(bc_sender *s)
 {
     char u[48], extra[200];
@@ -1289,6 +1394,7 @@ static void send_setup(bc_sender *s)
     send_request(s, "SETUP", u, NULL, NULL, 0, extra);
 }
 
+/* RECORD with the first seq and rtptime in RTP-Info. */
 static void send_record(bc_sender *s)
 {
     char u[48], extra[200];
@@ -1301,7 +1407,8 @@ static void send_record(bc_sender *s)
     send_request(s, "RECORD", u, NULL, NULL, 0, extra);
 }
 
-/* Header lookup in a response head (case-insensitive key). */
+/* Header lookup in a response head (case-insensitive key, which must be
+ * given in lower case). Value trimmed of blanks and CR. */
 static bc_bool header(const char *head, size_t hl, const char *key, char *out, size_t cap)
 {
     size_t kl = strlen(key), i = 0;
@@ -1328,6 +1435,7 @@ static bc_bool header(const char *head, size_t hl, const char *key, char *out, s
     return BC_FALSE;
 }
 
+/* Leading decimal digits to uint32; ok false on no digits or overflow. */
 static uint32_t parse_u(const char *p, bc_bool *ok)
 {
     uint32_t v = 0;
@@ -1345,6 +1453,9 @@ static void send_announce(bc_sender *s);
 static void send_setup(bc_sender *s);
 static void send_record(bc_sender *s);
 
+/* Router for RTSP answers on the AP1 path and in-session requests: the
+ * feedback bookkeeping, the 401 digest retry (once), refusals, and the
+ * OPTIONS -> ANNOUNCE -> SETUP -> RECORD chain. */
 static void handle_response(bc_sender *s, const char *method, int code,
                             const char *head, size_t hl)
 {
@@ -1352,7 +1463,7 @@ static void handle_response(bc_sender *s, const char *method, int code,
     if (strcmp(method, "FEEDBACK") == 0) { s->fb_missing = 0; return; }
     if (strcmp(method, "SET_PARAMETER") == 0 || strcmp(method, "TEARDOWN") == 0)
         return;
-    if (strcmp(method, "POST") == 0) {           /* AP1 /feedback probe */
+    if (strcmp(method, "POST") == 0) {           /* AP1 /feedback probe: 200 keeps it running */
         s->fb_missing = 0;
         if (code == 200) { if (!s->t[T_FEEDBACK].active) arm(s, T_FEEDBACK); }
         else disarm(s, T_FEEDBACK);
@@ -1429,8 +1540,10 @@ static void handle_response(bc_sender *s, const char *method, int code,
     }
 }
 
-/* ------------------------------------------------------------ streaming */
+/* ---------------------------------------------------- streaming: the beam waits for no one */
 
+/* RTP sync packet (0xD4) on the control port: rtptime minus latency, the
+ * matching NTP time, current rtptime. 0x90 marks the first one. */
 static void send_sync(bc_sender *s, bc_bool first)
 {
     uint8_t p[20];
@@ -1453,7 +1566,8 @@ static void send_sync(bc_sender *s, bc_bool first)
     s->io->udp_send(s->io->ctx, BC_UDP_CONTROL, &to, p, 20);
 }
 
-/* dst is long-aligned (the caller's uint32_t buffer) */
+/* Pull FRAMES stereo frames from the ring into dst, padding with silence.
+ * dst is long-aligned (the caller's uint32_t buffer) */
 static void fill_frames(bc_sender *s, int16_t *dst)
 {
     static const union { uint16_t u; uint8_t b[2]; } endian = { 1 };
@@ -1480,6 +1594,7 @@ static void fill_frames(bc_sender *s, int16_t *dst)
         dst[2 * i] = dst[2 * i + 1] = 0;
 }
 
+/* 0 for either value restores the default. */
 void bc_sender_set_pacing(bc_sender *s, unsigned long interval_us, int max_per_tick)
 {
     s->t[T_PACER].interval = interval_us ? interval_us : PACER_US;
@@ -1499,6 +1614,7 @@ void bc_sender_stats(const bc_sender *s, unsigned long *packets,
     *underruns = s->st_underruns;
 }
 
+/* Frames the wall clock says we should have sent minus what we did send. */
 unsigned long bc_sender_frames_behind(const bc_sender *s)
 {
     uint64_t target;
@@ -1508,6 +1624,9 @@ unsigned long bc_sender_frames_behind(const bc_sender *s)
     return target > s->frames_sent ? (unsigned long)(target - s->frames_sent) : 0;
 }
 
+/* One RTP audio packet: 12-byte header (0xE0 marker on the first), then
+ * either sealed ALAC + tag + 8-byte nonce (AirPlay 2) or raw big-endian
+ * L16 (AirPlay 1). This is where the magic happens, 125 times a second. */
 static void send_audio_packet(bc_sender *s)
 {
     uint32_t fbuf[FRAMES];
@@ -1558,7 +1677,7 @@ static void on_pacer(bc_sender *s)
     /* A packet goes out when its last frame is due. The due time advances
      * by 352/44100 s = 7981 us and 37900/44100 per packet, with adds only:
      * no 64-bit multiply or divide per tick (slow on a 68020, a trap on a
-     * 68060). */
+     * 68060). Bresenham would be proud. */
     uint64_t now = now_us(s);
     int n = 0;
     while (now >= s->pace_due && n < s->max_per_tick) {
@@ -1570,6 +1689,7 @@ static void on_pacer(bc_sender *s)
     }
 }
 
+/* Keep-alive and dead-receiver detection, one probe per T_FEEDBACK tick. */
 static void send_feedback(bc_sender *s)
 {
     if (s->state != BC_ST_STREAMING)
@@ -1596,6 +1716,8 @@ static void send_feedback(bc_sender *s)
     }
 }
 
+/* Curtain up: reset the clock and the pacer, first sync, volume (AP2
+ * defaults to 0 dB when none was set), feedback, metadata, launched(true). */
 static void start_streaming(bc_sender *s)
 {
     s->state = BC_ST_STREAMING;
@@ -1629,8 +1751,11 @@ static void start_streaming(bc_sender *s)
     if (s->ev.launched) s->ev.launched(s->ev.ctx, BC_TRUE);
 }
 
-/* ------------------------------------------------------------ input */
+/* ------------------------------------------------------------ input: what the receiver says */
 
+/* Event channel: the receiver sends us RTSP requests in HAP frames. Decrypt
+ * the frames, cut out complete requests, log their first line and answer
+ * each with an encrypted 200 OK echoing the CSeq. */
 static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
 {
     if (s->state == BC_ST_IDLE || !s->have_ev_keys)
@@ -1698,6 +1823,9 @@ static void on_event_data(bc_sender *s, const uint8_t *data, size_t n)
     }
 }
 
+/* Control channel input: decrypt HAP frames if needed, cut the stream into
+ * complete answers, match each to its pending request by CSeq, and route
+ * it to the pairing/plist or the RTSP handler. */
 static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
 {
     if (s->state == BC_ST_IDLE)         /* a late answer after stop(): nothing waits for it */
@@ -1792,6 +1920,7 @@ static void on_control_data(bc_sender *s, const uint8_t *data, size_t n)
     }
 }
 
+/* Control channel up: learn our own address (for the URI) and start auth. */
 void bc_sender_on_tcp_connected(bc_sender *s, bc_tcp ch, const bc_endpoint *local,
                                 const bc_endpoint *peer)
 {
@@ -1824,6 +1953,8 @@ void bc_sender_on_tcp_data(bc_sender *s, bc_tcp ch, const uint8_t *data, size_t 
         on_event_data(s, data, len);
 }
 
+/* An error close goes through fail(); a FIN cleans up here and reports
+ * failure only if we were still starting. The event channel just logs. */
 void bc_sender_on_tcp_closed(bc_sender *s, bc_tcp ch, const char *reason)
 {
     bc_bool starting;
@@ -1850,6 +1981,9 @@ void bc_sender_on_tcp_closed(bc_sender *s, bc_tcp ch, const char *reason)
     if (s->ev.closed) s->ev.closed(s->ev.ctx);
 }
 
+/* UDP input: retransmit requests (0x55) on the control port are served
+ * from the backlog as 0xD6 packets; timing requests get an NTP reply
+ * (0xD3) with the request's send time echoed back. */
 void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
                       const bc_endpoint *from)
 {
@@ -1905,6 +2039,8 @@ void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
     }
 }
 
+/* The vertical blank of the sender: fire every due timer in fixed order,
+ * stop as soon as one of them ended the session. */
 void bc_sender_tick(bc_sender *s)
 {
     uint64_t now = now_us(s);
@@ -1949,6 +2085,7 @@ void bc_sender_tick(bc_sender *s)
     }
 }
 
+/* Earliest armed timer, so the host can sleep exactly that long. */
 long bc_sender_next_deadline_us(const bc_sender *s)
 {
     uint64_t now = s->env->now_us(s->env->ctx), best = 0;

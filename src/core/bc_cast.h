@@ -6,7 +6,10 @@
  * Receiver, CONNECT to its transport, LOAD our stream URL. The receiver
  * then fetches http://<this Amiga>:<port>/stream.wav from a small HTTP
  * server here: an endless 44.1 kHz 16-bit stereo WAV, paced by the clock,
- * plus /cover.png for the picture on the TV. Heartbeat PING every 5 s. */
+ * plus /cover.png for the picture on the TV. Heartbeat PING every 5 s.
+ *
+ * The other half of the party trick: the Amiga turns web server, and the
+ * TV across the room is its most loyal client. */
 #ifndef BC_CAST_H
 #define BC_CAST_H
 
@@ -21,12 +24,15 @@
 
 struct bc_sender_events;
 
+/* one HTTP client slot: its partial request line, and whether it is the
+ * one pulling the stream */
 typedef struct bc_cast_http {
     bc_bool up, streaming;
     char req[512];
     size_t rl;
 } bc_cast_http;
 
+/* the whole Cast session: control channel, HTTP side and stream pacing */
 typedef struct bc_cast {
     const bc_io *io;
     const bc_env *env;

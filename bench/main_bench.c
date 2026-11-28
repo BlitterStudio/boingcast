@@ -1,4 +1,6 @@
-/* main_bench.c - BoingCastBench on AmigaOS or POSIX. */
+/* main_bench.c - BoingCastBench on AmigaOS or POSIX. The starting pistol:
+ * QUICK (or quick, --quick) for the short run, and on AmigaOS a 64 KB stack
+ * of its own when one can be had. */
 #include <stdio.h>
 #include <string.h>
 #include "../src/host/bc_host.h"

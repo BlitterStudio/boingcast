@@ -1,5 +1,7 @@
-/* test_crypto.c - ChaCha20, Poly1305 and the AEAD against vectors made by
- * an independent implementation (tools/gen_vectors.py). */
+/* test_crypto.c - the audio cipher gauntlet: ChaCha20, Poly1305 and the AEAD
+ * against vectors made by an independent implementation (tools/gen_vectors.py).
+ * Every kernel runs the same course, the 68020/68040 asm ones included on the
+ * Amiga, because a fast kernel that is wrong is just noise. */
 #include "bc_test.h"
 #include "../src/crypto/bc_aead.h"
 #include "../src/crypto/bc_crypto_ref.h"
@@ -10,6 +12,7 @@
 static bc_kernels k;
 static uint8_t buf[2048], buf2[2048];
 
+/* the selected kernel set against the keystream vectors */
 static void test_chacha(void)
 {
     int i, j, ok = 1;
@@ -30,6 +33,7 @@ void bc_chacha20_blocks_040(uint8_t *, const uint32_t *, const uint8_t *, uint32
 void bc_poly1305_blocks_020(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t);
 #endif
 
+/* one Poly1305 block function swapped into a copy of the kernel set */
 static int poly_variant_ok(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t))
 {
     bc_kernels kk = k;
@@ -61,6 +65,7 @@ static int chacha_variant_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_
     return ok;
 }
 
+/* Poly1305 tags in one go and in odd pieces (a third, one byte, the rest) */
 static void test_poly(void)
 {
     int i, ok = 1, split_ok = 1;
@@ -85,6 +90,8 @@ static void test_poly(void)
     BC_CHECK(split_ok);
 }
 
+/* seal, open, the batch path for audio packets, and a flipped tag bit that
+ * must be refused */
 static void test_aead(void)
 {
     int i, seal_ok = 1, open_ok = 1, batch_ok = 1, reject_ok = 1;
@@ -121,6 +128,8 @@ static void test_aead(void)
     BC_CHECK(reject_ok);
 }
 
+/* the two 12-byte nonce shapes: 4 zero bytes plus a little-endian counter,
+ * and 4 zero bytes plus an 8-character label */
 static void test_nonce(void)
 {
     uint8_t n[12];

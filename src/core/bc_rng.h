@@ -1,6 +1,6 @@
 /* bc_rng.h - random bytes for keys and nonces: ChaCha20 as a DRBG, seeded
  * with SHA-512 over the platform's entropy, rekeyed after every request
- * (fast key erasure). */
+ * (fast key erasure). Good dice matter: every session key rolls them. */
 #ifndef BC_RNG_H
 #define BC_RNG_H
 

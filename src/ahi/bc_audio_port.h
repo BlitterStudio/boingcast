@@ -1,5 +1,9 @@
 /* bc_audio_port.h - how boingcast.audio finds BoingCast's stream.
  *
+ * The rendezvous point between two separately loaded binaries: a public
+ * MsgPort that is never used for messages, only as a named, findable
+ * mailbox with a ring hanging off it.
+ *
  * While BoingCast streams, it publishes a port with this name. The driver
  * finds it with FindPort() under Forbid(), takes the semaphore shared while
  * it writes, and writes mixed frames (44.1 kHz, L in the high 16 bits) into
@@ -9,7 +13,7 @@
 #define BC_AUDIO_PORT_H
 
 #define BC_AUDIO_PORT_NAME "BoingCast.audio"
-#define BC_AUDIO_PORT_MAGIC 0x42434150UL    /* 'BCAP' */
+#define BC_AUDIO_PORT_MAGIC 0x42434150UL    /* 'BCAP': no stray port of the same name fools us */
 
 #ifdef BC_AMIGA
 #include <exec/ports.h>

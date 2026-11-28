@@ -1,4 +1,5 @@
-/* bc_test.h - minimal test framework with TAP output.
+/* bc_test.h - the tiniest test framework this side of the Kickstart: two
+ * macros, two counters, TAP output. No mallocs, no setjmp, no magic.
  * Runs unchanged on AmigaOS 3.0 (vbcc, vc.lib) and POSIX.
  */
 #ifndef BC_TEST_H
@@ -18,6 +19,7 @@ static int bc_t_run, bc_t_failed;
 
 #define BC_CHECK_MEM(a, b, n) BC_CHECK(memcmp((a), (b), (n)) == 0)
 
+/* prints the TAP plan line plus a fail tally; the result is the exit code */
 static int bc_test_done(void)
 {
     printf("1..%d\n", bc_t_run);

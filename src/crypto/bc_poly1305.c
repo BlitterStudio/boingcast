@@ -1,10 +1,17 @@
 /* bc_poly1305.c - Poly1305 (RFC 8439): C reference kernel in radix 2^26
  * (the 32-bit layout of poly1305-donna, public domain) and the streaming
- * wrapper that feeds the selected kernel full blocks. */
+ * wrapper that feeds the selected kernel full blocks.
+ *
+ * Polynomial evaluation mod 2^130 - 5, sixteen bytes at a time. Kudos to
+ * donna for the five-limb trick: the "times 5" folds the overflow back in
+ * without a single division. */
 #include "bc_crypto_ref.h"
 
 #define M26 0x3ffffffUL
 
+/* n full blocks: h = (h + block + hibit) * r mod 2^130 - 5. hibit is
+ * 1 << 24 (bit 128 in limb 4) for full blocks, 0 for the padded last one.
+ * s1..s4 = 5*r carry the wrap of the high products back to the bottom. */
 void bc_poly1305_blocks_c(uint32_t h[5], const uint32_t r[5],
                           const uint8_t *m, size_t n, uint32_t hibit)
 {
@@ -47,6 +54,8 @@ void bc_poly1305_blocks_c(uint32_t h[5], const uint32_t r[5],
     h[0] = h0; h[1] = h1; h[2] = h2; h[3] = h3; h[4] = h4;
 }
 
+/* Split the one-time key: r (first 16 bytes, clamped per RFC 8439 while
+ * being cut into 26-bit limbs) and the pad s (last 16 bytes). */
 void bc_poly1305_init(bc_poly1305 *p, const bc_kernels *k, const uint8_t key[32])
 {
     uint32_t t0 = bc_get_le32(key), t1 = bc_get_le32(key + 4);
@@ -66,6 +75,8 @@ void bc_poly1305_init(bc_poly1305 *p, const bc_kernels *k, const uint8_t key[32]
     p->used = 0;
 }
 
+/* Stream bytes in: top up a partial block first, hand every full block to
+ * the kernel in one call, keep the leftover in buf for next time. */
 void bc_poly1305_update(bc_poly1305 *p, const uint8_t *m, size_t len)
 {
     size_t full;
@@ -98,6 +109,9 @@ void bc_poly1305_pad16(bc_poly1305 *p)
         bc_poly1305_update(p, zero, 16 - p->used);
 }
 
+/* Finish: the last partial block gets its 0x01 terminator (and hibit 0),
+ * h is fully carried, reduced mod p in constant time (h - p selected by
+ * mask, no branch), packed to 128 bits and the pad s added mod 2^128. */
 void bc_poly1305_final(bc_poly1305 *p, uint8_t tag[16])
 {
     uint32_t h0, h1, h2, h3, h4, c, g0, g1, g2, g3, g4, mask;
@@ -124,7 +138,7 @@ void bc_poly1305_final(bc_poly1305 *p, uint8_t tag[16])
     g3 = h3 + c; c = g3 >> 26; g3 &= M26;
     g4 = h4 + c - (1UL << 26);
 
-    mask = (g4 >> 31) - 1;          /* all ones if h >= p */
+    mask = (g4 >> 31) - 1;          /* all ones if h >= p: select without a branch */
     g0 &= mask; g1 &= mask; g2 &= mask; g3 &= mask; g4 &= mask;
     mask = ~mask;
     h0 = (h0 & mask) | g0; h1 = (h1 & mask) | g1; h2 = (h2 & mask) | g2;

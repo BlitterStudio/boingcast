@@ -5,7 +5,10 @@
  * the primitives for. The server certificate is not checked: Cast devices
  * present self-signed certificates and every sender accepts them (the
  * device authentication of the Cast protocol is optional and skipped).
- * The handshake transcript and the server's Finished are verified. */
+ * The handshake transcript and the server's Finished are verified.
+ *
+ * Sans-I/O: bytes go in through bc_tls_feed, bytes come out through the
+ * send callback, and the socket stays somebody else's problem. */
 #ifndef BC_TLS_H
 #define BC_TLS_H
 

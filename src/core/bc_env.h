@@ -1,12 +1,14 @@
 /* bc_env.h - the other seams: clock, randomness, log, store, memory.
  * Grouped in one struct so the core gets its whole environment in one
- * pointer. Tests fill it with fixed clocks and seeded randomness.
+ * pointer: the whole outside world, one register away. Tests fill it with
+ * fixed clocks and seeded randomness, so every run replays frame-exact.
  */
 #ifndef BC_ENV_H
 #define BC_ENV_H
 
 #include "bc_types.h"
 
+/* Log levels, loudest first. */
 typedef enum bc_log_level {
     BC_LOG_ERROR, BC_LOG_WARN, BC_LOG_INFO, BC_LOG_DEBUG
 } bc_log_level;

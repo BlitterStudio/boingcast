@@ -1,7 +1,8 @@
 /* bc_srp.h - SRP-6a client for HomeKit pair-setup (3072-bit group, g = 5,
  * SHA-512, user "Pair-Setup"), as airplay2-sender-cpp and pair_ap do it.
  * The struct is large (about 8 KB of workspace): allocate it from the heap,
- * not on an Amiga task stack. */
+ * not on an Amiga task stack. A 4 KB default stack would not survive the
+ * encounter. */
 #ifndef BC_SRP_H
 #define BC_SRP_H
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""A fake Google Cast receiver for the end-to-end test: TLS 1.2 on a port
-(self-signed certificate made by openssl), CASTV2 framing, LAUNCH of the
-Default Media Receiver, LOAD; then it fetches the stream URL the sender
-gave and the cover picture, and records the PCM it gets.
+"""fake_cast.py - a Chromecast impostor for the end-to-end test.
+
+TLS 1.2 on a port (self-signed certificate made by openssl), CASTV2 framing,
+LAUNCH of the Default Media Receiver, LOAD; then it fetches the stream URL the
+sender gave and the cover picture, and records the PCM it gets, byte by byte.
   fake_cast.py --port P --cert C --key K --out out.pcm [--seconds S] [--silent-after S]"""
 import argparse, json, select, socket, ssl, struct, threading, time, urllib.request
 
 
+# protobuf base-128 varint: 7 bits per byte, top bit says "more to come"
 def varint(v):
     out = b""
     while v >= 0x80:
@@ -14,6 +16,9 @@ def varint(v):
     return out + bytes([v])
 
 
+# one CASTV2 CastMessage, hand-rolled protobuf: protocol_version 0, source,
+# destination, namespace, payload_type 0 (string), JSON payload; then the
+# 4-byte big-endian length in front
 def msg(src, dst, ns, payload):
     def s(f, b):
         return varint(f << 3 | 2) + varint(len(b)) + b
@@ -22,6 +27,8 @@ def msg(src, dst, ns, payload):
     return struct.pack(">I", len(m)) + m
 
 
+# the reverse trip: walk the protobuf fields (varints skipped, length-delimited
+# kept) and hand back source, destination, namespace and the decoded JSON
 def parse(m):
     off, out = 0, {}
     while off < len(m):
@@ -65,6 +72,8 @@ def main():
     started = None
     pings = 0
 
+    # the media side, in its own thread: grab the cover, then pull the WAV
+    # stream for --seconds and keep the PCM behind the 44-byte header
     def fetch(url, base):
         r = urllib.request.urlopen(url.replace("stream.wav", "cover.png"), timeout=5)
         cover["len"] = len(r.read()); cover["type"] = r.headers.get("Content-Type")
@@ -78,6 +87,8 @@ def main():
             pcm.extend(d)
         s.close()
 
+    # the main loop: unframe CASTV2 messages and answer them, until the
+    # recording has run its course (plus 2 s of grace)
     t = None
     while True:
         if started and time.time() > started + a.seconds + 2:

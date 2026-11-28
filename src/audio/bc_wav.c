@@ -1,10 +1,17 @@
-/* bc_wav.c - RIFF/WAVE reader (little-endian samples on any host). */
+/* bc_wav.c - RIFF/WAVE reader (little-endian samples on any host).
+ *
+ * Intel byte order meets a big-endian Motorola: every field is assembled
+ * byte by byte, so the same code runs on the 68k and on any other host.
+ * Chunks are walked until "fmt " and "data" show up; everything else is
+ * skipped (with RIFF's pad byte for odd lengths). */
 #include <string.h>
 #include "bc_wav.h"
 
 static uint32_t le32(const uint8_t *p) { return bc_get_le32(p); }
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
+/* Open path, check RIFF/WAVE, walk the chunks, accept 16-bit PCM mono or
+ * stereo, stop at the start of "data". 0 on success, -1 with *err set. */
 int bc_wav_open(bc_wav *w, const char *path, const char **err)
 {
     uint8_t h[12], ch[8], fmt[16];
@@ -45,6 +52,8 @@ bad:
     return -1;
 }
 
+/* Pull up to max frames in 256-frame gulps through a stack buffer and pack
+ * each one as L << 16 | R; mono is duplicated onto both sides. */
 uint32_t bc_wav_read(bc_wav *w, uint32_t *frames, uint32_t max)
 {
     uint8_t buf[4 * 256];

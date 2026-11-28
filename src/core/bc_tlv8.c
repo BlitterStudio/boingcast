@@ -1,7 +1,10 @@
-/* bc_tlv8.c - HomeKit TLV8 codec (as airplay2-sender-cpp's tlv::). */
+/* bc_tlv8.c - HomeKit TLV8 codec (as airplay2-sender-cpp's tlv::).
+ * The humble packer behind every pairing message: one tag byte, one length
+ * byte, then the goods. Tiny, branch-light, and it never writes past cap. */
 #include <string.h>
 #include "bc_tlv8.h"
 
+/* Point the writer at a fresh buffer: empty, no overflow, ready to roll. */
 void bc_tlv_init(bc_tlvw *w, uint8_t *out, size_t cap)
 {
     w->out = out;
@@ -10,6 +13,9 @@ void bc_tlv_init(bc_tlvw *w, uint8_t *out, size_t cap)
     w->overflow = BC_FALSE;
 }
 
+/* Append one item, chopped into 255-byte records with the same tag. The
+ * do/while makes sure an empty value still writes one record. Out of room?
+ * Raise the overflow flag and bail; the caller checks it once at the end. */
 void bc_tlv_put(bc_tlvw *w, uint8_t tag, const uint8_t *v, size_t len)
 {
     size_t pos = 0;
@@ -33,6 +39,8 @@ void bc_tlv_put_byte(bc_tlvw *w, uint8_t tag, uint8_t v)
     bc_tlv_put(w, tag, &v, 1);
 }
 
+/* Walk the records, glue the fragments of tag back together. A truncated
+ * record ends the walk; the first foreign tag after a hit ends it too. */
 long bc_tlv_get(const uint8_t *tlv, size_t len, uint8_t tag, uint8_t *out, size_t cap)
 {
     size_t i = 0, n = 0;
@@ -49,7 +57,7 @@ long bc_tlv_get(const uint8_t *tlv, size_t len, uint8_t tag, uint8_t *out, size_
             n += l;
             found = BC_TRUE;
         } else if (found) {
-            break;          /* fragments of one value are consecutive */
+            break;          /* fragments of one value sit back to back: we are done */
         }
         i += 2 + (size_t)l;
     }

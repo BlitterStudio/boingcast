@@ -1,4 +1,6 @@
-/* bc_sha256.h - SHA-256, HMAC-SHA256 and the TLS 1.2 PRF (P_SHA256). */
+/* bc_sha256.h - SHA-256, HMAC-SHA256 and the TLS 1.2 PRF (P_SHA256).
+ *
+ * The hash half of the Cast channel's TLS. */
 #ifndef BC_SHA256_H
 #define BC_SHA256_H
 

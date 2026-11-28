@@ -1,8 +1,10 @@
 #!/bin/sh
+# make_ppc_blob.sh - bakes the second CPU's code into a C array.
 # make_ppc_blob.sh <out.c> <sources...>: compile the WarpOS PowerPC code
 # into one raw block (code, constants, data, zeroed bss) linked at address 0,
 # plus a table of its absolute relocations, for the 68k program to copy
-# into memory, relocate and RunPPC().
+# into memory, relocate and RunPPC(). No ELF loader on the Amiga side: just
+# a memcpy, a few patched words and off it goes.
 # Needs a PowerPC gcc and binutils (Debian/Ubuntu: gcc-powerpc-linux-gnu).
 set -e
 OUT=$1; shift
@@ -10,8 +12,10 @@ P=${PPC_PREFIX:-powerpc-linux-gnu-}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # 603e and 604e share this subset; -G0 keeps r2/r13 small data out of it,
 # -fno-pic gives plain absolute addressing that the table below covers.
+# Freestanding, soft-float, no jump tables, no unwind tables: lean and mean.
 CFLAGS="-std=c99 -O2 -mcpu=603e -mno-altivec -msoft-float -G0 -fno-pic -ffreestanding -fno-builtin \
   -fno-jump-tables -fno-stack-protector -fno-asynchronous-unwind-tables -fno-common -DED25519_NO_SEED"
+# our own code must build without a single warning; third-party code is quiet
 OBJS=
 for s in "$@"; do
   o="$T/$(basename "$s" .c).o"
@@ -22,6 +26,7 @@ for s in "$@"; do
   ${P}gcc $CFLAGS $W -c -o "$o" "$s"
   OBJS="$OBJS $o"
 done
+# the linker script: one .blob section at 0, the entry first, bss zeroed in place
 cat > "$T/l.ld" <<'LD'
 SECTIONS {
   . = 0;
@@ -35,10 +40,13 @@ SECTIONS {
   /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.gnu.attributes) *(.got*) *(.plt*) }
 }
 LD
+# -q keeps the relocations in the output, so readelf can list them below
 ${P}ld -nostdlib -q -T "$T/l.ld" -e bc_ppc_entry -o "$T/m.elf" $OBJS "$(${P}gcc -print-libgcc-file-name)"
 [ "$(${P}nm "$T/m.elf" | awk '$3=="bc_ppc_entry"{print $1}')" = "00000000" ] || { echo "make_ppc_blob: entry not at 0" >&2; exit 1; }
 ${P}objcopy -O binary -j .blob "$T/m.elf" "$T/m.bin"
 ${P}readelf -rW "$T/m.elf" > "$T/rel.txt"
+# the relocation table and the C file: every absolute relocation is checked
+# against the bytes linked at 0, anything unknown stops the build
 python3 -I - "$T/m.bin" "$T/rel.txt" "$OUT" <<'PY'
 import sys, re
 d = bytearray(open(sys.argv[1], "rb").read())

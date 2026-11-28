@@ -1,7 +1,8 @@
-/* bc_bench.c - BoingCastBench: how fast this machine runs the work the
- * stream and the pairing need, and what share of the CPU the realtime stream
- * would take. Uses the host only for the clock; the self-tests must pass
- * before anything is timed.
+/* bc_bench.c - BoingCastBench: the cycle counter's confession booth. How
+ * fast this machine runs the work the stream and the pairing need, and what
+ * share of the CPU the realtime stream would take. Uses the host only for
+ * the clock; the self-tests must pass before anything is timed, because a
+ * fast wrong answer is still a wrong answer.
  *
  *   BoingCastBench [QUICK]
  */
@@ -24,7 +25,8 @@ static int16_t frames[352 * 2];
 
 static uint64_t now(void) { return env->now_us(env->ctx); }
 
-/* Run f until at least min_us have passed; returns calls per second * 1000. */
+/* Hammer f until at least min_us have passed; returns calls per second *
+ * 1000 (milli-calls, so slow machines still get a non-zero score). */
 static unsigned long rate(void (*f)(void), uint64_t min_us, unsigned long *calls_out)
 {
     uint64_t t0 = now(), t;
@@ -34,6 +36,7 @@ static unsigned long rate(void (*f)(void), uint64_t min_us, unsigned long *calls
     return (unsigned long)((uint64_t)n * 1000000000UL / (t - t0));   /* milli-calls/s */
 }
 
+/* The contestants: one packet's worth of each per call. */
 static const bc_kernels *K;
 static void f_chacha(void) { uint32_t kw[8] = { 1 }; static uint8_t nn[12]; K->chacha20_blocks(buf, kw, nn, 1, PKT / 64); }
 static void f_poly(void)
@@ -53,6 +56,8 @@ static void f_aead(void)
 static void f_alac(void) { K->alac_pack(buf, frames); }
 static void f_sha(void) { uint8_t o[64]; bc_sha512(buf, PKT, o); }
 
+/* One result line in KB/s; for per-packet work also the CPU share that
+ * 125 packets a second would eat. */
 static void line(bc_host *h, const char *name, unsigned long mps, unsigned long bytes_per_call)
 {
     char m[160];
@@ -67,6 +72,7 @@ static void line(bc_host *h, const char *name, unsigned long mps, unsigned long 
     bc_host_print(h, m);
 }
 
+/* One-shot timing line in ms since t0. */
 static void timed(bc_host *h, const char *name, uint64_t t0)
 {
     char m[100];
@@ -75,6 +81,9 @@ static void timed(bc_host *h, const char *name, uint64_t t0)
     bc_host_print(h, m);
 }
 
+/* The whole show: CPU class and chosen kernels, the per-packet stream work
+ * (0.3 s per test with QUICK, else 2 s), then the once-per-connection
+ * pairing math, each timed once. */
 int bc_bench_run(bc_host *h, int quick);
 int bc_bench_run(bc_host *h, int quick)
 {

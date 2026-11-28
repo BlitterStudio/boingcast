@@ -1,4 +1,6 @@
-/* bc_ppc.c - 68k side of the WarpOS coprocessor (see bc_ppc.h).
+/* bc_ppc.c - 68k side of the WarpOS coprocessor (see bc_ppc.h): the
+ * mission control that sends the big sums over to the PowerPC and checks
+ * every answer that comes back before trusting it.
  *
  * The PowerPC code (src/crypto/ppc/bc_ppc_main.c with orlp's ed25519) lives
  * in BoingCast.ppc next to the program and is read only when
@@ -53,6 +55,7 @@ struct PPCArgs {
 
 static struct Library *PowerPCBase;
 
+/* Library calls as vbcc inline stubs: base in a6, args in registers, one jsr. */
 static LONG ppc_RunPPC(__reg("a6") struct Library *b, __reg("a0") struct PPCArgs *a) = "\tjsr\t-30(a6)";
 static ULONG ppc_GetCPU(__reg("a6") struct Library *b) = "\tjsr\t-42(a6)";
 static APTR ppc_AllocVec32(__reg("a6") struct Library *b, __reg("d0") ULONG size, __reg("d1") ULONG req) = "\tjsr\t-54(a6)";
@@ -72,6 +75,9 @@ static bc_bool curve_on;
 static char name[48], note[120];
 static bc_bool failed;
 
+/* One round trip: pack op and up to seven arguments into a job, pass its
+ * address in r3, RunPPC() and return what the PowerPC left in r3 (0 when
+ * RunPPC() itself failed). */
 static ULONG run(ULONG op, ULONG a0, ULONG a1, ULONG a2, ULONG a3, ULONG a4, ULONG a5, ULONG a6)
 {
     struct bc_ppc_job j;
@@ -86,6 +92,8 @@ static ULONG run(ULONG op, ULONG a0, ULONG a1, ULONG a2, ULONG a3, ULONG a4, ULO
     return a.PP_Regs[PPREG_D0];
 }
 
+/* ---- the hw hooks the 68k kernels call: one op number each, 1 means
+ * success. A modexp step that fails sets failed for the trial to see. */
 static void hw_table(void *ctx, uint32_t *table, const uint32_t *base_m, const uint32_t *one_m,
                      const uint32_t *m, uint32_t m0inv, size_t nw)
 {
@@ -120,6 +128,7 @@ static int hw_ed_sign(void *ctx, uint8_t sig[64], const uint8_t seed[32], const 
     return run(6, (ULONG)sig, (ULONG)seed, (ULONG)m, len, 0, 0, 0) == 1 ? 0 : -1;
 }
 
+/* 0 = signature good, 1 = signature bad, -1 = the trip failed. */
 static int hw_ed_verify(void *ctx, const uint8_t sig[64], const uint8_t pub[32], const uint8_t *m, size_t len)
 {
     ULONG r;
@@ -135,6 +144,7 @@ static int hw_seal(void *ctx, const uint8_t key[32], const uint8_t nonce[12], co
     return run(8, (ULONG)key, (ULONG)nonce, (ULONG)aad, aad_len, (ULONG)data, len, (ULONG)tag) == 1 ? 0 : -1;
 }
 
+/* GetCPU() flags to a model name for the credits line. */
 static const char *cpu_name(ULONG f)
 {
     if (f & CPUF_604E) return "604e";
@@ -145,6 +155,8 @@ static const char *cpu_name(ULONG f)
     return "";
 }
 
+/* Unhook only what is ours, free the code, close the library. Also the
+ * cleanup path of a failed attach. */
 void bc_ppc_detach(bc_kernels *k)
 {
     if (k && k->modexp_hw == &mhw)
@@ -174,7 +186,10 @@ static ULONG be32(const UBYTE *p)
     return (ULONG)p[0] << 24 | (ULONG)p[1] << 16 | (ULONG)p[2] << 8 | p[3];
 }
 
-/* Read BoingCast.ppc, place it into PowerPC-ready memory. */
+/* Read BoingCast.ppc, place it into PowerPC-ready memory. Layout: a 16-byte
+ * header (magic, ABI, code length, relocation count, all big-endian), the
+ * code, then nrel pairs of 32-bit relocation words. Sanity limits: at most
+ * 1 MB of code, a multiple of 4, at most 65536 relocations. */
 static bc_bool load_code(void)
 {
     BPTR f = Open((STRPTR)"PROGDIR:BoingCast.ppc", MODE_OLDFILE);
@@ -295,6 +310,10 @@ static int trial_aead(bc_kernels *k, uint64_t *t68, uint64_t *tppc, uint64_t (*n
     return same ? 0 : -1;
 }
 
+/* Lift-off sequence: honour NoPPC, stay clear of a PowerUp-only system,
+ * open WarpOS, load the code, flush the instruction cache, say hello (op 3
+ * must answer 'Boin'), sit the known-answer exam for SRP and the curves,
+ * compare the AEAD with the 68k's, and only then hook it all in. */
 bc_bool bc_ppc_attach(bc_kernels *k, uint64_t (*now_us)(void *), void *ctx)
 {
     struct PPCArgs a;

@@ -1,5 +1,8 @@
 /* bc_bignum.h - fixed-size big integers for SRP: little-endian 32-bit limbs,
- * Montgomery arithmetic through the selected mont_mul kernel. */
+ * Montgomery arithmetic through the selected mont_mul kernel.
+ *
+ * No malloc, no variable sizes: everything fits in BC_BN_MAXW limbs on the
+ * stack, the way a demo allocates its buffers up front. */
 #ifndef BC_BIGNUM_H
 #define BC_BIGNUM_H
 

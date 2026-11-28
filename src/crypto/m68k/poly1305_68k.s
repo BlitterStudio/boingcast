@@ -1,5 +1,9 @@
 ; poly1305_68k.s - Poly1305 block function for 68020/030/040 (vasm, Motorola).
 ;
+; Twenty-five 32x32->64 multiplies per 16-byte block, and the 68020 eats
+; each one in a single instruction. This is where the magic happens for
+; every packet tag on the classic 68k.
+;
 ; Same prototype and result as bc_poly1305_blocks_c (radix 2^26):
 ;   void f(uint32_t h[5], const uint32_t r[5], const uint8_t *m,
 ;          size_t n, uint32_t hibit)
@@ -39,7 +43,7 @@ S2	equ	44
 S3	equ	48
 S4	equ	52
 
-; acc (d1 = high, d0 = low) += \1 * \2 (locals through a6)
+; acc (d1 = high, d0 = low) += \1 * \2 (locals through a6); d2/d3 trashed
 MAC	macro
 	move.l	\1(a6),d2
 	mulu.l	\2(a6),d3:d2
@@ -47,7 +51,8 @@ MAC	macro
 	addx.l	d3,d1
 	endm
 
-; one 64-bit sum d_k into (a4)+ as hi, lo
+; one 64-bit sum d_k into (a4)+ as hi, lo: five MACs, operands h0..h4
+; against the r / s column given as \1..\5
 DSUM	macro
 	moveq	#0,d0
 	moveq	#0,d1
@@ -60,7 +65,7 @@ DSUM	macro
 	move.l	d0,(a4)+
 	endm
 
-; little-endian 32-bit word at (a2)+ into \1
+; little-endian 32-bit word at (a2)+ into \1 (byte loads: m may be odd)
 LDLE	macro
 	move.b	3(a2),\1
 	lsl.l	#8,\1
@@ -72,6 +77,8 @@ LDLE	macro
 	addq.l	#4,a2
 	endm
 
+; entry: copy h and r into the locals, precompute s_i = 5 * r_i, then
+; loop over the blocks with a3 as the counter
 _bc_poly1305_blocks_020:
 	movem.l	d2-d7/a2-a6,-(sp)
 	lea	-LOCALS(sp),sp
@@ -149,7 +156,7 @@ _bc_poly1305_blocks_020:
 	or.l	A_HIBIT+40(sp),d0
 	add.l	d0,H4(a6)
 
-	; the five sums, from the old h
+	; the five sums, from the old h (plus this block): the hot spot
 	move.l	sp,a4			; the 40-byte sum area below the locals
 	DSUM	R0,S4,S3,S2,S1
 	DSUM	R1,R0,S4,S3,S2
@@ -189,10 +196,12 @@ _bc_poly1305_blocks_020:
 	move.l	d0,H0(a6)
 	add.l	d1,H1(a6)
 	subq.l	#1,a3
+; loop test at the bottom, entered from the top for n == 0
 .test:
 	cmpa.l	#0,a3
 	bne	.block
 
+	; done: drop the sum area, write h back, restore, return
 	lea	40(sp),sp
 	move.l	A_H(sp),a0
 	movem.l	H0(sp),d0-d4

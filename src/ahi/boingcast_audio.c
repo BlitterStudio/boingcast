@@ -1,5 +1,8 @@
 /* boingcast_audio.c - the AHI driver "boingcast.audio" (DEVS:AHI/).
  *
+ * A sound card that is not there: AHI thinks it is talking to hardware,
+ * while the mix really ends up on a network speaker across the room.
+ *
  * Written from the AHI 4 driver documentation (ahi_sub.doc). AHI mixes
  * (AHISF_MIXING|AHISF_TIMING, stereo); a slave process calls the player and
  * mixer hooks on absolute E-clock deadlines and hands the frames to
@@ -11,7 +14,8 @@
  * doubles each frame; AirPlay always gets 44.1 kHz).
  *
  * Built without the C startup code: the first function must return -1 when
- * someone tries to run the file. */
+ * someone tries to run the file. A library, not a program; no double-click
+ * party tricks. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/libraries.h>
@@ -39,7 +43,7 @@
 #define MODE_44   0x0B0C0001UL
 #define MODE_22   0x0B0C0002UL
 
-/* --- first code in the file: refuse to run --- */
+/* --- first code in the file: refuse to run, politely --- */
 LONG bc_audio_nostart(void);
 LONG bc_audio_nostart(void) { return -1; }
 
@@ -47,6 +51,7 @@ struct ExecBase *SysBase;
 struct DosLibrary *DOSBase;
 struct Device *TimerBase;
 
+/* the library base: the standard Library header plus our own SegList */
 typedef struct BCBase {
     struct Library lib;
     BPTR seg;
@@ -68,6 +73,8 @@ typedef struct drv {
 } drv;
 
 
+/* GetTagData() without opening utility.library: walks the list, follows
+ * TAG_MORE / TAG_SKIP / TAG_IGNORE, returns def when the tag is absent. */
 static ULONG tag_data(struct TagItem *t, ULONG tag, ULONG def)
 {
     while (t) {
@@ -92,6 +99,11 @@ static ULONG call_hook(struct Hook *h, APTR obj, APTR msg)
     return ((hook_entry)h->h_Entry)(h, obj, msg);
 }
 
+/* Hand one mixed buffer to BoingCast. Find the port under Forbid(), take
+ * its semaphore shared, claim the single-writer slot (or sit this pass
+ * out), then write: 44.1 kHz goes straight in, 22 kHz is doubled through
+ * d->out first. Every frame that does not fit is counted as dropped. No
+ * port, no stream: the mix just evaporates. */
 static void feed(drv *d, ULONG samples)
 {
     struct MsgPort *p;
@@ -119,7 +131,8 @@ static void feed(drv *d, ULONG samples)
     }
     if (!d->double_rate) {
         /* a 16-bit stereo mix buffer already is one big-endian long per
-         * frame, left in the high word: straight into the ring */
+         * frame, left in the high word: straight into the ring, zero
+         * conversion, thank you Motorola */
         ULONG w = bc_ring_write(ap->ring, (const uint32_t *)src, samples);
         if (ap->mirror) bc_ring_write(ap->mirror, (const uint32_t *)src, samples);
         ap->frames_in += w;
@@ -160,6 +173,11 @@ static void unclaim(void)
     Permit();
 }
 
+/* The slave process, the heartbeat of the driver. Opens timer.device on
+ * UNIT_WAITECLOCK, then loops: honour AHIsub_Disable, call the player hook,
+ * call the mixer hook, feed the ring, sleep until the next absolute E-clock
+ * deadline. Absolute deadlines mean no drift creeps in, pass after pass.
+ * Tells the master (by signal) when it has started and when it is gone. */
 static void slave(void)
 {
     drv *d;
@@ -244,6 +262,8 @@ static void slave(void)
 
 /* ---- AHIsub functions ---- */
 
+/* AHIsub_AllocAudio: one drv per AHIAudioCtrl, mode picks 44.1 or 22 kHz.
+ * Answers AHISF_MIXING | AHISF_TIMING | AHISF_KNOWSTEREO. */
 static ULONG AllocAudio(__reg("a1") struct TagItem *tags, __reg("a2") struct AHIAudioCtrlDrv *ac,
                         __reg("a6") BCBase *base)
 {
@@ -262,6 +282,7 @@ static ULONG AllocAudio(__reg("a1") struct TagItem *tags, __reg("a2") struct AHI
 
 static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base);
 
+/* AHIsub_FreeAudio: stop the slave if it still runs, then free the drv. */
 static void FreeAudio(__reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
@@ -303,6 +324,9 @@ void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
     }
 }
 
+/* AHIsub_Start: playback only. Allocate the mix buffer, launch the slave
+ * at priority 10, hand it the drv through tc_UserData and wait until it
+ * reports in (it has its timer, or it gave up). */
 static ULONG Start(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
@@ -344,6 +368,8 @@ static void Update(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *
     (void)flags; (void)ac;            /* the slave reads the hooks every pass */
 }
 
+/* AHIsub_Stop: set quit, kick a slave that sleeps in AHIsub_Disable, and
+ * wait until it has left the building; then free the mix buffer. */
 static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase *base)
 {
     drv *d = (drv *)ac->ahiac_DriverData;
@@ -369,6 +395,8 @@ static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac
 
 static ULONG Unknown(void) { return AHIS_UNKNOWN; }
 
+/* AHIsub_GetAttr: the driver's business card. One fixed
+ * frequency per mode, 16 bit, one output, no recording. */
 static LONG GetAttr(__reg("d0") ULONG attr, __reg("d1") LONG arg, __reg("d2") LONG def,
                     __reg("a1") struct TagItem *tags, __reg("a2") struct AHIAudioCtrlDrv *ac)
 {
@@ -397,7 +425,7 @@ static LONG GetAttr(__reg("d0") ULONG attr, __reg("d1") LONG arg, __reg("d2") LO
 
 static ULONG HardwareControl(void) { return 0; }
 
-/* ---- library plumbing ---- */
+/* ---- library plumbing: the classic exec library dance ---- */
 
 static BPTR LibExpunge(__reg("a6") BCBase *base);
 
@@ -415,6 +443,8 @@ static BPTR LibClose(__reg("a6") BCBase *base)
     return 0;
 }
 
+/* Expunge: delayed while anyone has us open, else unlink, close dos and
+ * free the base (negative plus positive size); hands back the SegList. */
 static BPTR LibExpunge(__reg("a6") BCBase *base)
 {
     BPTR seg;
@@ -431,6 +461,7 @@ static BPTR LibExpunge(__reg("a6") BCBase *base)
 
 static ULONG Reserved(void) { return 0; }
 
+/* RTF_AUTOINIT init: fill in the Library node and open dos.library V37. */
 static struct Library *Init(__reg("d0") BCBase *base, __reg("a0") BPTR seg, __reg("a6") struct ExecBase *sb)
 {
     SysBase = sb;
@@ -449,6 +480,7 @@ static struct Library *Init(__reg("d0") BCBase *base, __reg("a0") BPTR seg, __re
     return &base->lib;
 }
 
+/* the jump table, in AHIsub order; -1 ends it */
 static const APTR functions[] = {
     (APTR)LibOpen, (APTR)LibClose, (APTR)LibExpunge, (APTR)Reserved,
     (APTR)AllocAudio, (APTR)FreeAudio, (APTR)bc_ahisub_disable, (APTR)bc_ahisub_enable,
@@ -465,6 +497,7 @@ static const ULONG init_table[4] = {
 
 static const char idstring[] = VSTRING;
 
+/* the RomTag: how exec recognises this file as a library when it loads it */
 const struct Resident romtag = {
     RTC_MATCHWORD, (struct Resident *)&romtag, (APTR)(&romtag + 1),
     RTF_AUTOINIT, LIBVER, NT_LIBRARY, 0,

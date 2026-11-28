@@ -3,7 +3,8 @@
  * Nonces are the 12-byte IETF form. AirPlay uses 4 zero bytes and then
  * either an 8-byte little-endian counter (channels, audio) or an 8-byte
  * ASCII label (pairing messages, "PS-Msg05"). The API takes several packets
- * at once so a target may interleave them and make the keystream ahead.
+ * at once so a target may interleave them and make the keystream ahead:
+ * keep the pipeline full, never let the CPU idle between packets.
  */
 #ifndef BC_AEAD_H
 #define BC_AEAD_H

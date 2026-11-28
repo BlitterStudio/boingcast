@@ -1,4 +1,8 @@
-/* bc_srp.c - SRP-6a client (see bc_srp.h). */
+/* bc_srp.c - SRP-6a client (see bc_srp.h).
+ *
+ * Three 3072-bit modexps (g^a, then g^x and S) stand between the pairing
+ * password and the music: the boss fight of the whole pairing. Everything is kept in Montgomery
+ * form so the selected mont_mul kernel carries the load. */
 #include <string.h>
 #include "bc_srp.h"
 #include "bc_hash.h"
@@ -7,18 +11,21 @@
 
 #define NW BC_SRP_NW
 
+/* x * R mod N, via one product with R^2 */
 static void to_mont(const bc_kernels *k, uint32_t *out, const uint32_t *x)
 {
     k->mont_mul(out, x, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, NW);
 }
 
+/* x / R mod N, via one product with plain 1 */
 static void from_mont(const bc_kernels *k, uint32_t *out, const uint32_t *x)
 {
     static const uint32_t one[NW] = { 1 };
     k->mont_mul(out, x, one, bc_srp_N, BC_SRP_M0INV, NW);
 }
 
-/* SHA-512 over two N-length padded numbers (H_nn_pad). */
+/* SHA-512 over two N-length padded numbers (H_nn_pad): each one is
+ * left-padded with zeros to 384 bytes. */
 static void hash_padded(uint8_t out[64], const uint8_t *a, size_t al,
                         const uint8_t *b, size_t bl)
 {
@@ -32,12 +39,14 @@ static void hash_padded(uint8_t out[64], const uint8_t *a, size_t al,
     bc_sha512_final(&c, out);
 }
 
+/* 1 in Montgomery form (R mod N) */
 static void one_mont(const bc_kernels *k, uint32_t *out)
 {
     static const uint32_t one[NW] = { 1 };
     to_mont(k, out, one);
 }
 
+/* A = g^a mod N, g = 5. Modexp number one; s->progress ticks along. */
 void bc_srp_start(bc_srp *s, const bc_kernels *k, const uint8_t secret[32])
 {
     uint32_t *g = s->t1, *one = s->t2, *res = s->t3;
@@ -57,6 +66,9 @@ void bc_srp_start(bc_srp *s, const bc_kernels *k, const uint8_t secret[32])
     s->processed = BC_FALSE;
 }
 
+/* The client side of the exchange: k, u, x, then S = (B - k g^x)^(a + u x)
+ * (modexp number two, exponent up to 1025 bits), K = H(S) and the proof
+ * M1. Secrets are wiped on the way out. */
 int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
                    size_t salt_len, const uint8_t *B, size_t B_len)
 {
@@ -71,7 +83,7 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
 
     if (!s->started || B_len > 384)
         return -1;
-    while (B_len && *B == 0) {           /* natural length, as the sender */
+    while (B_len && *B == 0) {           /* natural length, as the sender sends it */
         B++;
         B_len--;
     }
@@ -99,7 +111,8 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
     bc_sha512_final(&c, h);
     bc_bn_from_be(x, 16, h, 64);
 
-    /* base = B - k * g^x mod N, all in Montgomery form */
+    /* base = B - k * g^x mod N, all in Montgomery form (a borrow means
+     * add N back once) */
     one_mont(k, one);
     bc_bn_from_be(t, NW, &five, 1);
     to_mont(k, t, t);
@@ -155,6 +168,8 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
     return 0;
 }
 
+/* the receiver's turn to prove itself: M2 = H(A | M1 | K), compared in
+ * constant time */
 int bc_srp_verify(const bc_srp *s, const uint8_t M2[64])
 {
     uint8_t h[64];

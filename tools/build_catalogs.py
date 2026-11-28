@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Build every catalog: build_catalogs.py <outdir> <file.ct>...
+"""build_catalogs.py - one catalog per tongue, in one go.
+
+Build every catalog: build_catalogs.py <outdir> <file.ct>...
 Writes <outdir>/<language>/BoingCast.catalog for each translation."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))

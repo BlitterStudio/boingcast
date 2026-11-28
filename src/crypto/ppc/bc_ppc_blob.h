@@ -1,4 +1,8 @@
-/* bc_ppc_blob.h - the PowerPC code of bc_ppc_main.c, as words. */
+/* bc_ppc_blob.h - the PowerPC code of bc_ppc_main.c, as words.
+ *
+ * The co-pilot's payload: a self-contained PowerPC block that the 68k
+ * copies into place, patches up and hands to WarpOS. No ELF loader, no
+ * runtime linker, just bytes and a relocation list. */
 #ifndef BC_PPC_BLOB_H
 #define BC_PPC_BLOB_H
 

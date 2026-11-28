@@ -1,5 +1,9 @@
 ; chacha20_68k.s - ChaCha20 block function for 68020+ (vasm, Motorola syntax).
 ;
+; Hand-rolled ARX for the real thing: add, eor, and rotations the 68k does
+; in one or two instructions each. No tables of S-boxes, no multiplies,
+; just registers spinning like a copper bar.
+;
 ; Same prototype and output as bc_chacha20_blocks_c (bc_crypto_ref.h):
 ;   void f(uint8_t *out, const uint32_t key[8], const uint8_t nonce[12],
 ;          uint32_t counter, size_t n)
@@ -13,6 +17,7 @@
 ;                            4 KB / 8 KB caches)
 ; Rotations: <<<16 = swap, <<<12 = swap + ror #4, <<<8 = rol #8, <<<7 = rol #7.
 ; The state lives in a 64-byte stack frame; output is little-endian.
+; (One frame of in[] plus one of x[], see FRAME below.)
 
 	machine	68020
 	section	"CODE",code
@@ -30,7 +35,8 @@ A_NONCE	equ	ARGS+8
 A_CTR	equ	ARGS+12
 A_N	equ	ARGS+16
 
-; one quarter-round on x[\1..\4] (byte offsets from a0)
+; one quarter-round on x[\1..\4] (byte offsets from a0): load four, mix,
+; store four. d0..d3 = a, b, c, d of RFC 8439.
 QR	macro
 	move.l	\1(a0),d0
 	move.l	\2(a0),d1
@@ -55,7 +61,9 @@ QR	macro
 	move.l	d3,\4(a0)
 	endm
 
-; set up in[] from the arguments (shared by both variants)
+; set up in[] from the arguments (shared by both variants): constants
+; "expand 32-byte k", key, counter, then the nonce as three little-endian
+; words; a2 = out on exit
 SETUP	macro
 	movem.l	d2-d7/a2-a6,-(sp)
 	lea	-FRAME(sp),sp
@@ -71,7 +79,7 @@ SETUP	macro
 	moveq	#2,d7
 	lea	52(sp),a2
 .nonce\@:
-	move.b	3(a1),d0			; little-endian word
+	move.b	3(a1),d0			; little-endian word, built byte by byte
 	lsl.l	#8,d0
 	move.b	2(a1),d0
 	lsl.l	#8,d0
@@ -84,7 +92,7 @@ SETUP	macro
 	move.l	A_OUT(sp),a2
 	endm
 
-; copy in[] to x[] (a0 = x afterwards)
+; copy in[] to x[] (a0 = x afterwards): four movem.l, 64 bytes, gone
 COPYIN	macro
 	movem.l	(sp),d0-d7
 	movem.l	d0-d7,64(sp)
@@ -113,6 +121,7 @@ FINISH	macro
 	addq.l	#1,48(sp)
 	endm
 
+; drop the frame, restore the registers, home
 DONE	macro
 	lea	FRAME(sp),sp
 	movem.l	(sp)+,d2-d7/a2-a6
@@ -120,6 +129,9 @@ DONE	macro
 	endm
 
 ;---------------------------------------------------------------- 68020/030
+; The table-driven variant: one quarter-round body, eight times per
+; double round, operands from qrtab. Small enough to live in the 256-byte
+; I-cache, so the loop runs without touching the bus for code.
 
 _bc_chacha20_blocks_020:
 	SETUP
@@ -129,10 +141,10 @@ _bc_chacha20_blocks_020:
 	COPYIN
 	moveq	#9,d6				; ten double rounds
 .round:
-	lea	qrtab(pc),a3
+	lea	qrtab(pc),a3			; back to the first column
 	moveq	#7,d5				; eight quarter-rounds
 .qr:
-	move.w	(a3)+,d4
+	move.w	(a3)+,d4			; four byte offsets for this QR
 	move.w	(a3)+,a4
 	move.w	(a3)+,a5
 	move.w	(a3)+,a6
@@ -165,11 +177,15 @@ _bc_chacha20_blocks_020:
 .done:
 	DONE
 
+; byte offsets of a, b, c, d for each quarter-round: four columns, then
+; four diagonals
 	cnop	0,4
 qrtab:	dc.w	0,16,32,48, 4,20,36,52, 8,24,40,56, 12,28,44,60
 	dc.w	0,20,40,60, 4,24,44,48, 8,28,32,52, 12,16,36,56
 
 ;---------------------------------------------------------------- 68040/060
+; The unrolled variant: the big caches swallow a whole double round, so
+; the offsets become immediates and the table lookups vanish.
 
 _bc_chacha20_blocks_040:
 	SETUP
@@ -177,13 +193,13 @@ _bc_chacha20_blocks_040:
 	tst.l	A_N(sp)
 	beq	.done
 	COPYIN
-	moveq	#9,d6
+	moveq	#9,d6				; ten double rounds
 .round:
-	QR	0,16,32,48
+	QR	0,16,32,48			; columns
 	QR	4,20,36,52
 	QR	8,24,40,56
 	QR	12,28,44,60
-	QR	0,20,40,60
+	QR	0,20,40,60			; diagonals
 	QR	4,24,44,48
 	QR	8,28,32,52
 	QR	12,16,36,56

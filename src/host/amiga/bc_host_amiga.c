@@ -1,7 +1,8 @@
-/* bc_host_amiga.c - AmigaOS 3.x host: bsdsocket.library (Roadshow, or any
- * stack with the same API), timer.device (E-clock), dos.library (ENV:,
- * ENVARC:), exec memory. Built with vbcc, the NDK 3.2 includes and the
- * Roadshow netinclude. */
+/* bc_host_amiga.c - AmigaOS 3.x host, where the rubber meets the Zorro
+ * bus: bsdsocket.library (Roadshow, or any stack with the same API),
+ * timer.device (E-clock), dos.library (ENV:, ENVARC:), exec memory, and the
+ * public port the AHI driver finds the frame ring through. Built with vbcc,
+ * the NDK 3.2 includes and the Roadshow netinclude. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -27,8 +28,8 @@
 #include "../../ahi/bc_audio_port.h"
 #include "bc_ppc.h"
 
-#define QMAX (64 * 1024)
-#define RXMAX 16384
+#define QMAX (64 * 1024)                /* per-connection TCP send queue */
+#define RXMAX 16384                     /* one receive buffer for every socket */
 
 struct Library *SocketBase;
 struct Device *TimerBase;
@@ -65,6 +66,8 @@ struct bc_host {
     uint8_t rx[RXMAX];
 };
 
+/* A sockaddr_in, BSD style with sin_len. No htonl()/htons() dance needed:
+ * the 68k is big-endian, so host order is network order. */
 static struct sockaddr_in sin_of(uint32_t addr, uint16_t port)
 {
     struct sockaddr_in a;
@@ -84,6 +87,7 @@ static void nonblock(LONG fd)
 
 /* ---- io seam ---- */
 
+/* Close a channel on the spot and drop whatever was still queued. */
 static void tcp_close_now(bc_host *h, bc_tcp ch)
 {
     tcpslot *t = &h->tcp[ch];
@@ -94,6 +98,8 @@ static void tcp_close_now(bc_host *h, bc_tcp ch)
     t->qlen = 0;
 }
 
+/* Non-blocking connect with TCP_NODELAY; bc_host_poll() sees it finish.
+ * Marked fresh so this poll's stale select bits leave it alone. */
 static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
 {
     bc_host *h = (bc_host *)c;
@@ -117,6 +123,8 @@ static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
     h->tcp_fresh[ch] = BC_TRUE;
 }
 
+/* Push the queue out as far as the stack takes it, then close if a
+ * flushing close was asked for and the queue ran dry. */
 static void flush_tcp(bc_host *h, bc_tcp ch)
 {
     tcpslot *t = &h->tcp[ch];
@@ -131,6 +139,8 @@ static void flush_tcp(bc_host *h, bc_tcp ch)
         tcp_close_now(h, ch);
 }
 
+/* Append to the queue (silently dropped past QMAX, or when the queue
+ * could not be allocated) and try to flush. */
 static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
@@ -155,6 +165,8 @@ static void io_tcp_close(void *c, bc_tcp ch, bc_bool flush)
     }
 }
 
+/* Listening socket on a free port (Google Cast fetches the stream from
+ * us); returns the port, 0 on failure. */
 static uint16_t io_tcp_listen(void *c)
 {
     bc_host *h = (bc_host *)c;
@@ -182,6 +194,7 @@ static void io_tcp_unlisten(void *c)
 
 static size_t io_tcp_queued(void *c, bc_tcp ch) { return ((bc_host *)c)->tcp[ch].qlen; }
 
+/* Fresh UDP socket on any free port; returns the port, 0 on failure. */
 static uint16_t io_udp_bind(void *c, bc_udp s)
 {
     bc_host *h = (bc_host *)c;
@@ -206,7 +219,8 @@ static uint16_t io_udp_bind(void *c, bc_udp s)
 /* A slow link (a plipbox) fills the stack's send queue: the non-blocking
  * sendto() then fails with EWOULDBLOCK or ENOBUFS and the packet would vanish.
  * Audio packets get one more try after the socket turns writable (at most
- * 5 ms, well inside the AirPlay buffer); what still fails is counted. */
+ * 5 ms, well inside the AirPlay buffer); what still fails is counted. One
+ * second chance, no more: the beam waits for no one. */
 static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
@@ -241,6 +255,7 @@ static void io_udp_close(void *c, bc_udp s)
 
 /* ---- env seam ---- */
 
+/* Microseconds from the E-clock, the timer.device's free-running counter. */
 static uint64_t env_now_us(void *c)
 {
     bc_host *h = (bc_host *)c;
@@ -251,7 +266,8 @@ static uint64_t env_now_us(void *c)
     /* 64-bit divisions are slow on a 68020 and trap on a 68060, and this
      * runs several times per poll: count whole seconds by subtraction and
      * scale the rest with one 32-bit multiply. The fraction is up to 0.02 %
-     * short within a second and exact at each second. */
+     * short within a second and exact at each second. Cheap tricks, honest
+     * time. */
     if (h->us_scale) {
         uint64_t d = ticks - h->base_ticks;
         int n = 0;
@@ -275,6 +291,7 @@ static uint64_t env_ntp_now(void *c)
            (((uint64_t)tv.tv_micro << 32) / 1000000UL);
 }
 
+/* RNG output with the E-clock stirred in first. */
 static void env_random(void *c, uint8_t *out, size_t len)
 {
     bc_host *h = (bc_host *)c;
@@ -284,6 +301,7 @@ static void env_random(void *c, uint8_t *out, size_t len)
     bc_rng_bytes(&h->rng, out, len);
 }
 
+/* Info and worse to the Shell; debug lines only with ENV:BoingCast/Debug. */
 static void env_log(void *c, bc_log_level lv, const char *text)
 {
     bc_host *h = (bc_host *)c;
@@ -296,6 +314,7 @@ static void env_log(void *c, bc_log_level lv, const char *text)
     }
 }
 
+/* ENV:BoingCast/name first, ENVARC:BoingCast/name when ENV: has none. */
 static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
 {
     char p[128];
@@ -315,6 +334,7 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
     return n < 0 ? -1 : (long)n;
 }
 
+/* Write dir/name, creating dir when it is not there yet. */
 static int put_file(const char *dir, const char *name, const uint8_t *d, size_t n)
 {
     char p[128];
@@ -331,6 +351,8 @@ static int put_file(const char *dir, const char *name, const uint8_t *d, size_t 
     return 0;
 }
 
+/* Both ENV: (for now) and ENVARC: (for after the next reboot); the
+ * ENVARC: write decides the result. */
 static int env_store_put(void *c, const char *name, const uint8_t *d, size_t n)
 {
     (void)c;
@@ -343,6 +365,8 @@ static void env_free(void *c, void *p) { (void)c; if (p) FreeVec(p); }
 
 /* ---- host ---- */
 
+/* No /dev/urandom on a 68k box, so we scrape what there is: the last run's
+ * stored seed, the DateStamp and the E-clock's jitter across tiny delays. */
 void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
 {
     struct EClockVal ev;
@@ -367,6 +391,9 @@ void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
     }
 }
 
+/* Boot sequence: TCP queues, bsdsocket.library V4+, timer.device on the
+ * E-clock unit, the Debug switch, crypto kernels and their self-tests, the
+ * optional PowerPC, then seed the RNG and store the next run's seed. */
 bc_host *bc_host_open(char *err, size_t errcap)
 {
     bc_host *h = (bc_host *)AllocVec(sizeof *h, MEMF_ANY | MEMF_CLEAR);
@@ -442,6 +469,8 @@ bc_host *bc_host_open(char *err, size_t errcap)
     return h;
 }
 
+/* Tear down in reverse: ring port, PowerPC, sockets and the library,
+ * queues, timer.device, port and request. Safe on a half-opened host. */
 void bc_host_close(bc_host *h)
 {
     int i;
@@ -496,6 +525,9 @@ void bc_host_hold_ring(bc_host *h, bc_bool hold)
     ReleaseSemaphore(&h->aport->lock);
 }
 
+/* Hang the ring out as a public port named BC_AUDIO_PORT_NAME so the AHI
+ * driver can find it (no message traffic: PA_IGNORE). Any previous port is
+ * withdrawn first. If someone else already owns that name, we back off. */
 void bc_host_publish_ring(bc_host *h, bc_ring *ring)
 {
     if (h->aport) {                  /* withdraw: no new writer can find it */
@@ -541,6 +573,10 @@ static bc_endpoint ep_of(const struct sockaddr_in *a)
     return e;
 }
 
+/* The main event: one WaitSelect() over every socket plus Ctrl-C and the
+ * owner's signals (100 ms when there is no deadline), then hand the sender
+ * new connections, finished connects, data, hangups and datagrams. Sockets
+ * opened during this round's callbacks sit it out (see tcp_fresh). */
 int bc_host_poll(bc_host *h, long timeout_us)
 {
     fd_set rf, wf;
@@ -658,6 +694,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
     return (SetSignal(0, 0) & SIGBREAKF_CTRL_C) ? 1 : 0;
 }
 
+/* inet_addr() for a dotted quad, else the stack's resolver; IPv4 only. */
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr)
 {
     struct hostent *he;
@@ -693,7 +730,7 @@ int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap)
     return (int)n;
 }
 
-/* ---- mDNS sockets (see bc_mdns_browse.inc) ---- */
+/* ---- mDNS sockets: the plumbing bc_mdns_browse.inc expects ---- */
 
 static bc_host *g_host;          /* for now_ms (E-clock frequency) */
 #define SOCK LONG
@@ -741,6 +778,8 @@ static long sock_recv(LONG fd, uint8_t *buf, size_t cap, long timeout_ms)
 }
 static long now_ms(void) { return (long)(env_now_us(g_host) / 1000); }
 
+/* The shared loop is pulled in under another name so this wrapper can set
+ * g_host first: now_ms() has no context argument of its own. */
 #define bc_host_mdns_browse bc_host_mdns_browse_impl
 int bc_host_mdns_browse_impl(bc_host *h, long window_ms, uint32_t server, uint16_t port, bc_mdns_catalog *cat, char *how, size_t howcap);
 #include "../bc_mdns_browse.inc"

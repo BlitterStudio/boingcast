@@ -1,5 +1,6 @@
 /* bc_mirror.c - mirror mode: play the mix BoingCast streams also on the
- * Amiga's own sound, at the same time as the receiver (or at once).
+ * Amiga's own sound, at the same time as the receiver (or at once). The
+ * stream goes out over the air and comes home to the local card too.
  *
  * boingcast.audio writes every mixed frame into a second ring when one is
  * published (bc_audio_port.mirror): BoingCast's AHI driver is the gateway,
@@ -23,7 +24,8 @@
  * skipped. The local card's crystal and the E-clock drift apart by a few
  * ppm: when the ring's fill leaves its window around the target, one frame
  * per block is dropped or repeated, so the card's clock stays the master of
- * the local output. */
+ * the local output. All that bookkeeping lives in bc_mirror_core.c; this
+ * file is just the metal. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <devices/ahi.h>
@@ -37,7 +39,7 @@
 #define CHUNK       2205UL          /* AHI: frames per request, 50 ms */
 #define RING        (1UL << 18)     /* about 6 s */
 
-/* AmiGUS PCM part (registers relative to agus_PcmBase) */
+/* AmiGUS PCM part (registers relative to agus_PcmBase): the register map */
 #define AG_INT_CONTROL   0x00       /* write: bit 15 set (1) or clear (0) the given flags */
 #define AG_INT_ENABLE    0x02
 #define AG_PLAY_FORMAT   0x04
@@ -60,6 +62,7 @@
 #define AG_FLAG_PCM      0x0001
 #define AG_BUSY          0x0100     /* error: in use (| the busy parts) */
 
+/* bare-metal register pokes (expect a bc_mirror *m in scope) */
 #define AG_R16(o)    (*(volatile UWORD *)(m->pcm + (o)))
 #define AG_W16(o, v) (*(volatile UWORD *)(m->pcm + (o)) = (UWORD)(v))
 #define AG_W32(o, v) (*(volatile ULONG *)(m->pcm + (o)) = (ULONG)(v))
@@ -68,6 +71,8 @@ struct AmiGUSCard {                 /* the start of amigus.library's struct AmiG
     APTR pcm_base, wavetable_base, codec_base;
 };
 
+/* amigus.library calls as vbcc inline stubs: straight jsr through the LVO
+ * table, no proto headers needed */
 static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
 static ULONG ag_ReserveCard(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
                             __reg("d1") APTR owner) = "\tjsr\t-36(a6)";
@@ -106,6 +111,8 @@ const char *bc_mirror_error(void) { return mirror_err; }
 
 /* ------------------------------------------------------------ AHI */
 
+/* one 50 ms block from the core into request i, unpacked to interleaved
+ * 16-bit words, and off it goes linked behind the other request */
 static void ahi_send(bc_mirror *m, int i)
 {
     struct AHIRequest *r = m->req[i];
@@ -130,6 +137,8 @@ static void ahi_send(bc_mirror *m, int i)
     m->busy[i] = BC_TRUE;
 }
 
+/* two buffers, a port, and ahi.device opened on the unit with request 0;
+ * request 1 is its clone. On failure ahi_close tidies whatever got built. */
 static bc_bool ahi_open(bc_mirror *m, int unit)
 {
     m->buf[0] = (WORD *)AllocVec(CHUNK * 4, MEMF_PUBLIC | MEMF_CLEAR);
@@ -150,6 +159,8 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
     return BC_TRUE;
 }
 
+/* the double-buffer ping-pong: both idle, start both once the ring holds
+ * the target; otherwise refill each request that came back */
 static void ahi_poll(bc_mirror *m)
 {
     int i;
@@ -169,6 +180,7 @@ static void ahi_poll(bc_mirror *m)
         }
 }
 
+/* abort what is still in flight, then free in reverse order */
 static void ahi_close(bc_mirror *m)
 {
     int i;
@@ -187,7 +199,8 @@ static void ahi_close(bc_mirror *m)
 
 /* ------------------------------------------------------------ AmiGUS */
 
-/* top the FIFO up from the ring (interrupt, or the task at the start) */
+/* top the FIFO up from the ring (interrupt, or the task at the start):
+ * the room left in frames, minus a small safety margin of 4 */
 static void ag_fill(bc_mirror *m)
 {
     LONG room = ((LONG)AG_FIFO_WORDS - (LONG)AG_R16(AG_PLAY_USAGE)) / 2 - 4;
@@ -199,6 +212,9 @@ static void ag_fill(bc_mirror *m)
         AG_W32(AG_PLAY_WRITE, m->agtmp[k]);
 }
 
+/* The interrupt handler, on the card's beat: FIFO empty or below the
+ * watermark means refill, then acknowledge. Returns 1 when it handled
+ * one of those, 0 when neither flag was up. */
 static LONG ag_irq(__reg("a0") APTR data)
 {
     bc_mirror *m = (bc_mirror *)data;
@@ -211,6 +227,7 @@ static LONG ag_irq(__reg("a0") APTR data)
     return 1;
 }
 
+/* playback off, interrupts masked and cleared, FIFO reset: a quiet card */
 static void ag_stop_hw(bc_mirror *m)
 {
     AG_W16(AG_PLAY_RATE, 0);
@@ -252,6 +269,7 @@ static bc_bool ag_open(bc_mirror *m)
     return BC_TRUE;
 }
 
+/* stop the card, unhook the interrupt, hand the PCM part back */
 static void ag_close(bc_mirror *m)
 {
     if (m->reserved) {
@@ -265,6 +283,8 @@ static void ag_close(bc_mirror *m)
 
 /* ------------------------------------------------------------ common */
 
+/* allocate the ring (about 6 s), set the core up with what the chosen
+ * output buffers downstream, then bring the hardware up */
 bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms)
 {
     bc_mirror *m = (bc_mirror *)AllocVec(sizeof *m, MEMF_PUBLIC | MEMF_CLEAR);

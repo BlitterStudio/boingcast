@@ -1,11 +1,12 @@
-/* bc_tlv8.h - HomeKit TLV8: tag, length (<= 255), value; longer values are
- * split into consecutive records with the same tag. */
+/* bc_tlv8.h - HomeKit TLV8, the lingua franca of pairing: tag, length
+ * (<= 255), value; longer values are split into consecutive records with
+ * the same tag. Three bytes of framing overhead never hurt anyone. */
 #ifndef BC_TLV8_H
 #define BC_TLV8_H
 
 #include "bc_types.h"
 
-/* HAP pairing tags used by AirPlay. */
+/* HAP pairing tags used by AirPlay (the values are on the wire, hands off). */
 enum {
     BC_TLV_METHOD = 0x00, BC_TLV_IDENTIFIER = 0x01, BC_TLV_SALT = 0x02,
     BC_TLV_PUBLICKEY = 0x03, BC_TLV_PROOF = 0x04, BC_TLV_ENCRYPTED = 0x05,
@@ -13,6 +14,7 @@ enum {
     BC_TLV_FLAGS = 0x13
 };
 
+/* Writer state: out/cap is the buffer, len the fill level, overflow sticky. */
 typedef struct bc_tlvw {
     uint8_t *out;
     size_t cap, len;

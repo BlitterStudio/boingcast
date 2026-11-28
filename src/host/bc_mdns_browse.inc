@@ -1,7 +1,11 @@
-/* bc_mdns_browse.inc - the browse loop shared by the hosts. The including
- * file defines: SOCK, BAD_SOCK, sock_udp(), sock_close(), sock_reuse(),
- * sock_bind(port), sock_join(), sock_sendto(addr, port, data, len),
+/* bc_mdns_browse.inc - the receiver radar, written once and #included by
+ * both hosts like a shared effect routine. The including file defines:
+ * SOCK, BAD_SOCK, sock_udp(), sock_close(), sock_reuse(), sock_bind(port),
+ * sock_join(), sock_sendto(addr, port, data, len),
  * sock_recv(buf, cap, timeout_ms) -> len or -1, now_ms(). */
+
+/* Pack up to 8 questions into one mDNS query and fire it off. qu sets the
+ * unicast-response bit. */
 
 static void browse_query(SOCK fd, uint32_t addr, uint16_t port, bc_bool qu,
                          const char *const *names, const uint16_t *types, int n)
@@ -15,6 +19,11 @@ static void browse_query(SOCK fd, uint32_t addr, uint16_t port, bc_bool qu,
     if (len) sock_sendto(fd, addr, port, pkt, len);
 }
 
+/* The browse loop: join the multicast group if the stack lets us (else
+ * fall back to a one-shot query from a free port, or ask server directly),
+ * ask for RAOP, AirPlay and Cast PTRs, listen in 100 ms slices until the
+ * window closes, re-ask once a third of the way in and chase SRV targets
+ * that still lack an A record. */
 int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t port,
                         bc_mdns_catalog *cat, char *how, size_t howcap)
 {

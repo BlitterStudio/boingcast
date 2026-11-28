@@ -1,4 +1,5 @@
-/* main_amiga.c - the BoingCast CLI on AmigaOS.
+/* main_amiga.c - the BoingCast CLI on AmigaOS, one binary with two faces:
+ * the Shell player and the commodity.
  *
  *   BoingCast RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
  *   (RECEIVER is an address or a name; LIST shows what mDNS finds)
@@ -25,6 +26,7 @@ enum { A_RECEIVER, A_FILE, A_LIST, A_PORT, A_AUTH, A_AP1, A_PASSWORD, A_PIN, A_V
 
 static int rc_out;
 
+/* Case-insensitive keyword match for AUTH/K. */
 static int ieq(const char *a, const char *b)
 {
     while (*a && *b) {
@@ -36,6 +38,8 @@ static int ieq(const char *a, const char *b)
     return *a == *b;
 }
 
+/* The Shell face: ReadArgs() the template into bc_cli_opts, open the host
+ * and let bc_cli_run() do the rest. */
 static void run(void)
 {
     LONG args[A_COUNT];
@@ -91,6 +95,7 @@ static int g_argc;
 static char **g_argv;
 static bc_bool g_cx;
 
+/* Whichever face main() picked, running on the new stack. */
 static void run_any(void)
 {
     if (g_cx) rc_out = bc_cx_run(g_argc, g_argv);
@@ -115,11 +120,14 @@ static int is_tooltype(const char *a)
 }
 
 /* From Workbench, from the Shell without arguments, or with tooltypes
- * as arguments (CX_POPKEY=..., APPICON=YES): the commodity. With a receiver, a file or LIST: the CLI. */
+ * as arguments (CX_POPKEY=..., APPICON=YES): the commodity. With a receiver,
+ * a file or LIST: the CLI. Either way it runs on a fresh 64 KB stack (or on
+ * the caller's stack when AllocVec() comes back empty). */
 int main(int argc, char **argv)
 {
     /* static: after the swap, automatic variables of this frame are on the
-     * old stack and must not be addressed through the new stack pointer */
+     * old stack and must not be addressed through the new stack pointer.
+     * Swapping stacks under your own feet takes some discipline. */
     static struct StackSwapStruct sss;
     static APTR stack;
     stack = AllocVec(STACK_SIZE, MEMF_ANY);

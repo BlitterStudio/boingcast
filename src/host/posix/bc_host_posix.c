@@ -1,6 +1,8 @@
-/* bc_host_posix.c - POSIX host (Linux, macOS): sockets, poll(), monotonic
- * clock, files under $BOINGCAST_STORE (default ~/.boingcast). For tests and
- * for trying the core against receivers from a PC. */
+/* bc_host_posix.c - POSIX host (Linux, macOS): the practice room. Sockets,
+ * poll(), monotonic clock, files under $BOINGCAST_STORE (default
+ * ~/.boingcast). For tests and for trying the core against receivers from a
+ * PC before the same core goes out on a real Amiga. Two test hooks let it
+ * play a bad network on demand. */
 #define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
@@ -23,7 +25,7 @@
 #include "../../crypto/bc_hash.h"
 #include "../../net/bc_mdns.h"
 
-#define QMAX (256 * 1024)
+#define QMAX (256 * 1024)               /* per-connection TCP send queue */
 
 typedef struct tcpslot {
     int fd;
@@ -47,6 +49,7 @@ struct bc_host {
     unsigned long slow_us;                  /* test hook: BOINGCAST_SLOW_AUDIO_US (a slow link) */
 };
 
+/* Ctrl-C lands here; bc_host_poll() reports it. */
 static volatile sig_atomic_t g_break;
 static void on_sigint(int sig) { (void)sig; g_break = 1; }
 
@@ -64,6 +67,7 @@ static struct sockaddr_in sin_of(uint32_t addr, uint16_t port)
 
 /* ---- io seam ---- */
 
+/* Close a channel on the spot and drop whatever was still queued. */
 static void tcp_close_now(bc_host *h, bc_tcp ch)
 {
     tcpslot *t = &h->tcp[ch];
@@ -74,6 +78,7 @@ static void tcp_close_now(bc_host *h, bc_tcp ch)
     t->qlen = 0;
 }
 
+/* Non-blocking connect with TCP_NODELAY; bc_host_poll() sees it finish. */
 static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
 {
     bc_host *h = (bc_host *)c;
@@ -96,6 +101,8 @@ static void io_tcp_connect(void *c, bc_tcp ch, uint32_t addr, uint16_t port)
     t->connecting = BC_TRUE;
 }
 
+/* Push the queue out as far as the socket takes it, then close if a
+ * flushing close was asked for and the queue ran dry. */
 static void flush_tcp(bc_host *h, bc_tcp ch)
 {
     tcpslot *t = &h->tcp[ch];
@@ -110,6 +117,7 @@ static void flush_tcp(bc_host *h, bc_tcp ch)
         tcp_close_now(h, ch);
 }
 
+/* Append to the queue (silently dropped past QMAX) and try to flush. */
 static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
@@ -134,6 +142,7 @@ static void io_tcp_close(void *c, bc_tcp ch, bc_bool flush)
     }
 }
 
+/* Fresh UDP socket on any free port; returns the port, 0 on failure. */
 static uint16_t io_udp_bind(void *c, bc_udp s)
 {
     bc_host *h = (bc_host *)c;
@@ -154,9 +163,11 @@ static uint16_t io_udp_bind(void *c, bc_udp s)
     return ntohs(a.sin_port);
 }
 
-/* Same policy as the Amiga host: one more try for an audio packet when the
- * send queue is full, then count it. BOINGCAST_FAIL_AUDIO_EVERY=n makes every
- * n-th audio send fail for good, so the tests can see the count. */
+/* Same policy as the Amiga host: one more try (after up to 5 ms of waiting
+ * for room) for an audio packet when the send queue is full, then count it.
+ * BOINGCAST_FAIL_AUDIO_EVERY=n makes every n-th audio send fail for good, so
+ * the tests can see the count; BOINGCAST_SLOW_AUDIO_US sleeps before each
+ * audio send to fake a slow link. */
 static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
@@ -182,6 +193,8 @@ static void io_udp_send(void *c, bc_udp s, const bc_endpoint *to, const uint8_t 
 
 unsigned long bc_host_udp_failed(const bc_host *h) { return h->udp_failed; }
 
+/* Listening socket on a free port (Google Cast fetches the stream from
+ * us); returns the port, 0 on failure. */
 static uint16_t io_tcp_listen(void *c)
 {
     bc_host *h = (bc_host *)c;
@@ -227,6 +240,8 @@ static uint64_t env_now_us(void *c)
     return (uint64_t)ts.tv_sec * 1000000UL + (uint64_t)ts.tv_nsec / 1000;
 }
 
+/* Wall clock as 64-bit NTP: seconds since 1900 (0x83AA7E80 = 70 years of
+ * them) in the high word, the fraction in the low word. */
 static uint64_t env_ntp_now(void *c)
 {
     struct timespec ts;
@@ -242,6 +257,7 @@ static void env_random(void *c, uint8_t *out, size_t len)
     bc_rng_bytes(&h->rng, out, len);
 }
 
+/* Info and worse to stderr; debug chatter only with BOINGCAST_DEBUG set. */
 static void env_log(void *c, bc_log_level lv, const char *text)
 {
     (void)c;
@@ -268,6 +284,8 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
     return n;
 }
 
+/* Write to name.tmp, then rename() over the old file: a crash mid-write
+ * never leaves half a credential behind. */
 static int env_store_put(void *c, const char *name, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
@@ -289,6 +307,7 @@ static void env_free(void *c, void *p) { (void)c; free(p); }
 
 /* ---- host ---- */
 
+/* /dev/urandom, or as a last resort the clock smeared over the buffer. */
 void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
 {
     FILE *f = fopen("/dev/urandom", "rb");
@@ -303,6 +322,8 @@ void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
         fclose(f);
 }
 
+/* Read the test hooks, set up the channels, pick and self-test the crypto
+ * kernels, seed the RNG, find the store and fill in both seams. */
 bc_host *bc_host_open(char *err, size_t errcap)
 {
     bc_host *h = (bc_host *)calloc(1, sizeof *h);
@@ -394,6 +415,10 @@ static bc_endpoint ep_of(const struct sockaddr_in *a)
     return e;
 }
 
+/* One poll() over every open TCP channel, UDP socket and the listener
+ * (map: < 100 TCP, 100 + n UDP, 200 the listener), rounded up to whole ms
+ * (100 ms when there is no deadline), then hand each event to the sender:
+ * accepted connections, finished connects, data, hangups and datagrams. */
 int bc_host_poll(bc_host *h, long timeout_us)
 {
     struct pollfd p[BC_TCP_COUNT + BC_UDP_COUNT + 1];
@@ -531,7 +556,7 @@ int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap)
     return (int)n;
 }
 
-/* ---- mDNS sockets (see bc_mdns_browse.inc) ---- */
+/* ---- mDNS sockets: the plumbing bc_mdns_browse.inc expects ---- */
 
 #define SOCK int
 #define BAD_SOCK (-1)

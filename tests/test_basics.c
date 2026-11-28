@@ -1,4 +1,5 @@
-/* test_basics.c - byte order, error texts, ring, ALAC framing. */
+/* test_basics.c - the warm-up act: byte order, error texts, the ring, ALAC
+ * framing and the title-bar glyph. If these wobble, nothing else stands. */
 #include "bc_test.h"
 #include "../src/core/bc_types.h"
 #include "../src/core/bc_error.h"
@@ -6,7 +7,8 @@
 #include "../src/audio/bc_alac.h"
 #include "../src/cx/bc_glyph.c"     /* platform-free; built here for the test */
 
-/* Independent reference: the sender's bit-by-bit encoder, transcribed. */
+/* Independent reference: the sender's bit-by-bit encoder, transcribed. Slow
+ * as a 7 MHz 68000 on purpose: it only has to be right. */
 static size_t alac_ref(uint8_t *out, const int16_t *frames)
 {
     size_t len = 0;
@@ -29,6 +31,7 @@ static size_t alac_ref(uint8_t *out, const int16_t *frames)
     return len;
 }
 
+/* a tiny LCG (the classic 1103515245/12345 pair): reproducible noise */
 static unsigned long seed = 12345;
 static int16_t rnd16(void)
 {
@@ -54,6 +57,7 @@ static void test_errors(void)
     BC_CHECK(bc_error_text(BC_ERR_CANCELLED)[0] != '\0');
 }
 
+/* fill to the brim, drain, wrap the storage, then wrap the 32-bit counters */
 static void test_ring(void)
 {
     static uint32_t store[8], in[10], out[10];
@@ -75,6 +79,8 @@ static void test_ring(void)
     BC_CHECK(bc_ring_write(&r, in, 4) == 4 && bc_ring_fill(&r) == 4);
 }
 
+/* the C packer and the fast packer against the reference, 20 rounds (one of
+ * pure silence), plus the silence detector */
 static void test_alac(void)
 {
     static int16_t f[BC_ALAC_FRAMES * 2];
@@ -105,7 +111,7 @@ static void test_alac(void)
 }
 
 /* The title-bar glyph stays inside its box at every bar height and state,
- * and lights the right waves. */
+ * and lights the right waves. Not a single pixel spills over the border. */
 typedef struct gbox { int x0, y0, w, h, out, ink[BC_INK_COUNT]; } gbox;
 static void gfill(void *c, int x0, int y0, int x1, int y1, int ink)
 {

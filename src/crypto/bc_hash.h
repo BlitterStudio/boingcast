@@ -1,5 +1,8 @@
 /* bc_hash.h - SHA-512, HMAC-SHA512, HKDF-SHA512 (RFC 6234, 2104, 5869),
- * and the curve operations AirPlay pairing needs (X25519, Ed25519). */
+ * and the curve operations AirPlay pairing needs (X25519, Ed25519).
+ *
+ * Everything the pairing handshake asks of us before the first sample may
+ * flow. */
 #ifndef BC_HASH_H
 #define BC_HASH_H
 

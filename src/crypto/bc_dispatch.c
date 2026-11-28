@@ -1,7 +1,11 @@
 /* bc_dispatch.c - pick the fastest correct kernel variant for this CPU.
  *
- * Today only the C reference exists; assembler and FPU variants (M5) are
- * added to the candidate lists below. Each candidate must reproduce a
+ * The talent show of BoingCast: every kernel auditions at startup. First
+ * it has to get a known vector right (wrong answers go home at once), then
+ * it races the stopwatch, and the fastest survivor gets the job.
+ *
+ * It all began with only the C reference; assembler and FPU variants
+ * are added to the candidate lists below. Each candidate must reproduce a
  * known vector before it can be chosen.
  */
 #include <string.h>
@@ -13,11 +17,14 @@
 #include "bc_srp_group.h"
 
 /* BC_AMIGA is set by the Makefile for AmigaOS builds. AttnFlags is read
- * straight from ExecBase (offset 0x128) so this file needs no NDK. */
+ * straight from ExecBase (offset 0x128, via the pointer at address 4) so
+ * this file needs no NDK. Old school. */
 #ifdef BC_AMIGA
 #define ATTNFLAGS (*(volatile uint16_t *)(*(volatile uint32_t *)4UL + 0x128UL))
 #endif
 
+/* Map AttnFlags to a target, newest CPU bit first (an 080 or 060 also
+ * sets the lower bits). */
 bc_target bc_cpu_detect(void)
 {
 #ifdef BC_AMIGA
@@ -52,7 +59,7 @@ static uint64_t (*clk)(void *);
 static void *clk_ctx;
 void bc_dispatch_set_clock(uint64_t (*now_us)(void *), void *ctx) { clk = now_us; clk_ctx = ctx; }
 
-/* microseconds for 32 blocks; ~0 without a clock */
+/* microseconds for 32 blocks, best of three; ~0 without a clock */
 static uint64_t time_chacha(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
 {
     static uint8_t buf[64 * 32];
@@ -76,7 +83,7 @@ static const cand_poly polys[] = {
     { BC_T_C, bc_poly1305_blocks_c },
     { BC_T_060, bc_poly1305_blocks_n },      /* 32-bit products only */
 #ifdef BC_AMIGA
-    { BC_T_020, bc_poly1305_blocks_020 },   /* mulu.l 64: never on a 68060 */
+    { BC_T_020, bc_poly1305_blocks_020 },   /* mulu.l 64: never on a 68060 (it traps) */
 #endif
 };
 typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
@@ -91,6 +98,7 @@ static const cand_mont monts[] = {
 #endif
 };
 
+/* microseconds for one 3072-bit Montgomery product, best of three */
 static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
 {
     static uint32_t out[BC_SRP_NW];
@@ -106,7 +114,7 @@ static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t
     return best;
 }
 
-/* R2 * 1 / R = R mod N */
+/* R2 * 1 / R = R mod N: one product, and a wrong kernel shows its colours */
 static int mont_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
 {
     static uint32_t one[BC_SRP_NW], out[BC_SRP_NW];
@@ -115,6 +123,8 @@ static int mont_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, con
     return memcmp(out, bc_srp_RmodN, sizeof out) == 0;
 }
 
+/* the RFC 8439 2.3.2 block-function vector (key 00..1f, counter 1);
+ * the first 16 bytes must match */
 static int chacha_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uint32_t, size_t))
 {
     static const uint8_t nonce[12] = { 0, 0, 0, 9, 0, 0, 0, 0x4a, 0, 0, 0, 0 };
@@ -128,6 +138,8 @@ static int chacha_ok(void (*f)(uint8_t *, const uint32_t *, const uint8_t *, uin
     return memcmp(out, st_cc_out, 16) == 0;
 }
 
+/* a full Poly1305 run over bytes 0..63 with the self-test key; the tag
+ * must match */
 static int poly_ok(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t))
 {
     bc_kernels k;
@@ -143,6 +155,7 @@ static int poly_ok(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size
     return memcmp(tag, st_pm_tag, 16) == 0;
 }
 
+/* microseconds for 64 blocks, best of three; ~0 without a clock */
 static uint64_t time_poly(void (*f)(uint32_t *, const uint32_t *, const uint8_t *, size_t, uint32_t))
 {
     static uint8_t m[16 * 64];
@@ -159,13 +172,17 @@ static uint64_t time_poly(void (*f)(uint32_t *, const uint32_t *, const uint8_t 
     return best;
 }
 
+/* The audition itself, one block per kernel: skip what does not match a
+ * forced target (the C reference always stays in as a fallback), skip
+ * what traps on this CPU, verify, time, keep the best. A forced target
+ * gets time 0, so it wins as soon as it passes its vector. */
 int bc_kernels_select(bc_kernels *k, bc_target force)
 {
     size_t i;
     memset(k, 0, sizeof *k);
 
-    /* With one candidate per kernel there is nothing to time yet; the
-     * timing loop arrives with the first assembler variant (#8). */
+    /* Back when there was one candidate per kernel there was nothing to
+     * time; the timing loop arrived with the first assembler variant (#8). */
     {
         uint64_t best = ~(uint64_t)0;
         for (i = 0; i < sizeof chachas / sizeof chachas[0]; i++) {
@@ -187,7 +204,7 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
         for (i = 0; i < sizeof polys / sizeof polys[0]; i++) {
             uint64_t t;
             if (force != BC_T_COUNT && force != polys[i].t && polys[i].t != BC_T_C) continue;
-            /* the 64-bit mulu.l traps on the 68060 (and its variants) */
+            /* the 64-bit mulu.l traps on the 68060 (and its variants): keep out */
             if (polys[i].t == BC_T_020 && (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
             if (!poly_ok(polys[i].f)) continue;
             t = time_poly(polys[i].f);

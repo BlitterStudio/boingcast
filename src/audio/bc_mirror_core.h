@@ -1,7 +1,8 @@
-/* bc_mirror_core.h - the timing of mirror mode, without the hardware: the
- * ring the gateway driver fills, the delay before the local sound starts,
- * the user's fine tuning, and the drift correction. Portable C, tested on
- * the PC (tests/test_mirror.c); src/cx/bc_mirror.c puts it on a card. */
+/* bc_mirror_core.h - the timing brain of mirror mode, no hardware attached:
+ * the ring the gateway driver fills, the delay before the local sound
+ * starts, the user's fine tuning, and the drift correction. Portable C,
+ * proven on the PC (tests/test_mirror.c) before it ever touches a card;
+ * src/cx/bc_mirror.c bolts it onto one. */
 #ifndef BC_MIRROR_CORE_H
 #define BC_MIRROR_CORE_H
 
@@ -9,7 +10,7 @@
 
 #define BC_MC_RATE        44100L
 #define BC_MC_SYNC_DELAY  66150L    /* the sender's latency: 22050 + 44100 frames */
-#define BC_MC_WINDOW      2205UL    /* drift window around the target */
+#define BC_MC_WINDOW      2205UL    /* drift window around the target (50 ms) */
 
 typedef struct bc_mirror_core {
     bc_ring ring;
@@ -27,9 +28,11 @@ typedef struct bc_mirror_core {
  * the ring; least: the smallest target that keeps it fed. */
 void bc_mirror_core_init(bc_mirror_core *c, uint32_t *storage, uint32_t capacity_pow2,
                          bc_bool sync, int offset_ms, uint32_t downstream, uint32_t least);
-/* New fine tuning; while playing it is heard at once (silence or a skip). */
+/* New fine tuning; while playing it is heard at once (silence or a skip),
+ * no waiting for the drift correction to crawl there. */
 void bc_mirror_core_set_offset(bc_mirror_core *c, int offset_ms);
-/* n frames for the output (always n: silence where there is nothing). */
+/* n frames for the output (always n: silence where there is nothing). The
+ * beat waits for no one, so this never comes back short. */
 void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n);
 
 #endif

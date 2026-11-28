@@ -1,7 +1,8 @@
-/* bc_engine.h - one streaming session and its audio feed, shared by the
- * CLI, the commodity and (later) the AHI driver's feed. The engine owns the
- * sender, the frame ring and the optional WAV source; the owner calls
- * bc_engine_poll() in its loop. */
+/* bc_engine.h - the main loop's best friend: one streaming session and its
+ * audio feed, shared by the CLI, the commodity and (later) the AHI driver's
+ * feed. The engine owns the sender, the frame ring and the optional WAV
+ * source; the owner just keeps calling bc_engine_poll() in its loop, like a
+ * vertical-blank handler that never misses a frame. */
 #ifndef BC_ENGINE_H
 #define BC_ENGINE_H
 
@@ -42,8 +43,8 @@ uint32_t bc_engine_buffered(const bc_engine *e);
  * drained). */
 bc_bool bc_engine_wav_done(const bc_engine *e);
 
-/* Wait up to max_us for network events and timers, run them, top up the
- * stream from the WAV. Returns 1 on Ctrl-C, else 0. */
+/* One tick: wait up to max_us for network events and timers, run them, top
+ * up the stream from the WAV. Returns 1 on Ctrl-C, else 0. */
 int bc_engine_poll(bc_engine *e, long max_us);
 
 bc_engine_state bc_engine_state_of(const bc_engine *e);

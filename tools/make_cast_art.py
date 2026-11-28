@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""The picture a Google Cast receiver shows while BoingCast plays: the
+"""make_cast_art.py - the title screen for the big TV.
+
+The picture a Google Cast receiver shows while BoingCast plays: the
 program icon's ball, BOINGCAST and AMIGA IS PLAYING in a 5x7 pixel font,
-over copper bars. Drawn at 120x120 logical pixels, scaled 6x with no
-smoothing (720x720).
+over copper bars, like a cracktro that learned some manners. Drawn at
+120x120 logical pixels, scaled 6x with no smoothing (720x720).
   make_cast_art.py <out.png> <out.c>"""
 import io, os, sys
 from PIL import Image
@@ -14,6 +16,7 @@ S = 120
 SCALE = 6
 BAYER = icon_art.BAYER
 
+# the 5x7 font, only the letters we need; glyphs sit 6 pixels apart
 FONT = {
     "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
     "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
@@ -54,10 +57,12 @@ def text(img, s, x0, y0, k, ramp, shadow):
                         img.putpixel((x0 + (i * 6 + gx) * k + dx, y0 + gy * k + dy), c)
 
 
+# the width of s in pixels at font pixel size k (no gap after the last glyph)
 def width(s, k):
     return (len(s) * 6 - 1) * k
 
 
+# paint the 120x120 scene, scale it up, write the PNG and the C array
 def main():
     img = Image.new("RGB", (S, S))
     # night sky: dark blue, dithered towards black at the top

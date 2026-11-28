@@ -3,6 +3,10 @@
  * product of the reference kernels into exactly that). Same interfaces and
  * results as the C reference kernels.
  *
+ * The fastest 68k Motorola ever built, tripping over one instruction: so we
+ * cut the numbers smaller until every product fits in a register again.
+ * More multiplies, zero traps.
+ *
  * Poly1305: the radix-2^26 state is converted to twelve 11-bit limbs (132
  * bits; 2^132 = 20 mod 2^130 - 5), so h*r products stay below 2^22 * 20 and
  * a row of twelve fits 32 bits.
@@ -14,6 +18,7 @@
 #define L 12
 #define M11 0x7FFUL
 
+/* radix 2^26 (5 limbs) -> radix 2^11 (12 limbs), bit by bit position */
 static void to11(uint32_t *x11, const uint32_t h[5])
 {
     uint32_t w[5];
@@ -29,6 +34,7 @@ static void to11(uint32_t *x11, const uint32_t h[5])
     }
 }
 
+/* and back again: twelve 11-bit limbs folded into five 26-bit ones */
 static void from11(uint32_t h[5], const uint32_t *x11)
 {
     int i;
@@ -40,6 +46,8 @@ static void from11(uint32_t h[5], const uint32_t *x11)
     }
 }
 
+/* bc_poly1305_blocks_c in narrow form: convert in, run every block in
+ * radix 2^11 (r20 = 20*r carries the wrap past bit 132), convert out. */
 void bc_poly1305_blocks_n(uint32_t h26[5], const uint32_t r26[5],
                           const uint8_t *m, size_t n, uint32_t hibit)
 {
@@ -106,6 +114,9 @@ void bc_poly1305_blocks_n(uint32_t h26[5], const uint32_t r26[5],
     from11(h26, h);
 }
 
+/* bc_mont_mul_c on 16-bit digits: the 32-bit limbs are split into halves,
+ * so every product is 16x16->32 and the '060 never hits the trap.
+ * Same CIOS loop, same final conditional subtract, packed back to longs. */
 void bc_mont_mul_n(uint32_t *out, const uint32_t *a32, const uint32_t *b32,
                    const uint32_t *m32, uint32_t m0inv32, size_t nw)
 {

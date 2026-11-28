@@ -1,8 +1,11 @@
 /* ppc_pack.c - writes BoingCast.ppc (see src/crypto/ppc/bc_ppc_blob.h) from
- * the generated bc_ppc_blob.c. Built and run on the build machine. */
+ * the generated bc_ppc_blob.c: magic, ABI, length, relocation count, the
+ * code words, then the relocation pairs, all big-endian as the Amiga likes
+ * it. Built and run on the build machine. */
 #include <stdio.h>
 #include "../src/crypto/ppc/bc_ppc_blob.h"
 
+/* one 32-bit word, big-endian, byte by byte */
 static void be32(FILE *f, unsigned long v)
 {
     putc((int)(v >> 24) & 255, f); putc((int)(v >> 16) & 255, f);

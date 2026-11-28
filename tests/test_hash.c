@@ -1,5 +1,6 @@
-/* test_hash.c - SHA-512, HMAC, HKDF, X25519, Ed25519 against vectors made by
- * pyca/cryptography and hashlib (tools/gen_vectors.py). */
+/* test_hash.c - the crypto primitives versus the reference: SHA-512, HMAC,
+ * HKDF, X25519, Ed25519 against vectors made by pyca/cryptography and hashlib
+ * (tools/gen_vectors.py). One bit off and the pairing is dead. */
 #include "bc_test.h"
 #include "../src/crypto/bc_hash.h"
 #include "vectors_hash.h"

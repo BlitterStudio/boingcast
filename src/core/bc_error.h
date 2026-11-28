@@ -1,5 +1,6 @@
 /* bc_error.h - error codes shared by the core, the engine and the GUI.
  * The GUI and the catalogs map each code to a text; the core never aborts.
+ * No gurus meditating here: every failure comes home as one of these.
  */
 #ifndef BC_ERROR_H
 #define BC_ERROR_H

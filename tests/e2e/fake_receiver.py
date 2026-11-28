@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fake AirPlay receiver for end-to-end tests over real sockets.
+"""fake_receiver.py - a fake AirPlay receiver for end-to-end tests over real
+sockets. It talks RTSP, pairs, decrypts and keeps every sample it hears.
 
 Modes:
   ap1        plain RAOP (OPTIONS, ANNOUNCE, SETUP, RECORD), L16 audio
@@ -20,6 +21,8 @@ nat = lambda x: x.to_bytes((x.bit_length() + 7) // 8, "big")
 pad = lambda x: x.to_bytes(384, "big")
 
 
+# HAP TLV8: type, length, up to 255 bytes; a repeated type continues the
+# previous item (fragments are glued back together)
 def tlv_decode(b):
     out, i, prev = {}, 0, None
     while i + 2 <= len(b):
@@ -34,6 +37,7 @@ def tlv_decode(b):
     return out
 
 
+# the other direction: long values are cut into 255-byte fragments
 def tlv_encode(items):
     out = b""
     for t, v in items:
@@ -47,6 +51,7 @@ def tlv_encode(items):
     return out
 
 
+# HKDF-SHA512, the key mill of HAP
 def hkdf(salt, info, ikm, n=32):
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     from cryptography.hazmat.primitives import hashes
@@ -58,6 +63,7 @@ def aead(key):
     return ChaCha20Poly1305(key)
 
 
+# 96-bit nonce: 4 zero bytes and the 64-bit little-endian message counter
 def ctr_nonce(n):
     return b"\0\0\0\0" + struct.pack("<Q", n)
 
@@ -89,6 +95,8 @@ class Channel:
         return out
 
 
+# cut complete RTSP/HTTP requests (head plus Content-Length body) off the
+# buffer; whatever is left over waits for the next recv
 def parse_requests(buf):
     reqs = []
     while b"\r\n\r\n" in buf:
@@ -108,6 +116,7 @@ def parse_requests(buf):
     return reqs, buf
 
 
+# a response echoing the CSeq; HTTP requests get an HTTP status line, the rest RTSP/1.0
 def reply(ver, hdr, code=200, text="OK", extra="", body=b""):
     r = "%s %d %s\r\nCSeq: %s\r\n" % (ver if ver.startswith("HTTP") else "RTSP/1.0", code, text, hdr.get("cseq", "0"))
     r += extra
@@ -117,7 +126,8 @@ def reply(ver, hdr, code=200, text="OK", extra="", body=b""):
 
 
 def alac_uncompressed_decode(b):
-    """352 stereo frames after the 23-bit header (see bc_alac.c)."""
+    """352 stereo frames after the 23-bit header (see bc_alac.c), read as raw
+    16-bit big-endian samples: no entropy coding to undo here."""
     bits = int.from_bytes(b, "big")
     total = len(b) * 8
     samples = []
@@ -128,6 +138,7 @@ def alac_uncompressed_decode(b):
     return samples
 
 
+# one sender, one session: the select() loop that plays receiver
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", default="transient", choices=["ap1", "transient"])
@@ -212,6 +223,8 @@ def main():
                         record_at = time.time()
                     if a.gone_after and record_at and time.time() > record_at + a.gone_after:
                         continue                # asleep: no answers any more
+                    # transient pair-setup: SRP-6a (3072-bit group, SHA-512)
+                    # with the fixed PIN 3939, M1 then M3, no long-term keys
                     if method == "POST" and uri == "/pair-setup":
                         t = tlv_decode(body)
                         st = t.get(6, b"\0")[0]
@@ -262,6 +275,7 @@ def main():
                         done = True
                     else:   # OPTIONS, ANNOUNCE, RECORD, SET_PARAMETER, POST /feedback
                         send(reply(ver, hdr))
+    # stitch the packets back together in sequence order and dump the PCM
     out = []
     for i in sorted(pcm):
         out += pcm[i]

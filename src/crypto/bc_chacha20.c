@@ -1,4 +1,8 @@
-/* bc_chacha20.c - ChaCha20 block function (RFC 8439), C reference kernel. */
+/* bc_chacha20.c - ChaCha20 block function (RFC 8439), C reference kernel.
+ *
+ * Add, rotate, xor: 20 rounds of ARX that need no tables and no
+ * multiplier, which makes ChaCha a friend of every CPU without a cache to
+ * spare. This portable version is the yardstick for the asm kernels. */
 #include "bc_crypto_ref.h"
 
 #define ROTL(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
@@ -8,6 +12,9 @@
     a += b; d ^= a; d = ROTL(d, 8);  \
     c += d; b ^= c; b = ROTL(b, 7)
 
+/* n consecutive 64-byte keystream blocks starting at counter. The state:
+ * "expand 32-byte k", key, counter, 96-bit nonce; 10 double rounds
+ * (column then diagonal), then the input is added back in. */
 void bc_chacha20_blocks_c(uint8_t *out, const uint32_t key[8],
                           const uint8_t nonce[12], uint32_t counter, size_t n)
 {

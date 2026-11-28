@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Write locale/<lang>.ct from the translation tables below (drafts: to be
+"""make_ct.py - the translation desk: one table per language, one .ct each.
+
+Write locale/<lang>.ct from the translation tables below (drafts: to be
 read by a native speaker before a release). Order = BoingCast.cd order."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from catalog import read_cd
 
+# language name: (codeset, texts in BoingCast.cd order)
 T = {}
 T["deutsch"] = ("ISO-8859-1", [
  "BoingCast...", "BoingCast", "Lautstärke", "Stopp", "Suchen", "Adresse...", "Über...", "Bereit",
@@ -433,6 +436,8 @@ T["türkçe"] = ("ISO-8859-9", [
  "ve macOS, Apple Inc.'in ticari markalarıdır.", "Ana pencere: bağlanmak için bir alıcıya çift tıklayın.",
  "Yayın: %s (%s)"])
 
+# every table must have exactly one text per message; the file names lose
+# their accents, the English original rides along as a comment
 here = os.path.dirname(__file__)
 msgs = read_cd(os.path.join(here, "..", "locale", "BoingCast.cd"))
 for lang, (cs, texts) in T.items():

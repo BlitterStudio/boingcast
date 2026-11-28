@@ -1,11 +1,16 @@
 /* bc_gui.c - BoingCast frontend (see bc_gui.h). GadTools, the screen's font
- * and DrawInfo pens only: themes, VisualPrefs and 3.2 settings draw the
- * frames and gadgets as they draw everything else.
+ * and DrawInfo pens only: no custom imagery, no fixed pen numbers, so
+ * themes, VisualPrefs and 3.2 settings draw the frames and gadgets as they
+ * draw everything else. A good Workbench citizen, from 4 colours up.
  *
  * The main window is a normal resizable window with menus: a two-column
  * receiver list (name, kind), Connect / Disconnect / Search / Add, the
  * volume, "also play here" and a status line. Its gadgets are laid out
- * again from the window's size on every IDCMP_NEWSIZE. */
+ * again from the window's size on every IDCMP_NEWSIZE.
+ *
+ * Nothing here blocks: requesters are non-modal, the ASL file requester
+ * runs in its own little process and AmigaGuide opens asynchronously, so
+ * the stream keeps flowing while the user clicks around. */
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -48,6 +53,7 @@
 #include "bc_gui.h"
 #include "bc_mirror.h"
 
+/* amigus.library FindCard (LVO -30): is there a card to offer in the settings? */
 static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
 #include "bc_glyph.h"
 #include "../bc_version.h"
@@ -72,6 +78,8 @@ ULONG bc_ahi_attrs(__reg("a6") struct Library *, __reg("d0") ULONG, __reg("a2") 
 
 static struct Catalog *g_catalog;
 
+/* locale.library v38 and our catalog, if either is around; English is
+ * built in, so a missing catalog is no tragedy */
 void bc_locale_open(void)
 {
     LocaleBase = (struct LocaleBase *)OpenLibrary((STRPTR)"locale.library", 38);
@@ -90,6 +98,7 @@ void bc_locale_close(void)
     LocaleBase = NULL;
 }
 
+/* a string by id: the catalog's if it has one, else the built-in English */
 const char *bc_str(int id)
 {
     const char *def = (id >= 0 && id < BC_MSG_COUNT) ? bc_default_strings[id] : "";
@@ -100,6 +109,7 @@ const char *bc_str(int id)
 
 /* ------------------------------------------------------------ state */
 
+/* gadget ids, for every window */
 enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD, G_STATUS,
        G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_KIND, G_A_SAVE,
        G_A_CANCEL, G_P_CANCEL, G_B_PAGES, G_B_TEXT, G_B_COPY, G_B_CLOSE,
@@ -110,6 +120,7 @@ enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD,
 enum { M_ABOUT = 1, M_GUIDE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
        M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SNAPSHOT };
 
+/* a window and its GadTools gadget list, opened and closed as a pair */
 typedef struct win {
     struct Window *w;
     struct Gadget *glist;
@@ -119,12 +130,14 @@ typedef struct win {
 #define ABOUT_LINES 40
 #define ASL_PATH 256
 
+/* what the file requester process posts back: the path and whether one was chosen */
 typedef struct asl_msg {
     struct Message m;
     char path[ASL_PATH];
     int ok;
 } asl_msg;
 
+/* the whole GUI's state: screen, pens, every window, and what they show */
 struct bc_gui {
     struct Screen *scr;
     struct DrawInfo *dri;
@@ -189,6 +202,8 @@ struct bc_gui {
 
 /* ------------------------------------------------------------ helpers */
 
+/* a text's width in pixels in the screen font (8 px per char if the font
+ * will not open); every layout below is measured with this */
 static WORD tlen(bc_gui *g, const char *s)
 {
     struct RastPort rp;
@@ -203,6 +218,7 @@ static WORD tlen(bc_gui *g, const char *s)
     return w;
 }
 
+/* the widest of n texts */
 static WORD maxlen(bc_gui *g, const char **s, int n)
 {
     WORD m = 0;
@@ -211,6 +227,7 @@ static WORD maxlen(bc_gui *g, const char **s, int n)
     return m;
 }
 
+/* close a window cleanly: answer what is still queued, then free its gadgets */
 static void close_win(win *x)
 {
     if (x->w) {
@@ -225,6 +242,8 @@ static void close_win(win *x)
     }
 }
 
+/* the common requester window: drag bar, depth and close gadget, plus the
+ * IDCMP every one of them needs (close, refresh, Esc, Help) */
 static struct Window *open_win(bc_gui *g, win *x, WORD left, WORD top, WORD iw, WORD ih,
                                const char *title, ULONG idcmp)
 {
@@ -243,6 +262,7 @@ static struct Window *open_win(bc_gui *g, win *x, WORD left, WORD top, WORD iw, 
     return x->w;
 }
 
+/* a NewGadget at (l, t) inside the window: border and title bar added */
 static void ng_init(bc_gui *g, struct NewGadget *ng, WORD l, WORD t, WORD w, WORD h,
                     const char *text, UWORD id, ULONG flags)
 {
@@ -267,6 +287,7 @@ static const char *gadget_text(struct Gadget *gad)
 
 typedef struct glyph_ctx { struct RastPort *rp; LONG pen[BC_INK_COUNT]; } glyph_ctx;
 
+/* bc_glyph's brush on the Amiga: one RectFill per run */
 static void glyph_fill(void *c, int x0, int y0, int x1, int y1, int ink)
 {
     glyph_ctx *k = (glyph_ctx *)c;
@@ -296,9 +317,11 @@ static void ball_inks(bc_gui *g, glyph_ctx *k, UWORD bg, UWORD text, UWORD lit)
 
 /* ------------------------------------------------------------ button */
 
-/* The ball is drawn from its geometry at the bar's height (bc_glyph.c),
- * over a copy of the title bar taken before the button opened, so themed
- * and gradient bars show through. */
+/* The title-bar button, our little stage. The ball is drawn from its
+ * geometry at the bar's height (bc_glyph.c), over a copy of the title bar
+ * taken before the button opened, so themed and gradient bars show
+ * through. The rings tell the state: three lit when streaming, two while
+ * connecting or pairing, one when idle, a cross when it failed. */
 static void draw_button(bc_gui *g, bc_bool pressed)
 {
     struct RastPort *rp;
@@ -334,6 +357,8 @@ static void draw_button(bc_gui *g, bc_bool pressed)
     bc_glyph_ball((g->bw - gw) / 2, 1, gh, g->ax, waves, glyph_fill, &k);
 }
 
+/* a borderless window in the screen's title bar, just left of the depth
+ * gadget, sized from the bar's height */
 static void open_button(bc_gui *g)
 {
     struct Gadget *sg;
@@ -362,6 +387,7 @@ static void open_button(bc_gui *g)
     draw_button(g, g->main.w != NULL);
 }
 
+/* button on or off; off answers its pending messages before closing */
 void bc_gui_set_button(bc_gui *g, bc_bool on)
 {
     if (on) { open_button(g); return; }
@@ -381,6 +407,7 @@ static bc_bool busy(bc_engine_state st)
 
 /* ------------------------------------------------------------ list texts */
 
+/* s starts with p, ignoring the case of s (p is given in lower case) */
 static int lower_starts(const char *s, const char *p)
 {
     while (*p) {
@@ -391,6 +418,7 @@ static int lower_starts(const char *s, const char *p)
     return 1;
 }
 
+/* p anywhere in s (case matters) */
 static int contains(const char *s, const char *p)
 {
     size_t n = strlen(p);
@@ -398,7 +426,8 @@ static int contains(const char *s, const char *p)
     return 0;
 }
 
-/* what kind of device: from the model mDNS reports, else the protocol */
+/* what kind of device: from the model mDNS reports, else the protocol;
+ * ", paired" appended when a pairing is stored */
 static void kind_text(bc_gui *g, int i, char *out)
 {
     const bc_mdns_receiver *r = &g->info.list[i];
@@ -418,6 +447,8 @@ static void kind_text(bc_gui *g, int i, char *out)
         sprintf(out, "%.40s", k);
 }
 
+/* the list's nodes from the info, the selection found again by name; with
+ * nothing found, "no receivers" and a way to add one by hand */
 static void build_items(bc_gui *g)
 {
     int i, n = g->info.count < MAX_ITEMS ? g->info.count : MAX_ITEMS;
@@ -445,7 +476,9 @@ static void build_items(bc_gui *g)
 }
 
 /* Two columns in the list: the name on the left (cut with "..." when it does
- * not fit), the kind on the right. GadTools calls this for every row. */
+ * not fit), the kind on the right, the connected one in bold. GadTools
+ * calls this for every row, so it only draws: all texts are prepared on
+ * the main task beforehand. */
 static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node, __reg("a1") struct LVDrawMsg *msg)
 {
     bc_gui *g = (bc_gui *)h->h_Data;
@@ -510,6 +543,7 @@ static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node
     return LVCB_OK;
 }
 
+/* the status line for the engine's state (receiver and error cut to fit) */
 static void status_text(bc_gui *g)
 {
     const char *who = g->info.receiver ? g->info.receiver : "";
@@ -531,6 +565,8 @@ static void status_text(bc_gui *g)
 
 /* ------------------------------------------------------------ menus */
 
+/* Project, Receivers, Playback, Settings; the labels come from the
+ * catalog in make_menus, only the shortcuts live here */
 static struct NewMenu main_menu[] = {
     { NM_TITLE, NULL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, (STRPTR)"?", 0, 0, (APTR)M_ABOUT },
@@ -562,6 +598,8 @@ static struct NewMenu main_menu[] = {
     {   NM_END, NULL, 0, 0, 0, 0 }
 };
 
+/* label the strip (text[] runs in step with main_menu, -1 for bars) and
+ * lay it out, NewLook style; once per session */
 static void make_menus(bc_gui *g)
 {
     static const int text[] = {
@@ -582,6 +620,7 @@ static void make_menus(bc_gui *g)
     }
 }
 
+/* a menu item (or sub-item) by its user data */
 static struct MenuItem *find_item(bc_gui *g, ULONG id)
 {
     struct Menu *m;
@@ -595,6 +634,7 @@ static struct MenuItem *find_item(bc_gui *g, ULONG id)
     return NULL;
 }
 
+/* enable or ghost an item; checked: 1 / 0, or -1 to leave the tick alone */
 static void set_item(bc_gui *g, ULONG id, bc_bool enabled, int checked)
 {
     struct MenuItem *it = find_item(g, id);
@@ -605,7 +645,8 @@ static void set_item(bc_gui *g, ULONG id, bc_bool enabled, int checked)
     }
 }
 
-/* menu items that depend on the state and the selection */
+/* menu items that depend on the state and the selection; the state packs
+ * into a signature word so an unchanged strip costs next to nothing */
 static void update_menus(bc_gui *g)
 {
     bc_bool streaming = busy(g->info.state);
@@ -628,12 +669,14 @@ static void update_menus(bc_gui *g)
 
 /* ------------------------------------------------------------ main window */
 
+/* Connect, Disconnect, Search, Add by index */
 static const char *button_text(int i)
 {
     static const int ids[4] = { MSG_CONNECT, MSG_DISCONNECT, MSG_SEARCH, MSG_ADD };
     return bc_str(ids[i]);
 }
 
+/* one width for all four buttons: the widest label plus room */
 static WORD button_w(bc_gui *g)
 {
     const char *b[4];
@@ -662,6 +705,10 @@ static UWORD max_pen(bc_gui *g)
     return m;
 }
 
+/* The main window's gadgets for an inner size, top to bottom: the list
+ * takes what the rows below leave, then the buttons, volume, the mirror
+ * box (only with a local unit) and the status line. top: the list's first
+ * visible row, kept over a relayout. */
 static void layout_main(bc_gui *g, WORD iw, WORD ih, ULONG top)
 {
     struct NewGadget ng;
@@ -722,13 +769,15 @@ static void layout_main(bc_gui *g, WORD iw, WORD ih, ULONG top)
                                      GTTX_Clipped, TRUE, TAG_DONE);
 }
 
+/* a window's size without its borders */
 static void inner_size(struct Window *w, WORD *iw, WORD *ih)
 {
     *iw = (WORD)(w->Width - w->BorderLeft - w->BorderRight);
     *ih = (WORD)(w->Height - w->BorderTop - w->BorderBottom);
 }
 
-/* the window got a new size: all gadgets again, from the new size */
+/* the window got a new size: tear the gadgets down and build them all
+ * again from the new size, list scroll position and geometry kept */
 static void relayout_main(bc_gui *g)
 {
     struct Window *w = g->main.w;
@@ -761,6 +810,9 @@ static void relayout_main(bc_gui *g)
     g->have_geo = BC_TRUE;
 }
 
+/* Open the main window (or bring it to front): at its last or saved
+ * place, else right under the button, wide enough for long names, and
+ * always clamped onto the current screen. */
 void bc_gui_popup(bc_gui *g)
 {
     WORD iw, ih, mw, mh, l, t;
@@ -825,6 +877,7 @@ void bc_gui_popup(bc_gui *g)
     draw_button(g, BC_TRUE);
 }
 
+/* close the main window, remembering where it was, and pop the button out */
 static void close_main(bc_gui *g)
 {
     if (!g->main.w) return;
@@ -845,6 +898,8 @@ static void update_buttons(bc_gui *g)
         GT_SetGadgetAttrs(g->g_btn[1], g->main.w, NULL, GA_Disabled, !busy(g->info.state), TAG_DONE);
 }
 
+/* bring the main window up to date: a full relayout only when the set of
+ * gadgets changes, else just poke the gadgets in place */
 static void refresh_main(bc_gui *g, bc_bool layout, bc_bool list_changed)
 {
     if (!g->main.w) return;
@@ -923,6 +978,8 @@ static ULONG pin_edit(__reg("a0") struct Hook *h, __reg("a2") struct SGWork *sgw
     return ~0UL;
 }
 
+/* build and open the code requester: the hint split out of the catalog
+ * text, every width measured in the screen font */
 void bc_gui_ask_pin(bc_gui *g, const char *receiver)
 {
     struct NewGadget ng;
@@ -990,6 +1047,7 @@ static bc_bool pin_complete(bc_gui *g)
     return b[4] == 0;
 }
 
+/* the pairing progress bar: a recessed box, filled to pair_pct percent */
 static void draw_bar(bc_gui *g)
 {
     struct RastPort *rp;
@@ -1006,6 +1064,8 @@ static void draw_bar(bc_gui *g)
         RectFill(rp, (WORD)(l + 2), (WORD)(t + 1), (WORD)(l + 2 + (w - 4) * g->pair_pct / 100), (WORD)(t + h - 2));
 }
 
+/* the pairing window: opened on the first call, later calls only move the
+ * bar, percent < 0 closes it */
 void bc_gui_pairing(bc_gui *g, const char *receiver, int percent)
 {
     struct NewGadget ng;
@@ -1076,6 +1136,8 @@ static void close_error(bc_gui *g)
     if (g->err_w) { FreeSysRequest(g->err_w); g->err_w = NULL; }
 }
 
+/* one error requester at a time (a new one replaces the old); a timeout
+ * gets an extra hint line */
 static void error_req(bc_gui *g, int msg_id, const char *detail, bc_bool retry)
 {
     struct EasyStruct es;
@@ -1097,7 +1159,10 @@ void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail) { error_req(g
 /* ------------------------------------------------------------ settings */
 
 /* AHI units 0..3 with the mode each is set to (ENV:Sys/ahi.prefs, names
- * from ahi.device), so nobody has to guess unit numbers. */
+ * from ahi.device), so nobody has to guess unit numbers. The prefs file is
+ * walked as IFF by hand: FORM header, then chunks, AHIU holding the unit
+ * number at +8 and its mode id at +12. Plus "AmiGUS, direct" when a card
+ * is there (or already chosen). */
 static void unit_names(bc_gui *g)
 {
     ULONG mode[4] = { 0, 0, 0, 0 };
@@ -1168,7 +1233,7 @@ static void unit_names(bc_gui *g)
     g->timing_labels[2] = NULL;
 }
 
-/* the fine-tuning slider counts in 10 ms steps */
+/* the fine-tuning slider counts in 10 ms steps; this shows them as ms */
 static LONG fine_disp(struct Gadget *gad, LONG level)    /* WORD, passed as a long */
 {
     (void)gad;
@@ -1179,6 +1244,8 @@ static LONG fine_disp(struct Gadget *gad, LONG level)    /* WORD, passed as a lo
 typedef struct frame { WORD t, h; int cap; } frame;
 static frame set_frames[3];
 
+/* the settings window's three ridge frames, each caption on a background
+ * patch cut into the top edge */
 static void draw_set_frames(bc_gui *g)
 {
     struct RastPort *rp;
@@ -1206,6 +1273,10 @@ static void draw_set_frames(bc_gui *g)
     if (f) CloseFont(f);
 }
 
+/* The settings window, three groups: start (auto-connect, button,
+ * AppIcon, hotkey), "also play here" (card, timing, fine tuning) and
+ * receivers (forget all pairings); then Save / Use / Cancel. It edits a
+ * copy, set_edit, so Cancel can put everything back. */
 void bc_gui_settings(bc_gui *g)
 {
     struct NewGadget ng;
@@ -1283,6 +1354,7 @@ void bc_gui_settings(bc_gui *g)
     draw_set_frames(g);
 }
 
+/* what the settings gadgets show now, read back into s */
 static void read_settings(bc_gui *g, bc_settings *s)
 {
     ULONG v = 0;
@@ -1306,6 +1378,8 @@ static void read_settings(bc_gui *g, bc_settings *s)
 
 /* ------------------------------------------------------------ about */
 
+/* one About line (at most 79 chars); wider than the text column, it wraps
+ * at the last space that fits and goes on recursively, same indent */
 static void add_line(bc_gui *g, int *n, const char *text)
 {
     char buf[80];
@@ -1363,6 +1437,9 @@ static void add_para(bc_gui *g, int *n, const char *text)
     }
 }
 
+/* The About window's four pages: 0 credits and licences, 1 the Amiga
+ * (Kickstart, CPU, memory, AHI, crypto kernels, mDNS), 2 the connection
+ * and its counters, 3 keys and ARexx. */
 static void about_lines(bc_gui *g)
 {
     char t[120];
@@ -1413,7 +1490,8 @@ static void about_lines(bc_gui *g)
     case 1:
         sprintf(t, "Kickstart %u.%u", (unsigned)SysBase->LibNode.lib_Version, (unsigned)SysBase->SoftVer);
         add_line(g, &n, t);
-        {
+        {   /* AttnFlags, highest bit wins: 10 = 68080, 7/3/2/1/0 = 060/040/030/020/010,
+             * bit 4 or 6 an FPU */
             UWORD f = SysBase->AttnFlags;
             const char *cpu = (f & (1U << 10)) ? "68080" : (f & (1U << 7)) ? "68060" : (f & (1U << 3)) ? "68040" :
                               (f & (1U << 2)) ? "68030" : (f & (1U << 1)) ? "68020" : (f & 1) ? "68010" : "68000";
@@ -1423,7 +1501,7 @@ static void about_lines(bc_gui *g)
         sprintf(t, "Chip %lu KB, Fast %lu KB", (unsigned long)(AvailMem(MEMF_CHIP) / 1024),
                 (unsigned long)(AvailMem(MEMF_FAST) / 1024));
         add_line(g, &n, t);
-        Forbid();
+        Forbid();                       /* the device list holds still while we look */
         dev = FindName(&SysBase->DeviceList, (STRPTR)"ahi.device");
         if (dev) sprintf(t, "AHI %u.%u", (unsigned)((struct Library *)dev)->lib_Version,
                          (unsigned)((struct Library *)dev)->lib_Revision);
@@ -1483,6 +1561,8 @@ static void about_lines(bc_gui *g)
     }
 }
 
+/* All four pages to the clipboard (unit 0) as IFF FTXT: FORM header and a
+ * CHRS chunk, padded to an even length. */
 static void copy_about(bc_gui *g)
 {
     struct MsgPort *mp = CreateMsgPort();
@@ -1567,6 +1647,9 @@ static void draw_about_head(bc_gui *g)
     if (f) CloseFont(f);
 }
 
+/* The About window: header, page radio buttons on the left, a read-only
+ * list for the text. Every page is laid out once up front to find the
+ * widest line and the longest page, so switching pages never resizes. */
 static void open_about(bc_gui *g)
 {
     struct NewGadget ng;
@@ -1619,6 +1702,7 @@ static void open_about(bc_gui *g)
     draw_about_head(g);
 }
 
+/* the page's text again (detach the list, rebuild, attach) */
 static void refresh_about(bc_gui *g)
 {
     if (!g->about.w) return;
@@ -1627,6 +1711,7 @@ static void refresh_about(bc_gui *g)
     GT_SetGadgetAttrs(g->g_b_text, g->about.w, NULL, GTLV_Labels, (ULONG)&g->lines, TAG_DONE);
 }
 
+/* switch page: radio buttons and text in step */
 static void about_page(bc_gui *g, int page)
 {
     g->about_page = page;
@@ -1645,9 +1730,12 @@ void bc_gui_about(bc_gui *g, int page)
 /* ------------------------------------------------------------ file requester */
 
 /* ASL requesters are modal; the stream must keep running, so a small
- * process shows it and posts the path back. */
+ * process shows it and posts the path back. The main loop never misses a
+ * beat while the user browses for a .wav. */
 static bc_gui *g_asl;
 
+/* the requester process: open asl.library, ask, build drawer + file, post
+ * the answer back and end */
 static void asl_proc(void)
 {
     bc_gui *g = g_asl;
@@ -1672,10 +1760,13 @@ static void asl_proc(void)
         }
         CloseLibrary(AslBase);
     }
-    Forbid();                                   /* no switch until we are gone */
+    Forbid();                                   /* no switch until we are gone: the
+                                                 * main task sees the message only
+                                                 * once this process has ended */
     PutMsg(g->asl_port, &g->asl.m);
 }
 
+/* start the requester process (one at a time) */
 static void choose_file(bc_gui *g)
 {
     struct Process *p;
@@ -1699,6 +1790,7 @@ static void guide_path(char *path, int size)
     }
 }
 
+/* close the manual and drop amigaguide.library again */
 static void help_close(bc_gui *g)
 {
     if (g->help) {
@@ -1712,6 +1804,7 @@ static void help_close(bc_gui *g)
     }
 }
 
+/* jump the open manual to help_node */
 static void help_link(bc_gui *g)
 {
     char cmd[40];
@@ -1754,7 +1847,8 @@ void bc_gui_help(bc_gui *g, const char *node)
     }
 }
 
-/* AmigaGuide's messages: ready for commands, failed, or closed by the user */
+/* AmigaGuide's messages: ready for commands (then jump to the node asked
+ * for), failed, or closed by the user */
 static void help_poll(bc_gui *g)
 {
     struct AmigaGuideMsg *m;
@@ -1775,6 +1869,9 @@ static void help_poll(bc_gui *g)
 
 /* ------------------------------------------------------------ open/close */
 
+/* Libraries, the public screen and its DrawInfo, the pixel aspect, the
+ * four extra pens for the ball, then button, ports and the Tools menu
+ * item. Pens that cannot be had come back -1 and fall back to DrawInfo. */
 bc_gui *bc_gui_open(bc_bool button)
 {
     bc_gui *g;
@@ -1818,6 +1915,8 @@ bc_gui *bc_gui_open(bc_bool button)
     return g;
 }
 
+/* the AppIcon wears the program's own icon (or the default tool icon),
+ * placed wherever Workbench finds room */
 void bc_gui_appicon(bc_gui *g, bc_bool on)
 {
     if (!on) {
@@ -1841,6 +1940,7 @@ void bc_gui_address(bc_gui *g)
     open_address(g);
 }
 
+/* every window and requester shut, the button stays (and pops out) */
 void bc_gui_close_windows(bc_gui *g)
 {
     close_main(g);
@@ -1854,6 +1954,8 @@ void bc_gui_close_windows(bc_gui *g)
     draw_button(g, BC_FALSE);
 }
 
+/* lights out, all of it: windows, help, menus, the file requester
+ * (waited for), button, Workbench hooks, pens, screen, libraries */
 void bc_gui_close(bc_gui *g)
 {
     if (!g) return;
@@ -1887,6 +1989,7 @@ void bc_gui_close(bc_gui *g)
     if (GfxBase) CloseLibrary((struct Library *)GfxBase);
 }
 
+/* one bit per open window and port: the main loop's Wait() mask */
 ULONG bc_gui_signals(bc_gui *g)
 {
     ULONG m = 0;
@@ -1905,6 +2008,10 @@ ULONG bc_gui_signals(bc_gui *g)
     return m;
 }
 
+/* New state from bc_cx.c, called often: a cheap hash of the names and
+ * addresses (plus count, active one, pairings and state) decides whether
+ * the list must be redrawn, so a steady state costs next to nothing and
+ * nothing flickers. */
 void bc_gui_update(bc_gui *g, const bc_gui_info *info)
 {
     bc_gui_info old = g->info;
@@ -1930,6 +2037,7 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
 
 /* ------------------------------------------------------------ input */
 
+/* a volume action, clamped to 0..100 */
 static void volume_action(bc_gui *g, bc_gui_action *a, int v)
 {
     if (v < 0) v = 0;
@@ -1984,7 +2092,9 @@ static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
     }
 }
 
-/* One window's messages; returns 1 with an action. */
+/* One window's messages; returns 1 with an action. which: 0 main, 1 code,
+ * 2 pairing, 3 add receiver, 4 About, 5 settings. Stops at the first
+ * action, so the rest waits for the next round of the main loop. */
 static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
 {
     struct IntuiMessage *m;
@@ -2196,6 +2306,9 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
     return got;
 }
 
+/* The input dispatcher: a pending action first, then AmigaGuide, the
+ * button, the file requester, the AppIcon / Tools menu, the two system
+ * requesters and finally every window. One action per call. */
 int bc_gui_handle(bc_gui *g, bc_gui_action *a)
 {
     memset(a, 0, sizeof *a);

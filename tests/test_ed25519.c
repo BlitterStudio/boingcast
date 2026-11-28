@@ -1,6 +1,7 @@
-/* test_ed25519.c - Ed25519 step by step, to find which part goes wrong on
- * a given compiler/CPU: hash, base-point multiply, scalar reduce, muladd,
- * sign, verify. Expected values from pyca/cryptography and Python ints. */
+/* test_ed25519.c - Ed25519 taken apart step by step, to find which part goes
+ * wrong on a given compiler/CPU: hash, base-point multiply, scalar reduce,
+ * muladd, sign, verify. The numbered checks point straight at the culprit.
+ * Expected values from pyca/cryptography and Python ints. */
 #include "bc_test.h"
 #include "../src/crypto/bc_hash.h"
 #include "../third_party/ed25519/src/ed25519.h"

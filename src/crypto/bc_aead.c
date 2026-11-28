@@ -1,11 +1,18 @@
-/* bc_aead.c - ChaCha20-Poly1305 AEAD (RFC 8439 section 2.8). */
+/* bc_aead.c - ChaCha20-Poly1305 AEAD (RFC 8439 section 2.8).
+ *
+ * The glue between the two primitives: ChaCha20 paints the keystream,
+ * Poly1305 signs the result, and every audio packet runs through here on
+ * its way out. Whichever kernels the dispatcher picked do the real work;
+ * this file only makes sure they meet in the right order. */
 #include <string.h>
 #include "bc_aead.h"
 #include "bc_crypto_ref.h"
 
-/* Smaller packets are not worth the trip to a coprocessor. */
+/* Smaller packets are not worth the trip to a coprocessor: the bus round
+ * trip would eat the win. */
 #define BC_AEAD_HW_MIN 512
 
+/* 4 zero bytes, then the 64-bit counter little-endian: lo first, hi second */
 void bc_nonce_counter(uint8_t nonce[12], uint32_t hi, uint32_t lo)
 {
     nonce[0] = nonce[1] = nonce[2] = nonce[3] = 0;
@@ -19,6 +26,8 @@ void bc_nonce_label(uint8_t nonce[12], const char label[8])
     memcpy(nonce + 4, label, 8);
 }
 
+/* Constant-time compare: OR up all the differences, decide once at the
+ * end. No early exit for a timing attacker to listen to. */
 int bc_ct_compare(const uint8_t *a, const uint8_t *b, size_t n)
 {
     uint8_t d = 0;
@@ -35,6 +44,8 @@ int bc_ct_compare(const uint8_t *a, const uint8_t *b, size_t n)
 #define BC_LONG_MASK 3
 #endif
 
+/* Scrub secrets through a volatile pointer so the compiler cannot decide
+ * the stores are dead and skip them. */
 void bc_wipe(void *p, size_t n)
 {
     volatile uint8_t *v = (volatile uint8_t *)p;
@@ -48,6 +59,7 @@ void bc_wipe(void *p, size_t n)
         *v++ = 0;
 }
 
+/* the 32-byte key as eight little-endian words, the way the kernels eat it */
 static void key_words(uint32_t w[8], const uint8_t key[32])
 {
     int i;
@@ -55,7 +67,8 @@ static void key_words(uint32_t w[8], const uint8_t key[32])
         w[i] = bc_get_le32(key + 4 * i);
 }
 
-/* xor len bytes of keystream (blocks from counter 1) into out. */
+/* xor len bytes of keystream (blocks from counter 1; block 0 is the
+ * Poly1305 key) into out. */
 static void crypt(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce[12],
                   const uint8_t *in, uint8_t *out, size_t len)
 {
@@ -89,6 +102,8 @@ static void crypt(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce
     bc_wipe(ksw, (used + 63) & ~(size_t)63);
 }
 
+/* The RFC 8439 tag: one-time key from block 0, then aad, pad to 16,
+ * ciphertext, pad to 16, and the two 64-bit little-endian lengths. */
 static void mac(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce[12],
                 const uint8_t *aad, size_t aad_len, const uint8_t *ct, size_t len,
                 uint8_t tag[16])
@@ -110,6 +125,7 @@ static void mac(const bc_kernels *k, const uint32_t kw[8], const uint8_t nonce[1
     bc_wipe(&p, sizeof p);
 }
 
+/* encrypt, then MAC the ciphertext; the tag lands right behind it */
 void bc_aead_seal(const bc_kernels *k, const uint8_t key[32],
                   const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
                   const uint8_t *in, size_t len, uint8_t *out)
@@ -121,6 +137,8 @@ void bc_aead_seal(const bc_kernels *k, const uint8_t key[32],
     bc_wipe(kw, sizeof kw);
 }
 
+/* verify first, decrypt only if the tag holds: forged bytes never get
+ * turned into plaintext */
 int bc_aead_open1(const bc_kernels *k, const uint8_t key[32],
                   const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
                   const uint8_t *in, size_t len, uint8_t *out)
@@ -138,6 +156,9 @@ int bc_aead_open1(const bc_kernels *k, const uint8_t key[32],
     return bad ? -1 : 0;
 }
 
+/* Seal a batch in place. Big packets are offered to the coprocessor first
+ * (aead_hw, if there is one); whatever it declines, or anything below
+ * BC_AEAD_HW_MIN, goes through the CPU kernels. */
 void bc_aead_seal_batch(const bc_kernels *k, const uint8_t key[32],
                         bc_aead_packet *p, size_t n)
 {
@@ -156,6 +177,7 @@ void bc_aead_seal_batch(const bc_kernels *k, const uint8_t key[32],
     bc_wipe(kw, sizeof kw);
 }
 
+/* the packet flavour of bc_aead_open1: tag check first, then decrypt */
 int bc_aead_open(const bc_kernels *k, const uint8_t key[32], bc_aead_packet *p)
 {
     uint32_t kw[8];

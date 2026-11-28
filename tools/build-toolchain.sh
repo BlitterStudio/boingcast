@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build the vbcc cross toolchain for AmigaOS 68k from source.
+# build-toolchain.sh - forge the vbcc cross toolchain for AmigaOS 68k from
+# source: compiler, assembler, linker, the whole kit, no binaries from strangers.
 #
 #   VASM_TAR=vasm.tar.gz VLINK_TAR=vlink.tar.gz tools/build-toolchain.sh [prefix]
 #
@@ -30,7 +31,8 @@ sha256sum vbcc.tar.gz target.lha vasm.tar.gz vlink.tar.gz | tee ../SHA256SUMS
 for a in vbcc vasm vlink; do tar xzf $a.tar.gz; done
 
 # vbcc: dtgen asks which host types match the target's. Its defaults are
-# right for a little-endian 64-bit host, so every question gets Return.
+# right for a little-endian 64-bit host, so every question gets Return (yes ''
+# hammers the key for us).
 ( cd vbcc && mkdir -p bin && yes '' | make TARGET=m68k >/dev/null )
 cp vbcc/bin/vbccm68k vbcc/bin/vc "$PREFIX/bin/"
 
@@ -44,6 +46,7 @@ mkdir -p t && ( cd t && lha xq ../target.lha )
 rm -rf "$PREFIX/targets/m68k-amigaos"
 cp -R t/vbcc_target_m68k-amigaos/targets/m68k-amigaos "$PREFIX/targets/"
 
+# the +aos68k config: how vc drives vbccm68k, vasm and vlink into Amiga hunks
 T="$PREFIX/targets/m68k-amigaos"
 cat > "$PREFIX/config/aos68k" <<CFG
 -cc=vbccm68k -quiet %s -o= %s %s -O=%ld -I$T/include

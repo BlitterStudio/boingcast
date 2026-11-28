@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Write src/bc_version.h: version from VERSION, date and commit from git."""
+"""make_version.py - stamps the build.
+
+Write src/bc_version.h: version from VERSION, date and commit from git (the
+commit time, so a rebuild of the same commit gives the same header). Without
+git: "unknown" and the current time. The file is only rewritten when the text
+changes."""
 import os, subprocess, sys, time
 root = os.path.join(os.path.dirname(__file__), "..")
 ver = open(os.path.join(root, "VERSION")).read().strip()

@@ -7,7 +7,10 @@
  *
  * Built with a PowerPC gcc into a raw block (tools/make_ppc_blob.sh) with
  * a table of absolute relocations that the 68k side applies after copying
- * it into memory; no library calls besides libgcc and the four below. */
+ * it into memory; no library calls besides libgcc and the four below.
+ *
+ * The 68k plays conductor, the PowerPC plays the heavy solos: the modexp
+ * and curve maths run here. */
 #include <stddef.h>
 #include <stdint.h>
 #include "../../../third_party/ed25519/src/ed25519.h"
@@ -35,7 +38,8 @@ struct bc_ppc_job {
 
 #define P(i) ((void *)(uintptr_t)j->a[i])
 
-/* What the compiler may call on its own (struct copies, clearing). */
+/* What the compiler may call on its own (struct copies, clearing): the
+ * four libc routines, byte loops, nothing fancy. */
 void *memcpy(void *d, const void *s, size_t n)
 {
     unsigned char *dd = d;
@@ -65,6 +69,8 @@ int memcmp(const void *a, const void *b, size_t n)
     return 0;
 }
 
+/* bc_mont_mul_c again, for the PowerPC: CIOS word by word, then one
+ * conditional subtract (here without bc_bignum, so it stands alone). */
 static void mont_mul(uint32_t *out, const uint32_t *a, const uint32_t *b,
                      const uint32_t *m, uint32_t m0inv, uint32_t nw)
 {
@@ -128,14 +134,18 @@ static void copy(uint32_t *d, const uint32_t *s, uint32_t n)
         *d++ = *s++;
 }
 
+/* scrub secrets through volatile, so the stores cannot be optimised away */
 static void wipe(void *p, size_t n)
 {
     volatile unsigned char *v = p;
     while (n--) *v++ = 0;
 }
 
+/* the plain C kernels for op 8: ChaCha20 and Poly1305 only, no hardware */
 static const bc_kernels ckern = { bc_chacha20_blocks_c, bc_poly1305_blocks_c, 0, 0, { 0 }, 0, 0 };
 
+/* The entry point, placed at offset 0 by its section: one job in, one
+ * answer out. Dispatch on op, see the table at struct bc_ppc_job. */
 __attribute__((section(".text.entry")))
 uint32_t bc_ppc_entry(struct bc_ppc_job *j)
 {
@@ -171,7 +181,7 @@ uint32_t bc_ppc_entry(struct bc_ppc_job *j)
         return 1;
     }
     case 3:
-        return 0x426f696eUL;      /* "Boin" */
+        return 0x426f696eUL;      /* "Boin": are you there? (the "g" is implied) */
     case 4:
         if (j->a[2])
             x25519_scalarmult(P(0), P(1), P(2));

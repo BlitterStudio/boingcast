@@ -1,14 +1,15 @@
 /* bc_gui.h - BoingCast's Workbench frontend (GadTools only, OS 3.0+):
  * title-bar button, the main window (resizable, with menus), settings,
  * PIN / pairing / add-receiver requesters, error requesters, Tools menu
- * item, AppIcon and the About window. The GUI only reports what the user
- * did (bc_gui_action); bc_cx.c carries it out. */
+ * item, AppIcon and the About window. Strict division of labour: the GUI
+ * only reports what the user did (bc_gui_action); bc_cx.c carries it out. */
 #ifndef BC_GUI_H
 #define BC_GUI_H
 
 #include <exec/types.h>
 #include "../engine/bc_engine.h"
 
+/* everything the user can ask for, one verb each */
 typedef enum bc_gui_act {
     BC_ACT_NONE, BC_ACT_CONNECT, BC_ACT_STOP, BC_ACT_SEARCH, BC_ACT_VOLUME,
     BC_ACT_PIN, BC_ACT_CANCEL_PAIRING, BC_ACT_ADD_RECEIVER, BC_ACT_MIRROR, BC_ACT_PLAY, BC_ACT_QUIT,
@@ -32,6 +33,7 @@ typedef struct bc_settings {
     int local_offset;           /* fine tuning of that delay, ms (-500..1000) */
 } bc_settings;
 
+/* one user action and its payload (which fields count depends on act) */
 typedef struct bc_gui_action {
     bc_gui_act act;
     int index;                  /* CONNECT, REMOVE, FORGET: entry of the list */
@@ -45,18 +47,20 @@ typedef struct bc_gui_action {
 
 typedef struct bc_gui bc_gui;
 
-/* Strings from the catalog (English built in). */
+/* Strings from the catalog (English built in, so it speaks even without one). */
 void bc_locale_open(void);
 void bc_locale_close(void);
 const char *bc_str(int id);
 
+/* On the default public screen; button: the title-bar button at once. */
 bc_gui *bc_gui_open(bc_bool button);
 void bc_gui_close(bc_gui *g);
-/* Signals to wait for. */
+/* Signals to Wait() for: every open window, the ports, AmigaGuide. */
 ULONG bc_gui_signals(bc_gui *g);
 /* Handle what arrived; returns 1 and fills a with one action, 0 if none. */
 int bc_gui_handle(bc_gui *g, bc_gui_action *a);
 
+/* receivers the list shows, at most */
 #define BC_GUI_MAX 16
 
 /* State shown by the button, the main window and the About window. */

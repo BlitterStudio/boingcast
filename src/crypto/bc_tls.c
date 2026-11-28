@@ -1,11 +1,16 @@
 /* bc_tls.c - TLS 1.2 client: ECDHE (X25519) + RSA, ChaCha20-Poly1305.
  * RFC 5246 (TLS 1.2), RFC 7905 (ChaCha20-Poly1305 suites), RFC 8422
- * (ECDHE). See bc_tls.h for what is and is not checked. */
+ * (ECDHE). See bc_tls.h for what is and is not checked.
+ *
+ * A TLS stack that fits in one screenful of state machine: one suite, one
+ * curve, no session resumption, no renegotiation. The crypto it needs was
+ * already here for AirPlay, so the Cast channel gets it nearly for free. */
 #include <string.h>
 #include "bc_tls.h"
 #include "bc_aead.h"
 #include "bc_hash.h"
 
+/* handshake states, in the order the conversation walks through them */
 enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
 
 #define REC_CCS   20
@@ -23,6 +28,7 @@ enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
 
 #define SUITE 0xCCA8U                   /* ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 */
 
+/* game over: remember why, refuse everything from now on */
 static int fail(bc_tls *t, const char *why)
 {
     t->err = why;
@@ -30,6 +36,7 @@ static int fail(bc_tls *t, const char *why)
     return -1;
 }
 
+/* a plaintext record: type, version 3.3, length, payload */
 static void record(bc_tls *t, int type, const uint8_t *d, size_t n)
 {
     uint8_t *r = t->tx;
@@ -40,7 +47,8 @@ static void record(bc_tls *t, int type, const uint8_t *d, size_t n)
     t->cb.send(t->cb.ctx, r, n + 5);
 }
 
-/* nonce = IV xor the 64-bit sequence number (RFC 7905 2) */
+/* nonce = IV xor the 64-bit sequence number (RFC 7905 2); the high 32 bits
+ * of the sequence are zero here, so only the last four bytes change */
 static void nonce(uint8_t out[12], const uint8_t iv[12], uint32_t seq)
 {
     memcpy(out, iv, 12);
@@ -48,6 +56,7 @@ static void nonce(uint8_t out[12], const uint8_t iv[12], uint32_t seq)
     out[10] ^= (uint8_t)(seq >> 8); out[11] ^= (uint8_t)seq;
 }
 
+/* the 13-byte AEAD additional data: seq_num(8) | type | version | length */
 static void aad(uint8_t a[13], uint32_t seq, int type, size_t len)
 {
     memset(a, 0, 4);
@@ -56,6 +65,7 @@ static void aad(uint8_t a[13], uint32_t seq, int type, size_t len)
     a[11] = (uint8_t)(len >> 8); a[12] = (uint8_t)len;
 }
 
+/* an encrypted record: header, ciphertext, 16-byte tag; bumps cseq */
 static void sealed(bc_tls *t, int type, const uint8_t *d, size_t n)
 {
     uint8_t nc[12], ad[13], *r = t->tx;
@@ -69,6 +79,8 @@ static void sealed(bc_tls *t, int type, const uint8_t *d, size_t n)
     t->cb.send(t->cb.ctx, r, n + 21);
 }
 
+/* wrap a handshake body in its 4-byte header, add it to the transcript,
+ * send it plain or sealed */
 static void hs_send(bc_tls *t, int type, const uint8_t *body, size_t n, bc_bool secure)
 {
     uint8_t m[256];
@@ -80,6 +92,8 @@ static void hs_send(bc_tls *t, int type, const uint8_t *body, size_t n, bc_bool 
     else record(t, REC_HS, m, n + 4);
 }
 
+/* The opening move: a ClientHello offering exactly one suite and x25519,
+ * with no session id and no compression. */
 void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uint8_t random[64])
 {
     static const uint8_t ext[] = {
@@ -110,6 +124,8 @@ void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uin
 
 bc_bool bc_tls_ready(const bc_tls *t) { return t->state == T_READY; }
 
+/* ECDHE shared secret -> master secret (48 bytes) -> key block: client
+ * key, server key, client IV, server IV (32 + 32 + 12 + 12 = 88 bytes) */
 static void derive(bc_tls *t)
 {
     uint8_t shared[32], seed[64], kb[88];
@@ -128,6 +144,8 @@ static void derive(bc_tls *t)
     memset(kb, 0, sizeof kb);
 }
 
+/* verify_data: PRF over the transcript hash so far (copied, so the
+ * running transcript keeps going) */
 static void finished(bc_tls *t, const char *label, uint8_t out[12])
 {
     bc_sha256_ctx c = t->hs;
@@ -152,7 +170,9 @@ static void client_flight(bc_tls *t)
     t->state = T_WAIT_CCS;
 }
 
-/* one complete handshake message; m points at its 4-byte header */
+/* one complete handshake message; m points at its 4-byte header. Every
+ * message goes into the transcript; the server's Finished is checked
+ * against the transcript before itself. */
 static int handshake(bc_tls *t, const uint8_t *m, size_t n)
 {
     int type = m[0];
@@ -200,7 +220,8 @@ static int handshake(bc_tls *t, const uint8_t *m, size_t n)
     }
 }
 
-/* handshake bytes from one record: may hold several messages or a part */
+/* handshake bytes from one record: may hold several messages or a part,
+ * so they are gathered in hsbuf and cut into whole messages */
 static int hs_bytes(bc_tls *t, const uint8_t *d, size_t n)
 {
     if (t->hslen + n > sizeof t->hsbuf) return fail(t, "TLS: handshake too large");
@@ -218,6 +239,8 @@ static int hs_bytes(bc_tls *t, const uint8_t *d, size_t n)
     }
 }
 
+/* One whole record: decrypted in place once the server's CCS has been
+ * seen, then dispatched by type. */
 static int one_record(bc_tls *t, int type, uint8_t *body, size_t n)
 {
     if (t->rx_secure) {
@@ -251,6 +274,8 @@ static int one_record(bc_tls *t, int type, uint8_t *body, size_t n)
     }
 }
 
+/* Socket bytes in, any slicing: gather the 5-byte header, then the body,
+ * hand each complete record on. */
 int bc_tls_feed(bc_tls *t, const uint8_t *d, size_t n)
 {
     if (t->state == T_FAILED) return -1;
@@ -277,6 +302,7 @@ int bc_tls_feed(bc_tls *t, const uint8_t *d, size_t n)
     return 0;
 }
 
+/* application data out in sealed records of up to 4096 bytes */
 void bc_tls_write(bc_tls *t, const uint8_t *d, size_t n)
 {
     if (t->state != T_READY) return;
@@ -288,6 +314,7 @@ void bc_tls_write(bc_tls *t, const uint8_t *d, size_t n)
     }
 }
 
+/* close_notify (warning level 1, description 0), then back to idle */
 void bc_tls_close(bc_tls *t)
 {
     static const uint8_t cn[2] = { 1, 0 };

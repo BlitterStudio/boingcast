@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Write a Workbench icon (.info) with the BoingCast artwork (icon_art.py):
+"""make_icon.py - Workbench icons, forged byte by byte.
+
+Write a Workbench icon (.info) with the BoingCast artwork (icon_art.py):
 an OS 3.5+ colour icon (GlowIcon: FORM ICON with FACE and two IMAG chunks,
 normal and selected) and, for older systems, the same picture as a planar
 image in the 4-colour Workbench palette.
@@ -88,11 +90,14 @@ def rle(values, depth):
     return bytes(int("".join(map(str, bits[k:k + 8])), 2) for k in range(0, len(bits), 8))
 
 
+# one IFF chunk, padded to an even length
 def chunk(cid, data):
     pad = b"\0" if len(data) & 1 else b""
     return cid + struct.pack(">I", len(data)) + data + pad
 
 
+# FORM ICON: FACE (size, palette size), then one IMAG per state with a shared
+# palette and RLE pixels at the smallest depth that holds all colours
 def glowicon(normal, selected):
     palette = [(0, 0, 0)]                      # index 0: transparent
     index = {}
@@ -126,11 +131,14 @@ def glowicon(normal, selected):
 
 # ---------------------------------------------------------------- DiskObject
 
+# a DiskObject string: 32-bit length (with the NUL), then the bytes
 def string(s):
     b = s.encode("latin-1") + b"\0"
     return struct.pack(">I", len(b)) + b
 
 
+# DiskObject (magic 0xE310, version 1) with its Gadget, the two planar images,
+# default tool, tool types, and the GlowIcon chunk glued to the end
 def main():
     kind, out = sys.argv[1], sys.argv[2]
     default_tool = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "-" else None

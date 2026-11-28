@@ -1,9 +1,13 @@
-/* bc_bplist.c - bplist00 builder and reader (see bc_bplist.h). */
+/* bc_bplist.c - bplist00 builder and reader (see bc_bplist.h).
+ * The builder grows a tree in a fixed node pool, numbers it preorder and
+ * streams it out; the reader bounds-checks every byte it touches, because
+ * a receiver's reply is untrusted input and the 68k has no MMU to save us. */
 #include <string.h>
 #include "bc_bplist.h"
 
-/* ---- builder ---- */
+/* ---- builder: grow the tree ---- */
 
+/* Empty pool, nothing allocated, overflow flag down. */
 void bc_plb_init(bc_plb *b, bc_pl_node *nodes, int max)
 {
     b->n = nodes;
@@ -12,6 +16,8 @@ void bc_plb_init(bc_plb *b, bc_pl_node *nodes, int max)
     b->overflow = BC_FALSE;
 }
 
+/* Take the next node from the pool and append it to parent's child list
+ * (parent's len counts the children). Pool dry: flag overflow, return -1. */
 static int add(bc_plb *b, int parent, const char *key, bc_pl_type t)
 {
     bc_pl_node *x;
@@ -77,7 +83,8 @@ int bc_plb_real_bits(bc_plb *b, int parent, const char *key, uint32_t hi, uint32
 }
 
 /* Number the objects in the encoder's order: node, then for each child its
- * key string (dicts) and the child. */
+ * key string (dicts) and the child. This preorder walk is what makes the
+ * output byte-identical to the C++ encoder. */
 static uint32_t number(bc_plb *b, int id, uint32_t next)
 {
     bc_pl_node *x = &b->n[id];
@@ -91,6 +98,7 @@ static uint32_t number(bc_plb *b, int id, uint32_t next)
     return next;
 }
 
+/* Output cursor. len keeps counting past cap so overflow is caught once. */
 typedef struct outbuf {
     uint8_t *p;
     size_t cap, len;
@@ -98,6 +106,7 @@ typedef struct outbuf {
     uint32_t *offsets;
 } outbuf;
 
+/* One byte out, or a quiet note that we ran off the end. */
 static void put(outbuf *o, uint8_t v)
 {
     if (o->len < o->cap) o->p[o->len] = v;
@@ -111,6 +120,8 @@ static void put_be(outbuf *o, uint32_t v, int n)
         put(o, (uint8_t)(v >> (8 * n)));
 }
 
+/* Integer object in the smallest width that fits: 1, 2, 4 or 8 bytes
+ * (markers 0x10..0x13); negatives always take the full 8. */
 static void put_int(outbuf *o, int64_t v)
 {
     if (v >= 0 && v <= 0xFF) { put(o, 0x10); put(o, (uint8_t)v); }
@@ -123,6 +134,7 @@ static void put_int(outbuf *o, int64_t v)
     }
 }
 
+/* Marker with length in the low nibble; 15 and up goes 0x0F plus an int. */
 static void put_marker(outbuf *o, uint8_t marker, size_t len)
 {
     if (len < 15) {
@@ -133,6 +145,7 @@ static void put_marker(outbuf *o, uint8_t marker, size_t len)
     }
 }
 
+/* A dict key string (0x50 ASCII), offset recorded under its own object number. */
 static void emit_str(outbuf *o, uint32_t idx, const uint8_t *s, size_t len)
 {
     o->offsets[idx] = (uint32_t)o->len;
@@ -141,6 +154,8 @@ static void emit_str(outbuf *o, uint32_t idx, const uint8_t *s, size_t len)
         put(o, *s++);
 }
 
+/* Write one node, then recurse: for dicts each child's key goes out right
+ * before the child, exactly matching the numbering done by number(). */
 static void emit(bc_plb *b, outbuf *o, int id)
 {
     bc_pl_node *x = &b->n[id];
@@ -180,6 +195,9 @@ static void emit(bc_plb *b, outbuf *o, int id)
     }
 }
 
+/* The full show: "bplist00" magic, the objects, the offset table, then the
+ * 32-byte trailer (6 pad bytes, offset and ref size 4, object count, root 0,
+ * table offset). At most 256 objects; anything bigger is refused. */
 size_t bc_plb_encode(bc_plb *b, uint8_t *out, size_t cap)
 {
     uint32_t offsets[256], total, i;
@@ -208,8 +226,10 @@ size_t bc_plb_encode(bc_plb *b, uint8_t *out, size_t cap)
     return o.overflow ? 0 : o.len;
 }
 
-/* ---- reader ---- */
+/* ---- reader: trust nothing, check everything ---- */
 
+/* Bounds-checked big-endian read of n bytes (1..8) into 32 bits; -1 when
+ * it would run off the end or a 64-bit value does not fit. */
 static int read_be(const bc_plr *r, size_t at, int n, uint32_t *v)
 {
     uint32_t x = 0;
@@ -217,7 +237,7 @@ static int read_be(const bc_plr *r, size_t at, int n, uint32_t *v)
     if (at > r->len || (size_t)n > r->len - at)
         return -1;
     for (i = 0; i < n; i++) {
-        if (n == 8 && i < 4) {          /* upper half of 64-bit fields must be 0 */
+        if (n == 8 && i < 4) {          /* upper half of 64-bit fields must be 0: 32-bit shop */
             if (r->d[at + i]) return -1;
             continue;
         }
@@ -227,8 +247,11 @@ static int read_be(const bc_plr *r, size_t at, int n, uint32_t *v)
     return 0;
 }
 
+/* Offset and ref sizes the format allows. */
 static bc_bool valid_size(uint8_t s) { return s == 1 || s == 2 || s == 4 || s == 8; }
 
+/* Check the magic, parse the 32-byte trailer and sanity-check it: legal
+ * sizes, root object 0, and an offset table that fits inside the buffer. */
 int bc_plr_init(bc_plr *r, const uint8_t *d, size_t len)
 {
     size_t tr;
@@ -251,7 +274,8 @@ int bc_plr_init(bc_plr *r, const uint8_t *d, size_t len)
     return 0;
 }
 
-/* Position of an object's marker, or 0 on error (0 is never valid: header). */
+/* Position of an object's marker, or 0 on error (0 is never valid: header).
+ * Offsets below 8 would point into the magic and are rejected too. */
 static size_t obj_pos(const bc_plr *r, uint32_t obj)
 {
     uint32_t off;
@@ -279,6 +303,7 @@ static long read_count(const bc_plr *r, size_t *pos, uint8_t lo)
     return (long)c;
 }
 
+/* Decode the type from the marker's high nibble (bools are 0x08/0x09). */
 bc_pl_type bc_plr_type(const bc_plr *r, uint32_t obj)
 {
     size_t p = obj_pos(r, obj);
@@ -297,6 +322,7 @@ bc_pl_type bc_plr_type(const bc_plr *r, uint32_t obj)
     }
 }
 
+/* Point at the payload of a DATA or STR object, no copy, length checked. */
 int bc_plr_bytes(const bc_plr *r, uint32_t obj, const uint8_t **ptr, size_t *len)
 {
     size_t p = obj_pos(r, obj);
@@ -314,6 +340,7 @@ int bc_plr_bytes(const bc_plr *r, uint32_t obj, const uint8_t **ptr, size_t *len
     return 0;
 }
 
+/* INT (1..8 bytes big-endian) or BOOL (as 0/1) into *v. */
 int bc_plr_int(const bc_plr *r, uint32_t obj, int64_t *v)
 {
     size_t p = obj_pos(r, obj);
@@ -332,6 +359,9 @@ int bc_plr_int(const bc_plr *r, uint32_t obj, int64_t *v)
     return 0;
 }
 
+/* Open an array (0xA0) or dict (0xD0): element count, and *refs set to the
+ * first ref. A dict holds count key refs, then count value refs; the whole
+ * ref block must fit in the buffer. */
 static long container(const bc_plr *r, uint32_t obj, uint8_t want, size_t *refs)
 {
     size_t p = obj_pos(r, obj);
@@ -363,6 +393,7 @@ long bc_plr_array_get(const bc_plr *r, uint32_t arr, uint32_t i)
     return (long)v;
 }
 
+/* Linear scan over the keys; dicts from receivers are small, no hashing needed. */
 long bc_plr_dict_get(const bc_plr *r, uint32_t dict, const char *key)
 {
     size_t refs, klen = strlen(key);

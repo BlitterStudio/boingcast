@@ -1,6 +1,10 @@
 /* bc_hash.c - HMAC/HKDF-SHA512 and curve wrappers. SHA-512 itself is
  * bc_sha512.c; the curves come from orlp/ed25519 (zlib), vendored under
- * third_party/ed25519, whose sha512 API is routed to bc_sha512.c. */
+ * third_party/ed25519, whose sha512 API is routed to bc_sha512.c.
+ *
+ * The pairing toolbox: key derivation plus the elliptic curve moves. Each
+ * curve call first knocks on the coprocessor's door and only falls back to
+ * the 68k when nobody answers. Greetz to orlp for the curve code. */
 #include <string.h>
 #include "bc_hash.h"
 #include "bc_crypto_ref.h"
@@ -8,6 +12,8 @@
 #include "../../third_party/ed25519/src/x25519_raw.h"
 
 
+/* HMAC-SHA512 (RFC 2104): keys over the 128-byte block size are hashed
+ * first, then inner pad 0x36, outer pad 0x5c. Every temp gets wiped. */
 void bc_hmac_sha512(const uint8_t *key, size_t key_len,
                     const uint8_t *m, size_t len, uint8_t out[64])
 {
@@ -35,6 +41,8 @@ void bc_hmac_sha512(const uint8_t *key, size_t key_len,
     bc_wipe(inner, sizeof inner);
 }
 
+/* HKDF-SHA512 (RFC 5869): extract PRK = HMAC(salt, ikm), then expand
+ * T(1), T(2), ... until out_len bytes are out. */
 void bc_hkdf_sha512(const char *salt, const char *info,
                     const uint8_t *ikm, size_t ikm_len,
                     uint8_t *out, size_t out_len)
@@ -46,7 +54,8 @@ void bc_hkdf_sha512(const char *salt, const char *info,
     bc_hmac_sha512((const uint8_t *)salt, strlen(salt), ikm, ikm_len, prk);
     while (done < out_len) {
         size_t take;
-        /* T(n) = HMAC(PRK, T(n-1) | info | n); info is short (<= 256) */
+        /* T(n) = HMAC(PRK, T(n-1) | info | n); info is short (<= 256, t is
+         * sized for exactly that) */
         if (tlen)
             memcpy(t, block, 64);
         memcpy(t + tlen, info, info_len);
@@ -62,11 +71,13 @@ void bc_hkdf_sha512(const char *salt, const char *info,
     bc_wipe(block, sizeof block);
 }
 
+/* the curve coprocessor, or NULL for the plain C path */
 static const bc_curve_hw *curve_hw;
 
 void bc_hash_set_curve_hw(const bc_curve_hw *hw) { curve_hw = hw; }
 const bc_curve_hw *bc_hash_curve_hw(void) { return curve_hw; }
 
+/* clamp the scalar (RFC 7748), then scalar times base point */
 void bc_x25519_public(uint8_t pub[32], uint8_t priv[32])
 {
     priv[0] &= 248;
@@ -77,6 +88,7 @@ void bc_x25519_public(uint8_t pub[32], uint8_t priv[32])
     x25519_base(pub, priv);
 }
 
+/* shared secret; an all-zero result means a low-order peer key: refuse it */
 int bc_x25519_shared(uint8_t out[32], const uint8_t priv[32], const uint8_t peer[32])
 {
     uint8_t acc = 0;
@@ -88,6 +100,7 @@ int bc_x25519_shared(uint8_t out[32], const uint8_t priv[32], const uint8_t peer
     return acc ? 0 : -1;
 }
 
+/* the public key for a seed: coprocessor first, else expand it in C */
 void bc_ed25519_public(uint8_t pub[32], const uint8_t seed[32])
 {
     uint8_t priv[64];
@@ -97,6 +110,8 @@ void bc_ed25519_public(uint8_t pub[32], const uint8_t seed[32])
     bc_wipe(priv, sizeof priv);
 }
 
+/* sign with the seed: coprocessor first, else expand the key pair in C,
+ * sign, and wipe the expanded private half */
 void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
                      const uint8_t *m, size_t len)
 {
@@ -108,6 +123,8 @@ void bc_ed25519_sign(uint8_t sig[64], const uint8_t seed[32],
     bc_wipe(priv, sizeof priv);
 }
 
+/* the coprocessor answers 0 (good), 1 (bad) or -1 (could not run); only
+ * the last one sends us down the C path */
 int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
                       const uint8_t *m, size_t len)
 {
@@ -122,7 +139,8 @@ int bc_ed25519_verify(const uint8_t sig[64], const uint8_t pub[32],
 #include "bc_selftest_curves.h"
 
 /* Known-answer test of SHA-512, X25519 and Ed25519, run once at start: a
- * miscompiled build (seen with vbcc -O2 on the 68k) must not produce keys. */
+ * miscompiled build (seen with vbcc -O2 on the 68k) must not produce keys.
+ * Trust, but verify: the compiler too. */
 int bc_hash_selftest(void)
 {
     uint8_t out[64], priv[32];

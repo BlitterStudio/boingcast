@@ -1,8 +1,10 @@
 /* bc_dispatch.h - CPU targets and the table of hot kernels.
  *
- * Every kernel has a C reference and may have variants per target. At start
- * bc_kernels_select() runs each candidate on a known vector, drops wrong
- * ones, times the rest and keeps the fastest.
+ * The hot loops of the streamer, behind function pointers so each machine
+ * gets the code that suits its silicon. Every kernel has a C reference and
+ * may have variants per target. At start bc_kernels_select() runs each
+ * candidate on a known vector, drops wrong ones, times the rest and keeps
+ * the fastest.
  */
 #ifndef BC_DISPATCH_H
 #define BC_DISPATCH_H
@@ -20,7 +22,8 @@ typedef enum bc_target {
     BC_T_COUNT
 } bc_target;
 
-/* A coprocessor for bc_bn_modexp_mont (a PowerPC under WarpOS): table()
+/* A coprocessor for bc_bn_modexp_mont (a PowerPC under WarpOS, the
+ * accelerator card finally earning its keep): table()
  * fills table[i] = base^i for i < 16, run() takes n exponent bytes into
  * acc (four squarings and one product per nibble, as the C loop). */
 typedef struct bc_modexp_hw {
@@ -41,6 +44,7 @@ typedef struct bc_aead_hw {
                 const uint8_t *aad, size_t aad_len, uint8_t *data, size_t len, uint8_t tag[16]);
 } bc_aead_hw;
 
+/* the kernel table: one pointer per hot loop, filled by bc_kernels_select */
 typedef struct bc_kernels {
     /* n 64-byte ChaCha20 keystream blocks from key, 12-byte nonce, counter. */
     void (*chacha20_blocks)(uint8_t *out, const uint32_t key[8],

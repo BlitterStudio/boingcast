@@ -1,7 +1,8 @@
 /* bc_types.h - basic types and byte-order helpers.
  *
  * C99 as vbcc accepts it. Buffers are never cast to wider types: the 68000
- * traps on odd addresses, and the C reference must run there too.
+ * traps on odd addresses, and the C reference must run there too. So every
+ * multi-byte value is assembled byte by byte, the honest way.
  */
 #ifndef BC_TYPES_H
 #define BC_TYPES_H
@@ -13,6 +14,8 @@ typedef int bc_bool;
 #define BC_TRUE  1
 #define BC_FALSE 0
 
+/* Big-endian is the 68k's native tongue and the network's; little-endian
+ * is for ChaCha20 and friends. Read and write both, alignment-agnostic. */
 static uint32_t bc_get_be32(const uint8_t *p)
 {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |

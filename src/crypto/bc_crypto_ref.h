@@ -1,4 +1,7 @@
-/* bc_crypto_ref.h - C reference kernels and the Poly1305 stream state. */
+/* bc_crypto_ref.h - C reference kernels and the Poly1305 stream state.
+ *
+ * The portable baseline every asm and coprocessor kernel must match bit for
+ * bit, plus the small helpers the AEAD layer leans on. */
 #ifndef BC_CRYPTO_REF_H
 #define BC_CRYPTO_REF_H
 
@@ -13,6 +16,8 @@ void bc_poly1305_blocks_c(uint32_t h[5], const uint32_t r[5],
 void bc_poly1305_blocks_n(uint32_t h[5], const uint32_t r[5],
                           const uint8_t *m, size_t n, uint32_t hibit);
 
+/* Poly1305 streaming state: accumulator h, clamped r (both 5 x 26-bit
+ * limbs), the final pad s, and a partial 16-byte block in buf. */
 typedef struct bc_poly1305 {
     const bc_kernels *k;
     uint32_t h[5], r[5], pad[4];
@@ -27,7 +32,7 @@ void bc_poly1305_final(bc_poly1305 *p, uint8_t tag[16]);
 
 /* Compare in constant time; 0 if equal. */
 int bc_ct_compare(const uint8_t *a, const uint8_t *b, size_t n);
-/* Overwrite secrets. */
+/* Overwrite secrets. Leave no key on the stack for the next task to find. */
 void bc_wipe(void *p, size_t n);
 
 #endif

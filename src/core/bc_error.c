@@ -1,4 +1,6 @@
-/* bc_error.c - short English texts for the error codes (logs only). */
+/* bc_error.c - short English texts for the error codes (logs only).
+ * The plain-text scroller for the log; the GUI rolls its own from the
+ * catalogs. Order must match bc_error.h, one line per code. */
 #include "bc_error.h"
 
 static const char *const texts[BC_ERR_COUNT] = {
@@ -19,6 +21,7 @@ static const char *const texts[BC_ERR_COUNT] = {
     "cancelled"
 };
 
+/* Code in, text out; anything off the end of the table is "unknown". */
 const char *bc_error_text(bc_error e)
 {
     if ((unsigned)e >= (unsigned)BC_ERR_COUNT)

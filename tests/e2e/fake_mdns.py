@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Tiny DNS-SD responder for tests: answers any query on --port by unicast
-with PTR, SRV, TXT and A records for one AirPlay 2 receiver ("TestBox" at
-127.0.0.1:--rx-port, transient pairing flags)."""
+"""fake_mdns.py - a pocket-sized DNS-SD responder for the tests.
+
+Answers any query on --port by unicast with PTR, SRV, TXT and A records for
+one AirPlay 2 receiver ("TestBox" at 127.0.0.1:--rx-port, transient pairing
+flags). No multicast, no probing, no conflicts: just the answers."""
 import argparse, socket, struct, time
 
 
+# a DNS name in wire format: length-prefixed labels, zero byte at the end
 def name(n):
     out = b""
     for l in n.split("."):
@@ -12,10 +15,12 @@ def name(n):
     return out + b"\0"
 
 
+# one resource record, class IN with the cache-flush bit (0x8001)
 def rr(owner, typ, rdata, ttl=120):
     return name(owner) + struct.pack(">HHIH", typ, 0x8001, ttl, len(rdata)) + rdata
 
 
+# TXT rdata: each string with its length byte in front
 def txt(items):
     return b"".join(bytes([len(i)]) + i.encode() for i in items)
 
@@ -50,6 +55,7 @@ while time.time() < end:
         q, src = s.recvfrom(2048)
     except socket.timeout:
         continue
+    # shorter than a DNS header, or a response (QR bit): not for us
     if len(q) < 12 or q[2] & 0x80:
         continue
     resp = q[:2] + struct.pack(">HHHHH", 0x8400, 0, len(answers), 0, 0) + b"".join(answers)

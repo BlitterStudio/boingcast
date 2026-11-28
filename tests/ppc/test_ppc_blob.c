@@ -1,7 +1,8 @@
-/* test_ppc_blob.c - runs the generated WarpOS PowerPC block (bc_ppc_blob.c)
- * under qemu-ppc: copied and relocated into executable memory the way the
- * Amiga does it, then compared with the C code built normally: the SRP
- * exponentiation and the X25519 / Ed25519 operations. make test-ppc. */
+/* test_ppc_blob.c - the PowerPC block's proving ground. Runs the generated
+ * WarpOS PowerPC block (bc_ppc_blob.c) under qemu-ppc: copied and relocated
+ * into executable memory the way the Amiga does it, then compared with the C
+ * code built normally: the SRP exponentiation, the X25519 / Ed25519
+ * operations and the ChaCha20-Poly1305 seal. make test-ppc. */
 #define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <string.h>
@@ -19,6 +20,7 @@ struct bc_ppc_job { uint32_t op; uint32_t a[7]; };
 typedef uint32_t (*entry_fn)(struct bc_ppc_job *);
 static entry_fn entry;
 
+/* fill a job (op plus seven arguments) and jump into the block's entry */
 static uint32_t call(uint32_t op, uintptr_t a0, uintptr_t a1, uintptr_t a2, uintptr_t a3,
                      uintptr_t a4, uintptr_t a5, uintptr_t a6)
 {
@@ -27,6 +29,8 @@ static uint32_t call(uint32_t op, uintptr_t a0, uintptr_t a1, uintptr_t a2, uint
     return entry(&j);
 }
 
+/* the modexp hooks the bignum code calls: op 1 builds the table, op 2 runs
+ * the exponent; the block answers 1 when all went well */
 static void hw_table(void *c, uint32_t *t, const uint32_t *b, const uint32_t *o, const uint32_t *m, uint32_t i, size_t nw)
 {
     (void)c;
@@ -55,6 +59,7 @@ int main(void)
     bc_ppc_place(mem + 0x2000, (const uint8_t *)bc_ppc_blob, bc_ppc_blob_len, bc_ppc_relocs, bc_ppc_nrelocs);
     __builtin___clear_cache((char *)mem, (char *)mem + 0x2000 + bc_ppc_blob_len);
     entry = (entry_fn)(void *)(mem + 0x2000);
+    /* op 3 is the hello: the block must answer "Boin" (0x426f696e) */
     if (call(3, 0, 0, 0, 0, 0, 0, 0) != 0x426f696eUL) { printf("FAIL identity\n"); return 1; }
 
     memset(&k, 0, sizeof k);

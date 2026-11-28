@@ -1,4 +1,8 @@
-/* bc_alac.c - uncompressed ALAC frames, C reference.
+/* bc_alac.c - uncompressed ALAC frames, C reference plus the fast path.
+ *
+ * "Apple Lossless" with the lossless part switched off: raw PCM wrapped in
+ * the thinnest ALAC envelope the receiver will swallow. No predictor, no
+ * Rice coder, no cycles wasted on compression.
  *
  * Bit layout (MSB first), as airplay2-sender-cpp writes it:
  *   3 bits element type 1 (channel pair), 4 bits 0, 12 bits 0,
@@ -7,6 +11,7 @@
  */
 #include "bc_alac.h"
 
+/* the humble bit writer: MSB first, flushes whole bytes as soon as it can */
 typedef struct bitw {
     uint8_t *p;
     uint32_t acc;   /* pending bits, right aligned; never more than 23 */
@@ -23,6 +28,9 @@ static void put(bitw *w, uint32_t value, int bits)
     }
 }
 
+/* The reference packer: one put() per field, slow, obvious, and the
+ * yardstick the fast kernel is measured against. Header, 352 stereo frames,
+ * END tag, pad to a byte. Returns the bytes written. */
 size_t bc_alac_pack_c(uint8_t *out, const int16_t *frames)
 {
     bitw w;
@@ -45,6 +53,8 @@ size_t bc_alac_pack_c(uint8_t *out, const int16_t *frames)
     return (size_t)(w.p - out);
 }
 
+/* Digital silence detector: OR every sample together, one compare at the
+ * end. No early exit, no branch in the loop, just a straight run. */
 bc_bool bc_audio_is_silent(const int16_t *frames, size_t count)
 {
     uint16_t any = 0;
@@ -55,9 +65,10 @@ bc_bool bc_audio_is_silent(const int16_t *frames, size_t count)
     return any == 0;
 }
 
-/* Fast version: the 23-bit header leaves the samples 7 bits off byte
- * alignment, so each 16-bit sample is shifted into a 32-bit accumulator
- * that always holds 7 pending bits before the next sample. No per-bit loop. */
+/* Fast version, and this is where the magic happens: the 23-bit header
+ * leaves the samples 7 bits off byte alignment, so each 16-bit sample is
+ * shifted into a 32-bit accumulator that always holds 7 pending bits before
+ * the next sample. Two bytes out per sample, no per-bit loop. */
 size_t bc_alac_pack_fast(uint8_t *out, const int16_t *frames)
 {
     uint8_t *p = out;
@@ -75,7 +86,7 @@ size_t bc_alac_pack_fast(uint8_t *out, const int16_t *frames)
         p += 2;
         acc &= 0x7F;                                   /* 7 bits stay */
     }
-    acc = (acc << 3) | 7;                              /* END tag: 10 bits */
+    acc = (acc << 3) | 7;                              /* END tag: 10 bits, roll credits */
     p[0] = (uint8_t)(acc >> 2);
     p[1] = (uint8_t)(acc << 6);
     return (size_t)(p + 2 - out);

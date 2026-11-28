@@ -2,7 +2,9 @@
  *
  * The core owns no socket. It calls these functions; the host reports what
  * happened through bc_sender_on_tcp_connected(), _on_tcp_data(), etc.
- * Mirrors RaopIo of airplay2-sender-cpp.
+ * Pure state machine on this side, bsdsocket.library on the other, and a
+ * clean function-pointer table in between. Mirrors RaopIo of
+ * airplay2-sender-cpp.
  */
 #ifndef BC_IO_H
 #define BC_IO_H

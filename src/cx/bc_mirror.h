@@ -1,5 +1,6 @@
 /* bc_mirror.h - mirror mode: also play the streamed mix on the Amiga, on an
- * AHI unit or directly on an AmiGUS card, with an adjustable delay. */
+ * AHI unit or directly on an AmiGUS card, with an adjustable delay. Two
+ * outputs, one beat: the receiver over the air and the Amiga's own DAC. */
 #ifndef BC_MIRROR_H
 #define BC_MIRROR_H
 
@@ -10,7 +11,7 @@ typedef struct bc_mirror bc_mirror;
 
 /* output: an ahi.device unit (0-3) set to the local card, or BC_MIRROR_AMIGUS */
 #define BC_MIRROR_AMIGUS 4
-/* the fine tuning, in ms */
+/* the fine tuning range, in ms */
 #define BC_MIRROR_OFFSET_MIN (-500)
 #define BC_MIRROR_OFFSET_MAX 1000
 
@@ -26,8 +27,9 @@ void bc_mirror_set_offset(bc_mirror *m, int offset_ms);
 bc_ring *bc_mirror_ring(bc_mirror *m);
 /* Signal to wait for (AHI); 0 for the AmiGUS, which runs on its interrupt. */
 ULONG bc_mirror_signal(bc_mirror *m);
-/* Start once filled, refill finished requests. */
+/* Start once filled, refill finished requests (AHI; a no-op for the AmiGUS). */
 void bc_mirror_poll(bc_mirror *m);
+/* The drift counters: frames dropped, frames repeated, blocks that ran dry. */
 void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG *underruns);
 
 #endif

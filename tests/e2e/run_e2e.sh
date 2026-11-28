@@ -1,6 +1,7 @@
 #!/bin/sh
-# End-to-end over real sockets: boingcast-pc plays a WAV to the Python fake
-# receiver, which records what it decodes; the PCM must match bit for bit.
+# run_e2e.sh - the full show, end-to-end over real sockets: boingcast-pc
+# plays a WAV to the Python fake receiver, which records what it decodes; the
+# PCM must match bit for bit. Close enough is not good enough.
 #   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone asleep cast)
 # lossy: every 10th audio send fails in the host; the CLI must report them.
 # slow: audio sends are held to ~80/s (125 needed); the CLI must give up with
@@ -17,6 +18,7 @@ for m in $MODES; do
     if [ "$m" = cast ]; then
         # Google Cast: TLS + CASTV2 to a fake receiver, which fetches the
         # HTTP stream and the cover; the PCM must match the WAV bit for bit
+        # (after the silent lead-in)
         openssl req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 1 -subj /CN=fake 2>/dev/null
         python3 -I "$HERE/fake_cast.py" --port $PORT --cert "$DIR/c.pem" --key "$DIR/k.pem" --out "$DIR/cast.pcm" --seconds 3 > "$DIR/cast.log" 2>&1 &
         RX=$!
@@ -36,6 +38,7 @@ print("cast: ok (%d bytes, %d frames of leading silence)" % (n, i // 4))
 PY
         continue
     fi
+    # all the torture modes run against an AirPlay 2 transient receiver
     case $m in byname|lossy|slow|gone|asleep) RXMODE=transient ;; *) RXMODE=$m ;; esac
     GONE=""; [ "$m" = gone ] && GONE="--gone-after 2 --timeout 40"
     [ "$m" = asleep ] && GONE="--asleep-after 7 --timeout 40"
@@ -55,7 +58,8 @@ PY
     elif [ "$m" = slow ]; then
         BOINGCAST_SLOW_AUDIO_US=12000 BOINGCAST_STORE="$DIR/store" "$BIN" --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
     elif [ "$m" = gone ] || [ "$m" = asleep ]; then
-        # the receiver stops answering 2 s into a 30 s file (an Apple TV gone to sleep)
+        # the receiver stops answering 2 s into a 30 s file (an Apple TV gone to sleep;
+        # asleep: timing requests stop after 7 s); the CLI must notice well before the end
         python3 -I "$HERE/make_wav.py" "$DIR/long.wav" "$DIR/long.pcm" 30
         T0=$(date +%s)
         BOINGCAST_STORE="$DIR/store" "$BIN" --port $PORT 127.0.0.1 "$DIR/long.wav" > "$DIR/$m.cli" 2>&1 || true
@@ -68,6 +72,7 @@ PY
         BOINGCAST_STORE="$DIR/store" "$BIN" $ARGS --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/$m.cli" 2>&1 || true
     fi
     wait $RX || true
+    # the verdicts: special modes check the CLI's words, the rest the PCM
     if [ "$m" = slow ]; then
         grep -q "too slow for the stream (Only [0-9]* of [0-9]* KB/s got through.)" "$DIR/$m.cli" || { echo "slow: no too-slow message"; cat "$DIR/$m.cli"; exit 1; }
         echo "slow: ok ($(grep -o 'about [0-9]* of [0-9]* KB/s' "$DIR/$m.cli"))"

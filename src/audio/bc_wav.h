@@ -1,4 +1,7 @@
-/* bc_wav.h - minimal RIFF/WAVE reader: 16-bit PCM, mono or stereo. */
+/* bc_wav.h - minimal RIFF/WAVE reader: 16-bit PCM, mono or stereo.
+ *
+ * Just enough RIFF to feed a WAV file into the streamer; anything fancier
+ * gets a polite error string instead of noise. */
 #ifndef BC_WAV_H
 #define BC_WAV_H
 

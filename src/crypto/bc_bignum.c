@@ -1,9 +1,17 @@
-/* bc_bignum.c - limb arithmetic and Montgomery exponentiation (C reference). */
+/* bc_bignum.c - limb arithmetic and Montgomery exponentiation (C reference).
+ *
+ * 3072-bit numbers on a machine built for 16-bit samples: SRP-6a wants a
+ * full-size modexp, and this is where a 68k sweats for it. The heavy
+ * lifting sits in mont_mul, so the dispatcher can swap in asm or a
+ * coprocessor while the rest of this file stays plain C. */
 #include <string.h>
 #include "bc_bignum.h"
 
 #define BC_BN_HW_STEP 8   /* exponent bytes per coprocessor call */
 
+/* Montgomery multiplication, word-serial (CIOS style): for each word of b,
+ * multiply-accumulate a, then fold in q*m so the low word drops out and the
+ * whole thing shifts down one limb. Ends with one conditional subtract. */
 void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
                    const uint32_t *m, uint32_t m0inv, size_t nw)
 {
@@ -36,12 +44,13 @@ void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
         t[nw - 1] = (uint32_t)s;
         t[nw] = t[nw + 1] + (uint32_t)(s >> 32);
     }
-    /* t < 2m: subtract m once if t >= m */
+    /* t < 2m: subtract m once if t >= m, and we are home */
     if (t[nw] || bc_bn_cmp(t, m, nw) >= 0)
         bc_bn_sub(t, m, nw);
     memcpy(out, t, nw * 4);
 }
 
+/* big-endian bytes into little-endian limbs; extra high bytes are cut off */
 void bc_bn_from_be(uint32_t *x, size_t nw, const uint8_t *b, size_t len)
 {
     size_t i;
@@ -110,6 +119,7 @@ uint32_t bc_bn_add(uint32_t *a, const uint32_t *b, size_t nw)
     return (uint32_t)c;
 }
 
+/* schoolbook multiply, nothing clever: the SRP exponent u * x is small */
 void bc_bn_mul(uint32_t *out, const uint32_t *a, size_t na,
                const uint32_t *b, size_t nb)
 {
@@ -132,6 +142,9 @@ void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *bas
                        uint32_t m0inv, const uint32_t *one_m, size_t nw,
                        uint32_t *table, bc_bn_progress progress, void *pctx)
 {
+    /* Modexp with a fixed 4-bit window: four squarings and one table
+     * multiply per nibble, MSB first. A coprocessor, if present, builds the
+     * table itself and runs BC_BN_HW_STEP exponent bytes per call. */
     uint32_t acc[BC_BN_MAXW];
     size_t i;
     int half, s;
@@ -150,7 +163,7 @@ void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *bas
         return;
     }
     /* table[i] = base^i, fixed 4-bit window: the same work for every
-     * exponent of the same length. */
+     * exponent of the same length, no key bits leaking through timing. */
     memcpy(table, one_m, nw * 4);
     memcpy(table + nw, base_m, nw * 4);
     for (i = 2; i < 16; i++)

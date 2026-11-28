@@ -1,4 +1,7 @@
-/* bc_cli.c - play a WAV file to one receiver. */
+/* bc_cli.c - play a WAV file to one receiver. The no-frills Shell player:
+ * parse nothing (main() did that), find the receiver, pair, stream, and
+ * print a progress line now and then so the user knows the beam is still
+ * running. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +14,7 @@
 
 
 
+/* What LIST prints in the last column: the receiver's flavour of pairing. */
 static const char *kind_of(const bc_mdns_receiver *r)
 {
     switch (r->auth) {
@@ -24,6 +28,7 @@ static const char *kind_of(const bc_mdns_receiver *r)
     }
 }
 
+/* ASCII case-insensitive equality: "kitchen" finds "Kitchen". */
 static int ieq(const char *a, const char *b)
 {
     while (*a && *b) {
@@ -35,6 +40,8 @@ static int ieq(const char *a, const char *b)
     return *a == *b;
 }
 
+/* Digits and exactly three dots: good enough to tell a dotted quad from a
+ * receiver name. */
 static bc_bool is_ip(const char *s)
 {
     int dots = 0;
@@ -52,6 +59,8 @@ typedef struct cli {
     bc_error err;
 } cli;
 
+/* Engine callbacks: flag the PIN request, print pairing progress in 25 %
+ * steps, remember why it failed. */
 static void on_pin(void *c) { ((cli *)c)->want_pin = BC_TRUE; }
 static void on_progress(void *c, int pct)
 {
@@ -69,6 +78,8 @@ static void on_failed(void *c, bc_error e, const char *d)
     strncpy(x->detail, d ? d : "", sizeof x->detail - 1);
 }
 
+/* LIST: browse, then one line per receiver (name, address:port, model,
+ * kind) and a tally with how the browse got its answers. */
 static int do_list(bc_host *h, bc_engine *eng, const bc_cli_opts *o)
 {
     static bc_mdns_receiver rs[16];
@@ -87,6 +98,10 @@ static int do_list(bc_host *h, bc_engine *eng, const bc_cli_opts *o)
     return 0;
 }
 
+/* The main act: open the engine, load the WAV, work out address, port and
+ * pairing (mDNS beats defaults unless the user said otherwise), connect and
+ * spin the poll loop in 10 ms slices until the WAV is done, the user stops
+ * us, pairing fails or the receiver hangs up. */
 int bc_cli_run(bc_host *h, const bc_cli_opts *o)
 {
     bc_engine_events ev;

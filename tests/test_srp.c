@@ -1,4 +1,6 @@
-/* test_srp.c - Montgomery multiply and the SRP-6a client against Python. */
+/* test_srp.c - the heavy lifting of pairing: Montgomery multiply (3072 bits,
+ * 96 words) and the SRP-6a client against Python. The 68020 asm variant gets
+ * the same treatment on the Amiga. */
 #include <stdlib.h>
 #include "bc_test.h"
 #include "../src/crypto/bc_srp.h"
@@ -7,6 +9,7 @@
 
 #define N(a) (int)(sizeof(a) / sizeof((a)[0]))
 
+/* counts progress callbacks, so we know the long exponentiation reports in */
 static size_t calls;
 static void progress(void *ctx, size_t done, size_t total)
 {
@@ -18,6 +21,7 @@ static void progress(void *ctx, size_t done, size_t total)
 void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
 #endif
 
+/* one Montgomery multiply against the vectors, also with out aliasing a */
 static int mont_variant_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
 {
     static uint32_t out[96], alias[96];

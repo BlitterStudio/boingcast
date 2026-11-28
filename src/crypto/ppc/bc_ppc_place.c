@@ -1,7 +1,10 @@
 /* bc_ppc_place.c - copy the PowerPC block and apply its relocations; plain
  * C, shared by the 68k loader and the qemu-ppc test. A relocation's value
  * is stored, not read from the block: an ADDR16_HA field alone does not
- * give back the address it was made from. */
+ * give back the address it was made from.
+ *
+ * A linker's last step, in twenty lines: copy the bytes, then poke the
+ * load address into every spot the table names, big-endian. */
 #include "bc_ppc_blob.h"
 
 void bc_ppc_place(uint8_t *mem, const uint8_t *blob, unsigned long len,
@@ -11,6 +14,8 @@ void bc_ppc_place(uint8_t *mem, const uint8_t *blob, unsigned long len,
     unsigned long i;
     for (i = 0; i < len; i++)
         mem[i] = blob[i];
+    /* ADDR32 writes 4 bytes, the ADDR16 types 2 (HA rounds for the signed
+     * low half that follows it); unknown types are skipped */
     for (i = 0; i < nrel; i++) {
         uint32_t type = rel[i][0] >> 24, off = rel[i][0] & 0xffffffUL;
         uint32_t v = rel[i][1] + base;

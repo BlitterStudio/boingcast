@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The BoingCast icon: pixel art set pixel by pixel at 48x48, with fixed
-palette ramps, a one-pixel outline and ordered dithering (no smoothing).
+"""icon_art.py - the BoingCast icon, old-school: pixel art set pixel by pixel
+at 48x48, with fixed palette ramps, a one-pixel outline and ordered dithering
+(no smoothing, no anti-aliasing, every pixel placed on purpose).
   ball   a checkered ball sending rings to the upper right
   mast   a broadcast mast with a ball on top and rings
   desk   an Amiga-style computer whose screen sends rings out
@@ -10,6 +11,7 @@ from PIL import Image
 
 N = 48
 OUT = (22, 20, 36)          # outline
+# the classic 4x4 Bayer matrix for ordered dithering
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 # ramps, dark to light
@@ -21,6 +23,7 @@ GREY = [(52, 54, 66), (84, 88, 104), (124, 128, 146), (170, 174, 190), (214, 216
 GREEN = [(20, 60, 40), (30, 110, 70), (60, 170, 100), (130, 220, 150), (210, 250, 220)]
 
 
+# a 48x48 canvas of colours (None = transparent)
 class Pix:
     def __init__(self):
         self.p = [[None] * N for _ in range(N)]
@@ -62,6 +65,7 @@ def shade(ramp, v, x, y):
     return ramp[min(len(ramp) - 1, i + (1 if f > t else 0))]
 
 
+# Lambert lighting from the upper left, slightly towards the viewer
 def light(nx, ny, nz):
     lx, ly, lz = -0.5, -0.62, 0.6
     l = math.sqrt(lx * lx + ly * ly + lz * lz)
@@ -69,7 +73,8 @@ def light(nx, ny, nz):
 
 
 def ball(pix, cx, cy, r, ramps=(BLUE, WHITE), rot=0.35, tilt=0.38, squares=8):
-    """a lit sphere with a checker pattern; squares around the equator"""
+    """a lit sphere with a checker pattern; squares around the equator. The
+    Boing ball's spirit: longitude/latitude cells, tilted and turned."""
     mask = set()
     for y in range(N):
         for x in range(N):
@@ -119,6 +124,7 @@ def rings(pix, cx, cy, radii, a0, a1, width=2, ramp=ORANGE):
     return mask
 
 
+# a translucent elliptic drop shadow: solid in the middle, checkered at the edge
 def shadow(pix, cx, cy, rx, ry):
     for y in range(N):
         for x in range(N):
@@ -128,6 +134,7 @@ def shadow(pix, cx, cy, rx, ry):
                 pix.set(x, y, (0, 0, 0, 90))
 
 
+# Bresenham, the way the blitter would draw it
 def line(pix, x0, y0, x1, y1, c, mask=None):
     dx, dy = abs(x1 - x0), -abs(y1 - y0)
     sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
@@ -147,6 +154,7 @@ def line(pix, x0, y0, x1, y1, c, mask=None):
             y0 += sy
 
 
+# a bevelled box: light top/left edge, dark bottom/right, shaded inside
 def box(pix, x0, y0, x1, y1, ramp, mask):
     for y in range(y0, y1 + 1):
         for x in range(x0, x1 + 1):
@@ -170,6 +178,7 @@ def v_ball(selected=False):
     return p.image()
 
 
+# a lattice mast, the ball on top, rings to both sides
 def v_mast():
     p = Pix()
     shadow(p, 20, 45, 12, 2.2)
@@ -199,6 +208,7 @@ def v_mast():
     return p.image()
 
 
+# the desk computer: beige box, blue screen with a green wave, keyboard
 def v_desk():
     p = Pix()
     shadow(p, 22, 45, 20, 2.2)

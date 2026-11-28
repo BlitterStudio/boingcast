@@ -1,6 +1,7 @@
-/* test_mirror.c - mirror mode's timing (bc_mirror_core): the start delay,
- * the fine tuning heard at once, drift correction and starting over. The
- * frames are numbered, so every delay can be counted exactly. */
+/* test_mirror.c - mirror mode's timing (bc_mirror_core) on the test bench:
+ * the start delay, the fine tuning heard at once, drift correction and
+ * starting over. The frames are numbered, so every delay can be counted
+ * exactly, frame by frame, like counting rasterlines. */
 #include "bc_test.h"
 #include "../src/audio/bc_mirror_core.h"
 
@@ -9,6 +10,7 @@ static uint32_t store[CAP];
 static uint32_t out[4096];
 static uint32_t next_in;              /* the number of the next frame fed */
 
+/* push n numbered frames into the ring, in chunks of up to 512 */
 static void feed(bc_mirror_core *c, uint32_t n)
 {
     uint32_t buf[512];
@@ -33,6 +35,7 @@ static uint32_t run_until_sound(bc_mirror_core *c, uint32_t block)
     return fed_at_start;
 }
 
+/* the targets at start: 66150 frames = 1.5 s at 44.1 kHz, less the output's buffer */
 static void test_delays(void)
 {
     bc_mirror_core c;
@@ -63,6 +66,7 @@ static void test_delays(void)
     BC_CHECK(c.target == 66150UL - 22050 - 3307);
 }
 
+/* offset changes while playing: +100 ms inserts silence, back to 0 skips */
 static void test_fine_tuning(void)
 {
     bc_mirror_core c;
@@ -97,6 +101,7 @@ static void test_fine_tuning(void)
     BC_CHECK(c.target == 66150UL - 3307);
 }
 
+/* 1000 ppm clock drift both ways: the fill must stay in its window */
 static void test_drift(void)
 {
     bc_mirror_core c;
@@ -129,6 +134,7 @@ static void test_drift(void)
     BC_CHECK(c.underruns == 0);
 }
 
+/* the feed stops and comes back: underrun, silence, then a clean restart */
 static void test_start_over(void)
 {
     bc_mirror_core c;

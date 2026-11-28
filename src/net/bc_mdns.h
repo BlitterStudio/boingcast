@@ -2,7 +2,11 @@
  * catalog that merges _raop._tcp and _airplay._tcp announcements into
  * receivers, and the pairing classification from their TXT flags.
  * C99 port of airplay2-sender-cpp's raop_mdns (codec, catalog, classify);
- * the socket side lives in the host. Fixed-size tables, no allocation. */
+ * the socket side lives in the host. Fixed-size tables, no allocation.
+ *
+ * Shout into the multicast void, collect who answers, and stitch the
+ * scattered PTR, SRV, TXT and A records back into receivers you can
+ * actually click on. No allocation means nothing to fragment. */
 #ifndef BC_MDNS_H
 #define BC_MDNS_H
 
@@ -60,6 +64,7 @@ int bc_mdns_parse(const uint8_t *m, size_t len,
 long bc_mdns_txt_get(const uint8_t *txt, size_t len, const char *key,
                      char *out, size_t cap);
 
+/* one receiver as the UI sees it: everything the catalog knew, merged */
 typedef struct bc_mdns_receiver {
     char name[BC_MDNS_LABEL_MAX];           /* friendly name */
     char device_id[BC_MDNS_LABEL_MAX];
@@ -83,6 +88,7 @@ uint32_t bc_mdns_parse_hex(const char *v);
 /* Sets airplay2 and auth from features, flags, password and model. */
 void bc_mdns_classify(bc_mdns_receiver *r);
 
+/* one service instance as announced (PTR + SRV + TXT) */
 typedef struct bc_mdns_service {
     bc_bool used, have_srv;
     char key[BC_MDNS_NAME_MAX];             /* lowercase instance name */
@@ -93,6 +99,7 @@ typedef struct bc_mdns_service {
     size_t txt_len;
 } bc_mdns_service;
 
+/* everything heard so far: three service tables and the A records */
 typedef struct bc_mdns_catalog {
     bc_mdns_service raop[BC_MDNS_SERVICES], airplay[BC_MDNS_SERVICES], cast[BC_MDNS_SERVICES];
     struct { char name[BC_MDNS_NAME_MAX]; uint32_t ip; } hosts[BC_MDNS_HOSTS];

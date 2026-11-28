@@ -1,8 +1,12 @@
 /* bc_sha256.c - SHA-256 (FIPS 180-4), HMAC-SHA256 (RFC 2104) and the
- * TLS 1.2 PRF (RFC 5246 5), for the Google Cast channel. 32-bit words only. */
+ * TLS 1.2 PRF (RFC 5246 5), for the Google Cast channel. 32-bit words only.
+ *
+ * SHA-256 is the 68k's favourite hash: native 32-bit words, no 64-bit
+ * library calls, just rotates and adds all the way down. */
 #include <string.h>
 #include "bc_sha256.h"
 
+/* the 64 round constants (cube roots of the first 64 primes) */
 static const uint32_t K[64] = {
     0x428a2f98UL,0x71374491UL,0xb5c0fbcfUL,0xe9b5dba5UL,0x3956c25bUL,0x59f111f1UL,0x923f82a4UL,0xab1c5ed5UL,
     0xd807aa98UL,0x12835b01UL,0x243185beUL,0x550c7dc3UL,0x72be5d74UL,0x80deb1feUL,0x9bdc06a7UL,0xc19bf174UL,
@@ -16,6 +20,7 @@ static const uint32_t K[64] = {
 
 #define ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
+/* one 64-byte block: expand the schedule to 64 words, run 64 rounds */
 static void compress(uint32_t st[8], const uint8_t *p)
 {
     uint32_t w[64], a, b, c, d, e, f, g, h;
@@ -44,6 +49,7 @@ void bc_sha256_init(bc_sha256_ctx *c)
     c->used = 0;
 }
 
+/* buffer up to 64 bytes, compress each full block */
 void bc_sha256_update(bc_sha256_ctx *c, const uint8_t *m, size_t len)
 {
     c->len += (uint32_t)len;
@@ -58,6 +64,7 @@ void bc_sha256_update(bc_sha256_ctx *c, const uint8_t *m, size_t len)
     }
 }
 
+/* 0x80, zero pad to 56, the 64-bit big-endian bit length, last compress */
 void bc_sha256_final(bc_sha256_ctx *c, uint8_t out[32])
 {
     uint32_t bits_hi = c->len >> 29, bits_lo = c->len << 3;
@@ -83,7 +90,8 @@ void bc_sha256(const uint8_t *m, size_t len, uint8_t out[32])
     bc_sha256_final(&c, out);
 }
 
-/* HMAC over the concatenation of up to three parts */
+/* HMAC over the concatenation of up to three parts: the PRF glues label
+ * and seed without a copy */
 static void hmac3(const uint8_t *key, size_t key_len, const uint8_t *a, size_t al,
                   const uint8_t *b, size_t bl, const uint8_t *d, size_t dl, uint8_t out[32])
 {
@@ -112,6 +120,8 @@ void bc_hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *m, size_t
     hmac3(key, key_len, m, len, NULL, 0, NULL, 0, out);
 }
 
+/* P_SHA256: A(0) = label | seed, A(i) = HMAC(secret, A(i-1)), output
+ * blocks HMAC(secret, A(i) | label | seed) until out_len is filled */
 void bc_tls_prf(const uint8_t *secret, size_t slen, const char *label,
                 const uint8_t *seed, size_t seed_len, uint8_t *out, size_t out_len)
 {

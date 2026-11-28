@@ -1,5 +1,8 @@
-/* bc_cx.c - BoingCast as a commodity: broker (Exchange: show, hide,
- * enable, disable, quit), hotkey, and the ARexx port BOINGCAST.
+/* bc_cx.c - BoingCast as a commodity, the resident that lives quietly in
+ * the background until you call it: broker (Exchange: show, hide, enable,
+ * disable, quit), hotkey, and the ARexx port BOINGCAST for the scripters.
+ * One main loop juggles commodity messages, ARexx, the GUI, the mirror and
+ * the engine without ever blocking on any of them.
  *
  * ARexx commands (result in RESULT when OPTIONS RESULTS is on):
  *   LIST                  receivers found on the network, one per line
@@ -60,11 +63,15 @@ struct IntuitionBase *IntuitionBase;
 
 #define MAX_MANUAL 8
 
+/* A receiver added by hand, for networks where mDNS stays silent. kind:
+ * 0 PIN, 1 transient, 2 none, 4 Google Cast, anything else password (see
+ * merge_manual()). */
 typedef struct manual {
     char name[64], addr[64];
     int port, kind;
 } manual;
 
+/* Everything the commodity knows, in one static block. */
 typedef struct cx {
     bc_host *h;
     bc_engine *eng;
@@ -94,6 +101,7 @@ typedef struct cx {
     char result[1024];
 } cx;
 
+/* Engine error code to the catalog string that explains it. */
 static int error_msg(bc_error e)
 {
     switch (e) {
@@ -112,6 +120,9 @@ static int error_msg(bc_error e)
     }
 }
 
+/* ---- engine callbacks: route PIN requests, pairing progress and failures
+ * to the GUI (or, without one, to the ARexx side). Network-ish failures
+ * (timeout, connect, closed) get a requester with a Retry button. */
 static void on_pin(void *c)
 {
     cx *x = (cx *)c;
@@ -136,7 +147,8 @@ static void on_failed(void *c, bc_error e, const char *d)
     }
 }
 
-/* Manual receivers: ENVARC:BoingCast/receivers, "name\taddr\tport\tkind" lines. */
+/* Manual receivers: ENVARC:BoingCast/receivers, "name\taddr\tport\tkind" lines.
+ * At most MAX_MANUAL; lines without all four fields are skipped. */
 static void load_manual(cx *x)
 {
     const bc_env *env = bc_host_env(x->h);
@@ -163,6 +175,8 @@ static void load_manual(cx *x)
     }
 }
 
+/* One setting is one small file in the store; load_setting() strips the
+ * trailing newline a hand edit may have left. */
 static void save_setting(cx *x, const char *name, const char *value)
 {
     const bc_env *env = bc_host_env(x->h);
@@ -186,6 +200,7 @@ static void creds_name(char *out, const char *dir, uint32_t ip)
             (unsigned long)((ip >> 8) & 255), (unsigned long)(ip & 255));
 }
 
+/* Only ENVARC: is asked: a Lock() is enough, the file is not read. */
 static bc_bool has_creds(uint32_t ip)
 {
     char p[80];
@@ -197,6 +212,7 @@ static bc_bool has_creds(uint32_t ip)
     return BC_FALSE;
 }
 
+/* Unpair one receiver: delete its file in ENV: and ENVARC:. */
 static void forget_creds(uint32_t ip)
 {
     char p[80];
@@ -206,6 +222,8 @@ static void forget_creds(uint32_t ip)
     DeleteFile((STRPTR)p);
 }
 
+/* Unpair everything: every creds-#? in ENV: and ENVARC: (up to 16 per
+ * directory per call). */
 static void forget_all_creds(void)
 {
     static const char *dirs[2] = { "ENV:BoingCast/creds-#?", "ENVARC:BoingCast/creds-#?" };
@@ -237,6 +255,7 @@ static void refresh_paired(cx *x)
     for (i = 0; i < x->nrs && i < 16; i++) x->paired[i] = has_creds(x->rs[i].ip);
 }
 
+/* Write the manual list back in load_manual()'s format. */
 static void save_manual(cx *x)
 {
     const bc_env *env = bc_host_env(x->h);
@@ -248,7 +267,8 @@ static void save_manual(cx *x)
     env->store_put(env->ctx, "receivers", (const uint8_t *)buf, n);
 }
 
-/* Add the manual receivers to the list (those not found by mDNS). */
+/* Add the manual receivers to the list (those not found by mDNS, matched
+ * by name), skipping any whose address will not resolve. */
 static void merge_manual(cx *x)
 {
     int i, j;
@@ -271,6 +291,7 @@ static void merge_manual(cx *x)
     }
 }
 
+/* ASCII case-insensitive compare: ARexx users SHOUT, receivers do not. */
 static int ieq(const char *a, const char *b)
 {
     while (*a && *b) {
@@ -282,6 +303,8 @@ static int ieq(const char *a, const char *b)
     return *a == *b;
 }
 
+/* The engine and its buffers are only built when needed (see the header):
+ * bring it up on demand, with the remembered volume. */
 static bc_bool engine_up(cx *x)
 {
     bc_engine_events ev;
@@ -296,6 +319,7 @@ static bc_bool engine_up(cx *x)
     return x->eng != NULL;
 }
 
+/* Unhook the mirror ring from the driver first, then close the output. */
 static void mirror_down(cx *x)
 {
     if (x->mirror) {
@@ -305,7 +329,8 @@ static void mirror_down(cx *x)
     }
 }
 
-/* the mirror runs while streaming and switched on */
+/* the mirror runs while streaming and switched on; an output that failed
+ * to open is not retried until the wish goes away and comes back */
 static void mirror_check(cx *x)
 {
     bc_bool want = x->mirror_on && x->local_unit >= 0 && x->eng &&
@@ -320,6 +345,7 @@ static void mirror_check(cx *x)
     if (!want) x->mirror_failed = BC_FALSE;
 }
 
+/* Mirror first, then the engine: give the memory back while idle. */
 static void engine_down(cx *x)
 {
     mirror_down(x);
@@ -329,6 +355,8 @@ static void engine_down(cx *x)
     }
 }
 
+/* LIST: browse, add the manual ones, names one per line into x->result.
+ * The engine goes back down if it was only woken up for this. */
 static int do_list(cx *x)
 {
     char how[48];
@@ -353,6 +381,10 @@ static int do_list(cx *x)
     return 0;
 }
 
+/* CONNECT: find who by name in the list, else browse and look again, else
+ * treat it as an address (of a listed receiver, or a bare one: then
+ * AirPlay 2 transient on port 7000 and added to the list). Remembered as
+ * "last" for autoconnect. 10 when nothing matches. */
 static int do_connect(cx *x, const char *who)
 {
     bc_receiver r;
@@ -410,7 +442,8 @@ static int do_connect(cx *x, const char *who)
     return 0;
 }
 
-/* One ARexx command. Returns the rc; x->result holds a result string. */
+/* One ARexx command. Returns the rc; x->result holds a result string.
+ * Verb first, then the rest as one argument (one pair of quotes stripped). */
 static void gui_info(cx *x);
 static void settings_text(const bc_settings *st, char *out);
 
@@ -551,6 +584,8 @@ static int command(cx *x, char *line)
     return 10;
 }
 
+/* Drain the ARexx port: run each command, hand back rc in Result1 and,
+ * when the caller asked for it (OPTIONS RESULTS), the result string. */
 static void handle_rexx(cx *x)
 {
     struct RexxMsg *rm;
@@ -571,6 +606,9 @@ static void handle_rexx(cx *x)
     }
 }
 
+/* Gather everything the windows show into one bc_gui_info and push it to
+ * the GUI: state, list, pairings, mirror mode, statistics, the kernel line
+ * for the About page and what is playing. */
 static void gui_info(cx *x)
 {
     bc_gui_info in;
@@ -635,11 +673,13 @@ static void settings_text(const bc_settings *st, char *out)
             st->local_sync ? 1 : 0, st->local_offset);
 }
 
+/* Keep the mirror delay inside BC_MIRROR_OFFSET_MIN..MAX. */
 static int clamp_offset(int ms)
 {
     return ms < BC_MIRROR_OFFSET_MIN ? BC_MIRROR_OFFSET_MIN : ms > BC_MIRROR_OFFSET_MAX ? BC_MIRROR_OFFSET_MAX : ms;
 }
 
+/* Read settings_text()'s format back; unknown keys are ignored. */
 static void settings_parse(bc_settings *st, char *text)
 {
     char *line, *p;
@@ -660,6 +700,7 @@ static void settings_parse(bc_settings *st, char *text)
     }
 }
 
+/* Swap the hotkey filter for a new one; a bad description changes nothing. */
 static void set_hotkey(cx *x, const char *key)
 {
     CxObj *hk;
@@ -673,6 +714,9 @@ static void set_hotkey(cx *x, const char *key)
     x->hotkey[sizeof x->hotkey - 1] = 0;
 }
 
+/* Use (save = false) or Save from the settings window: touch only what
+ * changed. A new mirror unit or sync mode reopens the mirror; otherwise
+ * just the delay moves. */
 static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
 {
     bc_settings old = x->set;
@@ -699,6 +743,7 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
     }
 }
 
+/* The switchboard: one GUI action at a time, then refresh the windows. */
 static void gui_action(cx *x, const bc_gui_action *a)
 {
     x->paired_dirty = BC_TRUE;
@@ -807,6 +852,8 @@ static void gui_action(cx *x, const bc_gui_action *a)
     gui_info(x);
 }
 
+/* Hotkey or Exchange "Show": the main window, or without a GUI a plain
+ * EasyRequest with the status and a Stop button. */
 static void show(cx *x)
 {
     if (x->gui) { gui_info(x); bc_gui_popup(x->gui); return; }
@@ -831,6 +878,8 @@ static void show(cx *x)
     }
 }
 
+/* Drain the broker port: the hotkey and Exchange's commands. Disable also
+ * ends a running stream. */
 static void handle_cx(cx *x)
 {
     CxMsg *m;
@@ -852,6 +901,11 @@ static void handle_cx(cx *x)
     }
 }
 
+/* The commodity's whole life: open the libraries, register the broker and
+ * the hotkey, claim the ARexx port, open the host, read tooltypes and saved
+ * settings, open the GUI, maybe autoconnect, then the main loop (20 ms
+ * slices while the engine runs, 500 ms while idle) until QUIT, Kill or
+ * Ctrl-C, and tidy up in reverse. */
 int bc_cx_run(int argc, char **argv)
 {
     static cx x;
@@ -1004,7 +1058,7 @@ int bc_cx_run(int argc, char **argv)
                 gui_info(&x);
             }
         }
-        if (x.want_pin) {                 /* until the GUI requester (M6) */
+        if (x.want_pin) {                 /* no GUI here: the code comes in over ARexx */
             x.want_pin = BC_FALSE;
             strcpy(x.last_error, "the receiver shows a code: send PIN <code> over ARexx");
         }

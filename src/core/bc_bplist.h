@@ -1,17 +1,20 @@
 /* bc_bplist.h - binary plist (bplist00): a small builder whose output is
  * byte-identical to airplay2-sender-cpp's encoder (preorder object table,
  * 4-byte refs and offsets), and a reader that works on the raw bytes
- * without allocating. Reals are carried as raw IEEE-754 bits: no FPU. */
+ * without allocating. Reals are carried as raw IEEE-754 bits: no FPU, no
+ * float library, no problem. Apple's favourite envelope, folded by hand. */
 #ifndef BC_BPLIST_H
 #define BC_BPLIST_H
 
 #include "bc_types.h"
 
+/* Object kinds we speak; INVALID is what the reader says to garbage. */
 typedef enum bc_pl_type {
     BC_PL_BOOL, BC_PL_INT, BC_PL_REAL, BC_PL_STR, BC_PL_DATA, BC_PL_ARRAY,
     BC_PL_DICT, BC_PL_INVALID
 } bc_pl_type;
 
+/* One builder node, linked into its parent's child list by index. */
 typedef struct bc_pl_node {
     bc_pl_type type;
     const char *key;            /* when the parent is a dict */
@@ -19,10 +22,11 @@ typedef struct bc_pl_node {
     size_t len;
     int64_t i;                  /* INT, BOOL */
     uint32_t real_hi, real_lo;  /* REAL: IEEE-754 double bits */
-    int first, last, next;      /* children */
+    int first, last, next;      /* children: first/last child, next sibling */
     uint32_t idx, key_idx;      /* object numbers, set while encoding */
 } bc_pl_node;
 
+/* Builder: a caller-owned node pool, no malloc on the way. */
 typedef struct bc_plb {
     bc_pl_node *n;
     int count, max;
@@ -42,7 +46,8 @@ int bc_plb_real_bits(bc_plb *b, int parent, const char *key, uint32_t hi, uint32
 /* Encode the tree rooted at node 0. Returns the length, 0 on overflow. */
 size_t bc_plb_encode(bc_plb *b, uint8_t *out, size_t cap);
 
-/* Reader. Objects are addressed by their table index (the root is 0). */
+/* Reader. Objects are addressed by their table index (the root is 0).
+ * Zero-copy: it only ever peeks at the caller's bytes. */
 typedef struct bc_plr {
     const uint8_t *d;
     size_t len;
