@@ -80,7 +80,7 @@ typedef struct bc_gui_info {
     int mirror;                 /* -1: no local unit set, 0 off, 1 on */
     const char *mirror_mode;    /* "in sync" / "direct" */
     const char *playing;        /* "playing file m:ss / m:ss to X", or NULL */
-    bc_bool airplay2;           /* the stream is AirPlay 2 */
+    const char *proto;          /* "AirPlay 2", "AirPlay 1" or "Google Cast" while streaming */
     const bc_settings *settings;
     const char *window;         /* saved "left top width height", or NULL */
 } bc_gui_info;

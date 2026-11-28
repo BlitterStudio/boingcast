@@ -680,7 +680,8 @@ static void gui_info(cx *x)
         static char st[160];
         if (x->eng) bc_engine_status(x->eng, st, sizeof st);
         in.playing = x->eng && !strncmp(st, "playing ", 8) ? st : NULL;
-        in.airplay2 = x->eng && strstr(st, "AirPlay 1") == NULL;
+        in.proto = !x->eng ? NULL : strstr(st, "Google Cast") ? "Google Cast" :
+                   strstr(st, "AirPlay 1") ? "AirPlay 1" : "AirPlay 2";
     }
     x->shown = in.state;
     bc_gui_update(x->gui, &in);

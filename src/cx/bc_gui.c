@@ -563,7 +563,7 @@ static void status_text(bc_gui *g)
     case BC_ENG_PAIRING: case BC_ENG_WAIT_PIN: sprintf(g->status, bc_str(MSG_STATE_PAIRING), who); break;
     case BC_ENG_STREAMING:
         if (g->info.playing) { strncpy(g->status, g->info.playing, sizeof g->status - 1); g->status[sizeof g->status - 1] = 0; }
-        else sprintf(g->status, bc_str(MSG_STATE_STREAMING2), who, g->info.airplay2 ? "AirPlay 2" : "AirPlay 1");
+        else sprintf(g->status, bc_str(MSG_STATE_STREAMING2), who, g->info.proto ? g->info.proto : "AirPlay 2");
         break;
     case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), e); break;
     default: strcpy(g->status, bc_str(MSG_STATE_IDLE)); break;
