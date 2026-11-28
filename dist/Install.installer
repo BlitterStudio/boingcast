@@ -67,6 +67,7 @@
     (delete "SYS:Tools/Commodities/BoingCast.old")
     (delete "DEVS:AHI/boingcast.audio.old")
     (delete "DEVS:AudioModes/BOINGCAST")
+    (run "Delete >NIL: ENV:BoingCast ALL QUIET")   ; the running copy of the settings
     (foreach "LOCALE:Catalogs" "#?"
       (delete (tackon (tackon "LOCALE:Catalogs" @each-name) "BoingCast.catalog")))
     (if (askbool (prompt "Also delete the stored pairings and receivers (ENVARC:BoingCast)?")

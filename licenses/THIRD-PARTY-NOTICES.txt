@@ -36,6 +36,10 @@ ed25519 (orlp/ed25519), in third_party/ed25519
 poly1305-donna (Andrew Moon), public domain: the radix-2^26 limb layout of
 the C Poly1305 reference.
 
+amigaos-AmiGUS (christoph-fassbach/amigaos-AmiGUS), LGPL: the AmiGUS PCM
+register layout (offsets and bit values) was read from its hardware header.
+No code of it is used or shipped.
+
 ================================================================================
 LICENSE TEXTS
 ================================================================================

@@ -54,7 +54,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @node Requirements "Requirements"
 @{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
 
-@{b}CPU:@{ub} a 68020 or better. The streaming itself is light (on a PiStorm about 1-2 % of the CPU). Pairing with a HomePod or a Mac does a large calculation at every connection: about a second on a PiStorm, much longer on slower machines. An Apple TV pairs once and then connects quickly. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
+@{b}CPU:@{ub} a 68020 or better; for AirPlay 2 a 68040 or faster. Encrypting an AirPlay 2 stream needs more than a 14 MHz 68020 has (245 %) and about 76 % of a 50 MHz 68030 (measured in WinUAE, cycle-exact). On a PiStorm it takes about 1-2 % of the CPU. Pairing with a HomePod or a Mac does a large calculation at every connection: about 70 s on a 14 MHz 68020, about 23 s on a 50 MHz 68030, under a second on a PiStorm. An Apple TV pairs once and then connects quickly. On a 68020 or 68030, use @{"Google Cast" link Cast} or AirPlay 1: neither encrypts the sound. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
 
 @{b}Network:@{ub} Ethernet, WiFi or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
 

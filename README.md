@@ -4,8 +4,7 @@
 
 <h1 align="center">BoingCast</h1>
 
-<p align="center"><b>Your Amiga, on the big speakers.</b><br>
-Sends the Amiga's sound to AirPlay 2 and Google Cast receivers on your home network:<br>
+<p align="center">Sends the Amiga's sound to AirPlay 2 and Google Cast receivers on your home network:<br>
 Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
 
 <p align="center">
@@ -22,6 +21,11 @@ the screen's title bar and shows at a glance whether it is ready,
 connecting or streaming. Click it, pick a receiver, and whatever an AHI
 program plays comes out of that receiver.
 
+<p align="center">
+  <img src=".github/assets/shot-hippoplayer.png" width="749" alt="HippoPlayer plays a module through the BoingCast AHI mode; the BoingCast window next to it streams to an Apple TV">
+  <br><sub>HippoPlayer and BoingCast on an A1200 under AmiKit, streaming to an Apple TV.</sub>
+</p>
+
 ## What you can do with it
 
 - **Amiga music in the living room.** HippoPlayer, Eagleplayer, a tracker
@@ -30,17 +34,28 @@ program plays comes out of that receiver.
   (on the Apple TV: Settings, Remotes and Devices, Bluetooth). Then send
   BoingCast to the Apple TV, and the Amiga plays in your ears while you sit
   at the machine, without a cable and without waking anyone.
+
+  <img src=".github/assets/usecase-airpods.png" width="800" alt="Amiga, BoingCast, AirPlay 2 to the Apple TV, Bluetooth to the AirPods">
 - **Amiga sound on the TV.** A Chromecast, or a Google TV / Android TV
   with Chromecast built in, plays it over Google Cast. No pairing; the TV
   shows the BoingCast picture while the Amiga plays.
+
+  <img src=".github/assets/googlecast-tv.jpg" width="600" alt="A Google TV shows the BoingCast picture and 'Amiga is playing' during a Google Cast stream">
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
   it) matches the two rooms by ear.
+
+  <img src=".github/assets/usecase-mirror.png" width="800" alt="BoingCast sends one mix to an AirPlay 2 receiver in another room and, delayed to match, to the Amiga's own output">
 - **A file from the Workbench.** Drop a WAV file on the BoingCast icon, or
   use *Playback > Play file...*.
 
 ## Features
+
+<p align="center">
+  <img src=".github/assets/shot-settings.png" width="481" alt="The BoingCast settings window">
+  <img src=".github/assets/shot-about.png" width="480" alt="The BoingCast About window">
+</p>
 
 - **Any AHI program, unchanged.** BoingCast adds the audio mode "BoingCast:
   44.1 kHz 16 bit stereo" (and a 22 kHz one for slow machines). Point a
@@ -65,10 +80,10 @@ program plays comes out of that receiver.
   went to sleep, and offers to connect again.
 - **Lossless.** ALAC at 44.1 kHz, 16 bit, stereo, encrypted as AirPlay 2
   requires.
-- **Looks like your system.** GadTools, the screen's font and pens. It fits
-  classic 3.1 with four colours, 3.2 on RTG and themed setups alike, and
-  needs no MUI.
-- **Fifteen languages:** English, Deutsch, Polski, Français, Español,
+- **Plain Workbench look.** GadTools with the screen's font and pens; no
+  MUI needed.
+- **Fifteen languages** (the translations are drafts, corrections are
+  welcome): English, Deutsch, Polski, Français, Español,
   Italiano, Suomi, Svenska, Dansk, Čeština, Slovenčina, Magyar, Русский,
   Ελληνικά, Türkçe.
 - **ARexx port** for scripts.
@@ -78,20 +93,28 @@ program plays comes out of that receiver.
 | | |
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
-| CPU | 68020 or better. Streaming itself is light. A fast CPU (PiStorm, Vampire, a 68060) is recommended: HomePod and Mac do a large calculation at every connection, an Apple TV only once when it pairs |
+| CPU | 68020 or better; for AirPlay 2 a 68040 or faster. Encrypting the AirPlay 2 stream takes 245 % of a 14 MHz 68020 and 76 % of a 50 MHz 68030 (WinUAE, cycle-exact), so a 68030 is borderline at best. Pairing with a HomePod or Mac (SRP-6a, 3072 bit, at every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on a 50 MHz 68030; an Apple TV pairs once and then connects in a few seconds. On an A1200 with PiStorm32 Lite (Emu68) the stream takes about 1.3 % of the CPU and the pairing about 0.85 s. No measurements yet on a real 68040 or 68060 |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
-| receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac, AirPlay 2 speakers |
+| receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac (macOS AirPlay Receiver), AirPlay 2 speakers. AirPlay 1 receivers. Google Cast: Chromecast, Google TV, Android TV with Chromecast built in |
 
 AirPlay buffers about two seconds. That suits music and demos, but not
 playing a game by ear.
 
+The AirPlay part is a port of
+[airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp),
+which was tested against Apple TV 4K, HomePod and macOS receivers. BoingCast
+itself has run on an A1200 with an Apple TV 4K, the macOS receiver and a
+Google TV.
+
 ### Slower Amigas
 
-AirPlay 1 receivers need no encryption and no pairing, so a 68030 can feed
-them: shairport-sync on a small Linux box, or older AirPlay speakers.
-BoingCast recognises them by themselves.
+AirPlay 1 receivers (for example shairport-sync on a small Linux box, or
+older AirPlay speakers) need no pairing calculation, and Google Cast needs
+no pairing: one X25519 key exchange for its TLS control channel, and the
+sound itself goes out unencrypted over HTTP, without ALAC packing. Below a
+68040, use Google Cast or AirPlay 1. BoingCast recognises the kind of each receiver by itself.
 
 ### PowerPC cards (WarpOS)
 
@@ -169,13 +192,16 @@ CONNECT "Kitchen"    start streaming to a receiver
 PLAY song.wav        stream a WAV file (44.1 kHz, 16 bit)
 PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
-VOLUME 60            volume 0-100
+VOLUME 60            volume 0-100 (without a number: the current one)
 MIRROR ON            mirror mode on or off
 MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
 STATUS               idle, connecting, streaming or error, and the receiver
+INFO                 everything at once, one key=value per line
+VERSION              the version number
 SHOW                 open the window
 SETTINGS             open the settings
 ABOUT 3              open the About window (page 1-4)
+HELP Mirror          open the manual (at a page)
 QUIT                 end BoingCast
 ```
 
@@ -220,8 +246,8 @@ pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain).
 BoingCast contains no Apple code, keys, FairPlay or MFi material. It is made
 for interoperability with your own devices.
 
-BoingCast is not affiliated with, authorized or endorsed by Apple Inc.
-AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.,
-named only to describe compatibility. Google Cast, Chromecast, Google TV
-and Android TV are trademarks of Google LLC. Amiga is a trademark of its respective
-owner.
+BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or
+Google LLC. AirPlay, Apple TV, HomePod, HomeKit and macOS are trademarks of
+Apple Inc.; Google Cast, Chromecast, Google TV and Android TV are trademarks
+of Google LLC. They are named only to describe compatibility. Amiga is a
+trademark of its respective owner.
