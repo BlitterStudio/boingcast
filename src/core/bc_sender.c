@@ -1360,8 +1360,8 @@ static void on_pairing_response(bc_sender *s, int code, const uint8_t *body, siz
         else if (code == 470)
             fail(s, BC_ERR_AUTH_REFUSED, "the receiver wants a PIN but showed none (470)");
         else if (s->stage >= ST_AP2_INFO)  /* paired fine; the session itself was turned down */
-            fail(s, BC_ERR_AUTH_REFUSED, "the receiver refused the session (a Mac: Accept not clicked, "
-                 "or turn its AirPlay Receiver off and on)");
+            fail(s, BC_ERR_SESSION_REFUSED, "if no message showed on the Mac, "
+                 "turn its AirPlay Receiver off and on");
         else
             fail(s, BC_ERR_AUTH_REFUSED, "pairing failed");
         return;

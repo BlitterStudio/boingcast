@@ -376,3 +376,6 @@ Google Cast: from FXChainPlayer, by Andreas Wendorf
 ;
 MSG_AE_AMIGUS (125//80)
 AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
+;
+MSG_ERR_SESSION_REFUSED (126//120)
+The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).

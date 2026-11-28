@@ -503,3 +503,7 @@ MSG_AE_AMIGUS
 AmiGUS-udgang: efter ProTracker 4.1, af Andreas Wendorf
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
 ;
+MSG_ERR_SESSION_REFUSED
+Modtageren afviste sessionen. Klik på Accepter i AirPlay-beskeden på Mac'en (den spørger hver gang).
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+;

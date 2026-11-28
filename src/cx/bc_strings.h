@@ -127,7 +127,8 @@
 #define MSG_SET_FINE 123
 #define MSG_AE_CAST 124
 #define MSG_AE_AMIGUS 125
-#define BC_MSG_COUNT 126
+#define MSG_ERR_SESSION_REFUSED 126
+#define BC_MSG_COUNT 127
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -257,6 +258,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Fine tuning",
     "Google Cast: from FXChainPlayer, by Andreas Wendorf",
     "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf",
+    "The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).",
 };
 #endif
 

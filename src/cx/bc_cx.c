@@ -111,6 +111,7 @@ static int error_msg(bc_error e)
     case BC_ERR_CLOSED: return MSG_ERR_CLOSED;
     case BC_ERR_TIMEOUT: return MSG_ERR_TIMEOUT;
     case BC_ERR_AUTH_REFUSED: return MSG_ERR_AUTH_REFUSED;
+    case BC_ERR_SESSION_REFUSED: return MSG_ERR_SESSION_REFUSED;
     case BC_ERR_PIN_WRONG: return MSG_ERR_PIN_WRONG;
     case BC_ERR_AUTH_UNSUPPORTED: return MSG_ERR_AUTH_UNSUPPORTED;
     case BC_ERR_CRYPTO: return MSG_ERR_CRYPTO;
@@ -122,7 +123,7 @@ static int error_msg(bc_error e)
 
 /* ---- engine callbacks: route PIN requests, pairing progress and failures
  * to the GUI (or, without one, to the ARexx side). Network-ish failures
- * (timeout, connect, closed) get a requester with a Retry button. */
+ * (timeout, connect, closed, a turned-down session) get a Retry button. */
 static void on_pin(void *c)
 {
     cx *x = (cx *)c;
@@ -140,7 +141,7 @@ static void on_failed(void *c, bc_error e, const char *d)
     strncpy(x->last_error, d ? d : "", sizeof x->last_error - 1);
     if (x->gui) {
         bc_gui_pairing(x->gui, NULL, -1);
-        if (e == BC_ERR_TIMEOUT || e == BC_ERR_CONNECT || e == BC_ERR_CLOSED)
+        if (e == BC_ERR_TIMEOUT || e == BC_ERR_CONNECT || e == BC_ERR_CLOSED || e == BC_ERR_SESSION_REFUSED)
             bc_gui_error_retry(x->gui, error_msg(e), d);
         else
             bc_gui_error(x->gui, error_msg(e), d);

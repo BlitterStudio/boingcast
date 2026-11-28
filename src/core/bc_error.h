@@ -21,6 +21,7 @@ typedef enum bc_error {
     BC_ERR_CPU_TOO_SLOW,    /* pairing or streaming over the CPU budget */
     BC_ERR_STORE,           /* credentials could not be read or written */
     BC_ERR_CANCELLED,       /* stopped by the user */
+    BC_ERR_SESSION_REFUSED, /* paired, then the session was turned down (a Mac: no Accept) */
     BC_ERR_COUNT
 } bc_error;
 

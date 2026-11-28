@@ -503,3 +503,7 @@ MSG_AE_AMIGUS
 AmiGUS-kimenet: a ProTracker 4.1 nyomán, Andreas Wendorf
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf
 ;
+MSG_ERR_SESSION_REFUSED
+A vevő elutasította a munkamenetet. Macen kattintson az AirPlay-üzenetben az Elfogadás gombra.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+;

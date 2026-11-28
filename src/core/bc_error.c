@@ -18,7 +18,8 @@ static const char *const texts[BC_ERR_COUNT] = {
     "the network is too slow for the stream",
     "this computer is too slow for this receiver",
     "cannot read or write the stored settings",
-    "cancelled"
+    "cancelled",
+    "the receiver turned down the session"
 };
 
 /* Code in, text out; anything off the end of the table is "unknown". */

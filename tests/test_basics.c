@@ -56,6 +56,7 @@ static void test_errors(void)
     BC_CHECK(strcmp(bc_error_text(BC_OK), "ok") == 0);
     BC_CHECK(strcmp(bc_error_text(BC_ERR_COUNT), "unknown error") == 0);
     BC_CHECK(bc_error_text(BC_ERR_CANCELLED)[0] != '\0');
+    BC_CHECK(strcmp(bc_error_text(BC_ERR_SESSION_REFUSED), "the receiver turned down the session") == 0);
 }
 
 /* fill to the brim, drain, wrap the storage, then wrap the 32-bit counters */
