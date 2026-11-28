@@ -5,6 +5,7 @@
 #include "../src/core/bc_error.h"
 #include "../src/audio/bc_ring.h"
 #include "../src/audio/bc_alac.h"
+#include "../src/net/bc_mdns.h"
 #include "../src/cx/bc_glyph.c"     /* platform-free; built here for the test */
 
 /* Independent reference: the sender's bit-by-bit encoder, transcribed. Slow
@@ -157,8 +158,62 @@ static void test_glyph(void)
     BC_CHECK(lit_ok);
 }
 
+/* one _airplay service the way the parser hands it over: SRV, TXT, A */
+static void mdns_ap(bc_mdns_catalog *c, const char *inst, const char *label, const char *host,
+                    uint16_t port, const char *txt, uint32_t ip)
+{
+    static bc_mdns_rr rr;
+    uint8_t t[128];
+    size_t n = 0;
+    const char *p = txt;
+    while (*p) {                                /* "a=1;b=2" -> length-prefixed strings */
+        const char *e = strchr(p, ';');
+        size_t l = e ? (size_t)(e - p) : strlen(p);
+        t[n++] = (uint8_t)l; memcpy(t + n, p, l); n += l;
+        p += l + (e ? 1 : 0);
+    }
+    memset(&rr, 0, sizeof rr);
+    strcpy(rr.name, inst); strcpy(rr.label0, label); rr.nlabels = 4;
+    strcpy(rr.target, host); rr.port = port; rr.type = BC_MDNS_SRV;
+    bc_mdns_catalog_add(c, &rr);
+    rr.type = BC_MDNS_TXT; rr.txt = t; rr.txt_len = n;
+    bc_mdns_catalog_add(c, &rr);
+    memset(&rr, 0, sizeof rr);
+    strcpy(rr.name, host); rr.type = BC_MDNS_A; rr.ipv4 = ip;
+    bc_mdns_catalog_add(c, &rr);
+}
+
+/* Two different boxes, one name (an Apple TV and a HomeKit hub both called
+ * after the room): both must stay, and a name must pick exactly one. The
+ * same box seen twice still collapses into one entry. */
+static void test_mdns_twins(void)
+{
+    static bc_mdns_catalog c;
+    static bc_mdns_receiver r[8];
+    int n, i, plain = -1, other = -1;
+    bc_mdns_catalog_init(&c);
+    mdns_ap(&c, "living room._airplay._tcp.local", "Living Room", "apple-tv.local", 7000,
+            "deviceid=AA:BB:CC:00:00:01;model=AppleTV14,1;features=0x4A7FDFD5,0xBC177FDE", 0x0a000005);
+    mdns_ap(&c, "living room (2)._airplay._tcp.local", "Living Room", "hub.local", 30404,
+            "deviceid=AA:BB:CC:00:00:02;model=ExampleHub1,1;features=0x4A7FDFD5,0xBC177FDE", 0x0a000006);
+    mdns_ap(&c, "kitchen._airplay._tcp.local", "Kitchen", "k1.local", 7000,
+            "deviceid=AA:BB:CC:00:00:03;model=AudioAccessory5,1", 0x0a000007);
+    mdns_ap(&c, "kitchen-old._airplay._tcp.local", "Kitchen", "k2.local", 7000,
+            "deviceid=aabbcc000003;model=AudioAccessory5,1", 0);
+    n = bc_mdns_receivers(&c, r, 8);
+    BC_CHECK(n == 3);
+    for (i = 0; i < n; i++) {
+        if (!strcmp(r[i].name, "Living Room")) plain = i;
+        if (strstr(r[i].name, "Living Room (")) other = i;
+    }
+    BC_CHECK(plain >= 0 && other >= 0);
+    BC_CHECK(other >= 0 && strcmp(r[other].name, "Living Room (ExampleHub1,1)") == 0);
+    BC_CHECK(plain >= 0 && other >= 0 && r[plain].ip != r[other].ip);
+}
+
 int main(void)
 {
+    test_mdns_twins();
     test_glyph();
     test_bytes();
     test_errors();

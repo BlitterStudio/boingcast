@@ -1211,6 +1211,13 @@ static void ap2_setup_session(bc_sender *s)
     bc_plb_str(&b, d, "sourceVersion", "690.7.1");
     bc_plb_bool(&b, d, "statsCollectionEnabled", BC_FALSE);
     n = bc_plb_encode(&b, s->body, sizeof s->body);
+    {   /* the receiver is about to ask this port for the time */
+        char m[48];
+        sb t;
+        t.p = m; t.cap = sizeof m; t.len = 0; m[0] = 0;
+        sb_s(&t, "session SETUP out, NTP timing port "); sb_u(&t, s->local_tim_port);
+        logf_(s, BC_LOG_DEBUG, "AirPlay ", m);
+    }
     s->stage = ST_AP2_SESSION;
     uri(s, u, sizeof u);
     send_ap2(s, "SETUP", u, "application/x-apple-binary-plist", s->body, n);
@@ -1309,6 +1316,14 @@ static void on_pairing_response(bc_sender *s, int code, const uint8_t *body, siz
 {
     if (s->state == BC_ST_IDLE || s->state == BC_ST_STREAMING)
         return;
+    {   /* the handshake, step by step, for ENV:BoingCast/Debug */
+        char m[48];
+        sb b;
+        b.p = m; b.cap = sizeof m; b.len = 0; m[0] = 0;
+        sb_s(&b, "answer "); sb_u(&b, (uint32_t)code);
+        sb_s(&b, " at pairStage="); sb_u(&b, (uint32_t)s->stage);
+        logf_(s, BC_LOG_DEBUG, "AirPlay ", m);
+    }
     if (s->auth == BC_AUTH_AUTHSETUP && !s->ap2 && s->stage == ST_AUTH_SETUP) {
         s->stage = ST_DONE;             /* the reply is ignored (pyatv does the same) */
         after_auth_ok(s);
@@ -1998,6 +2013,14 @@ void bc_sender_on_udp(bc_sender *s, bc_udp sock, const uint8_t *dg, size_t n,
 {
     if (s->state == BC_ST_IDLE || s->cast_on)
         return;
+    if (s->state != BC_ST_STREAMING) {     /* who knocks during the handshake */
+        char m[48];
+        sb b;
+        b.p = m; b.cap = sizeof m; b.len = 0; m[0] = 0;
+        sb_s(&b, "UDP in during handshake, socket "); sb_u(&b, (uint32_t)sock);
+        sb_s(&b, ", "); sb_u(&b, (uint32_t)n); sb_s(&b, " bytes");
+        logf_(s, BC_LOG_DEBUG, "AirPlay ", m);
+    }
     if (sock == BC_UDP_CONTROL) {
         uint16_t lost, count, i;
         if (n < 8 || (dg[1] & 0x7F) != 0x55)

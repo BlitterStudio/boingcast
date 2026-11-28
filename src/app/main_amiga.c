@@ -1,7 +1,7 @@
 /* main_amiga.c - the BoingCast CLI on AmigaOS, one binary with two faces:
  * the Shell player and the commodity.
  *
- *   BoingCast RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
+ *   BoingCast RECEIVER,FILE,LIST/S,PORT/K/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
  *   (RECEIVER is an address or a name; LIST shows what mDNS finds)
  *
  * AUTH: TRANSIENT (default, falls back to the on-screen PIN), PIN, NONE, CAST (Google Cast),
@@ -19,7 +19,7 @@
 #include "../bc_version.h"
 static const char version[] = BC_VSTRING("BoingCast");
 
-#define TEMPLATE "RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K"
+#define TEMPLATE "RECEIVER,FILE,LIST/S,PORT/K/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K"
 enum { A_RECEIVER, A_FILE, A_LIST, A_PORT, A_AUTH, A_AP1, A_PASSWORD, A_PIN, A_VOLUME, A_MDNS, A_COUNT };
 
 #define STACK_SIZE 65536

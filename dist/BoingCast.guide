@@ -322,7 +322,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   BoingCast 192.168.1.20 song.wav AUTH=PIN
   BoingCast Kitchen song.wav AIRPLAY1
 
-Template: RECEIVER,FILE,LIST/S,PORT/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
+Template: RECEIVER,FILE,LIST/S,PORT/K/N,AUTH/K,AIRPLAY1/S,PASSWORD/K,PIN/K,VOLUME/N,MDNS/K
 
 Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for example BoingCast APPICON=YES CX_POPKEY="ctrl alt s"), BoingCast starts as the commodity.
 @endnode

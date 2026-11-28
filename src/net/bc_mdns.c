@@ -533,6 +533,33 @@ static void finish(bc_mdns_receiver *r)
     bc_mdns_classify(r);
 }
 
+/* Two device ids, "AA:BB:CC:DD:EE:FF" or "AABBCCDDEEFF", any case: 1 the
+ * same device, 0 two different ones, -1 when one of them is unknown. Names
+ * are free text and clash (a HomeKit hub calling itself after the room the
+ * Apple TV lives in); the MAC-ish id does not. */
+static int id_cmp(const char *a, const char *b)
+{
+    if (!a[0] || !b[0]) return -1;
+    for (;;) {
+        while (*a == ':') a++;
+        while (*b == ':') b++;
+        if (!*a || !*b) return !*a && !*b;
+        if (lc(*a++) != lc(*b++)) return 0;
+    }
+}
+
+/* Who keeps the plain name when two boxes share it: a full AirPlay device
+ * (RAOP and _airplay) beats half of one, Apple's own hardware beats a
+ * third-party bridge. */
+static int twin_rank(const bc_mdns_receiver *r)
+{
+    static const char *const apple[] = { "AppleTV", "AudioAccessory", "AirPort", "Mac", "iMac", NULL };
+    int k, rank = (r->raop_port && r->airplay_port) ? 2 : 0;
+    for (k = 0; apple[k]; k++)
+        if (!strncmp(r->model, apple[k], strlen(apple[k]))) { rank++; break; }
+    return rank;
+}
+
 /* The big merge. Each RAOP service becomes a receiver, paired with the
  * _airplay service on the same host (the one with the same name if there
  * are several), or failing that the same name on any host. Leftover
@@ -577,7 +604,12 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
          * name on another host is still the same receiver */
         for (j = 0; !match && j < na; j++) {
             const bc_mdns_service *a = &c->airplay[ai[j]];
-            if (a->have_srv && !used_ap[ai[j]] && ieq(a->display, r->name)) { match = a; mi = ai[j]; }
+            char id[BC_MDNS_LABEL_MAX];
+            if (!a->have_srv || used_ap[ai[j]] || !ieq(a->display, r->name)) continue;
+            /* ...unless its id says it is somebody else wearing the name */
+            if (bc_mdns_txt_get(a->txt, a->txt_len, "deviceid", id, sizeof id) > 0 &&
+                id_cmp(id, r->device_id) == 0) continue;
+            match = a; mi = ai[j];
         }
         if (match) {
             used_ap[mi] = BC_TRUE;
@@ -650,13 +682,48 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
     }
     /* one entry per name: a device on two interfaces, or a stale record
      * next to the fresh one, shows up twice; keep the better one (with an
-     * address and the _airplay record) */
+     * address and the _airplay record). Two different devices (their ids
+     * disagree) sharing a name both stay: the one that looks like a full
+     * AirPlay device made by Apple keeps the plain name (twin_rank), the other
+     * one gets its model, or a number, tacked on, so that a name picks
+     * exactly one box again. */
     for (i = 1; i < n; ) {
         if (ieq(out[i - 1].name, out[i].name) &&
             (out[i - 1].auth == BC_AUTH_CAST) == (out[i].auth == BC_AUTH_CAST)) {
-            int better = (out[i].ip && !out[i - 1].ip) ||
-                         (out[i].airplay_txt_len && !out[i - 1].airplay_txt_len);
-            if (better) out[i - 1] = out[i];
+            if (id_cmp(out[i - 1].device_id, out[i].device_id) == 0) {
+                static bc_mdns_receiver tmp;
+                char tag[BC_MDNS_LABEL_MAX];
+                size_t l, tl;
+                int k = 2;
+                if (twin_rank(&out[i]) > twin_rank(&out[i - 1])) {
+                    tmp = out[i]; out[i] = out[i - 1]; out[i - 1] = tmp;
+                }
+                for (;;) {
+                    if (k == 2 && out[i].model[0] && strcmp(out[i].model, out[i - 1].model)) {
+                        cpy(tag + 2, sizeof tag - 4, out[i].model);
+                    } else {
+                        tag[2] = (char)('0' + (k < 10 ? k : 9));
+                        tag[3] = 0;
+                    }
+                    tag[0] = ' '; tag[1] = '(';
+                    tl = strlen(tag);
+                    tag[tl] = ')'; tag[tl + 1] = 0; tl++;
+                    l = strlen(out[i - 1].name);
+                    if (l + tl >= BC_MDNS_LABEL_MAX) l = BC_MDNS_LABEL_MAX - 1 - tl;
+                    memcpy(out[i].name, out[i - 1].name, l);
+                    strcpy(out[i].name + l, tag);
+                    /* a third twin, or a real device already called that */
+                    for (j = 0; j < n; j++)
+                        if (j != i && ieq(out[j].name, out[i].name)) break;
+                    if (j == n || k >= 9) break;
+                    k++;
+                }
+                i++;
+                continue;
+            }
+            if ((out[i].ip && !out[i - 1].ip) ||
+                (out[i].airplay_txt_len && !out[i - 1].airplay_txt_len))
+                out[i - 1] = out[i];
             for (j = i + 1; j < n; j++) out[j - 1] = out[j];
             n--;
         } else {
