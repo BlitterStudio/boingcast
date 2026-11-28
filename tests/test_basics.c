@@ -139,6 +139,22 @@ static void test_glyph(void)
         }
     BC_CHECK(bad == 0);
     BC_CHECK(lit_ok);
+    /* the hand-set badge: inside its box, waves lit by state, cross on error */
+    bad = 0; lit_ok = 1;
+    for (st = -1; st <= 3; st++) {
+        gbox b;
+        memset(&b, 0, sizeof b);
+        b.x0 = 3; b.y0 = 2; b.w = BC_BADGE_W; b.h = BC_BADGE_H;
+        bc_glyph_badge(b.x0, b.y0, st, gfill, &b);
+        bad += b.out;
+        if (st == 0 && b.ink[BC_INK_WAVE]) lit_ok = 0;
+        if (st == 3 && b.ink[BC_INK_DIM]) lit_ok = 0;
+        if (st >= 1 && !b.ink[BC_INK_WAVE]) lit_ok = 0;
+        if (st == -1 && (!b.ink[BC_INK_CROSS] || b.ink[BC_INK_WAVE])) lit_ok = 0;
+        if (!b.ink[BC_INK_BODY] || !b.ink[BC_INK_BALL_A] || !b.ink[BC_INK_BALL_B]) lit_ok = 0;
+    }
+    BC_CHECK(bad == 0);
+    BC_CHECK(lit_ok);
 }
 
 int main(void)

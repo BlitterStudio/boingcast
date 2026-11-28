@@ -19,4 +19,12 @@ int bc_glyph_width(int h, int ax);
  * rings. waves: 0..3 lit rings (the others dim), -1 an error cross. */
 void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill, void *ctx);
 
+/* The title-bar badge: the ball as hand-set pixel art, 12 px high, and
+ * three waves, sized like the system gadgets next to it (square pixels;
+ * other screens get bc_glyph_ball). waves as for the ball. Pixel by
+ * pixel, no maths: at this size an artist beats a formula. */
+#define BC_BADGE_W 21
+#define BC_BADGE_H 12
+void bc_glyph_badge(int x0, int y0, int waves, bc_glyph_fill fill, void *ctx);
+
 #endif

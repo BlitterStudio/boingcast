@@ -508,11 +508,19 @@ static int command(cx *x, char *line)
     }
     if (ieq(line, "VOLUME")) {
         if (!*arg) {
-            sprintf(x->result, "%d", x->eng ? bc_engine_volume(x->eng) : 100);
+            sprintf(x->result, "%d", x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100));
             return 0;
         }
-        if (!x->eng) return 10;
-        bc_engine_set_volume(x->eng, atoi(arg));
+        {   /* idle too: kept for the next stream, like the slider */
+            int v = atoi(arg);
+            char t[8];
+            if (v < 0 || v > 100) return 10;
+            x->volume = v;
+            if (x->eng) bc_engine_set_volume(x->eng, v);
+            sprintf(t, "%d", v);
+            save_setting(x, "volume", t);
+            gui_info(x);
+        }
         return 0;
     }
     if (ieq(line, "STATUS")) {
@@ -562,19 +570,28 @@ static int command(cx *x, char *line)
         static const char *const sn[] = { "idle", "connecting", "pairing", "code", "streaming", "failed" };
         unsigned long pk = 0, rt = 0, ur = 0;
         int st = x->eng ? (int)bc_engine_state_of(x->eng) : 0;
-        char play[160];
+        char play[160], mstate[64];
+        unsigned long md = 0, mr = 0, mu = 0;
         play[0] = 0;
+        /* playing (with its drift counters), failed (and why), or off */
+        if (x->mirror) {
+            bc_mirror_stats(x->mirror, &md, &mr, &mu);
+            sprintf(mstate, "playing dropped=%lu repeated=%lu underruns=%lu", md, mr, mu);
+        } else if (x->mirror_failed)
+            sprintf(mstate, "failed: %.40s", bc_mirror_error());
+        else
+            strcpy(mstate, "off");
         if (x->eng) {
             bc_engine_stats(x->eng, &pk, &rt, &ur);
             bc_engine_status(x->eng, play, sizeof play);
             if (strncmp(play, "playing ", 8)) play[0] = 0;
         }
         sprintf(x->result,
-                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nmirror=%s\nmirror_delay=%d\nreceivers=%d\n"
+                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nmirror=%s\nmirror_delay=%d\nmirror_state=%s\nreceivers=%d\n"
                 "packets=%lu\nretransmits=%lu\nunderruns=%lu\nnotsent=%lu\nplaying=%.150s\nerror=%.200s",
                 BC_VERSION, sn[st < 0 || st > 5 ? 0 : st], x->connected,
                 x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100),
-                x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->set.local_offset, x->nrs,
+                x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->set.local_offset, mstate, x->nrs,
                 (unsigned long)pk, (unsigned long)rt, (unsigned long)ur,
                 (unsigned long)(x->eng ? bc_engine_send_failures(x->eng) : 0),
                 play[0] ? play + 8 : "", x->last_error);

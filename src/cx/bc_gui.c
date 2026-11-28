@@ -146,6 +146,7 @@ struct bc_gui {
     UWORD fh;                       /* font height */
     int ax;                         /* pixel aspect in eighths (16 on 640x256) */
     LONG pen_orange, pen_blue, pen_dim, pen_red;
+    bc_bool badge;                  /* the title-bar button shows the pixel-art badge */
     struct Window *button;
     WORD bx, bw, bh;
     struct BitMap *bar_bg;          /* the title bar under the button */
@@ -338,8 +339,7 @@ static void draw_button(bc_gui *g, bc_bool pressed)
         SetAPen(rp, bg);
         RectFill(rp, 0, 0, (WORD)(g->bw - 1), (WORD)(g->bh - 1));
     }
-    if (pressed)
-        DrawBevelBox(rp, 0, 0, g->bw, g->bh, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
+    (void)pressed;                      /* no frame: themed bars (VisualPrefs) look flat */
     switch (g->info.state) {
     case BC_ENG_STREAMING:
         lit = ink(g->pen_blue, bg, ink(pens[FILLPEN], bg, pens[BARDETAILPEN])); waves = 3; break;
@@ -352,6 +352,10 @@ static void draw_button(bc_gui *g, bc_bool pressed)
     }
     k.rp = rp;
     ball_inks(g, &k, bg, pens[BARDETAILPEN], lit);
+    if (g->badge) {                     /* the pixel-art badge, centred */
+        bc_glyph_badge((g->bw - BC_BADGE_W) / 2, (g->bh - BC_BADGE_H) / 2, waves, glyph_fill, &k);
+        return;
+    }
     gh = g->bh - 2;
     gw = bc_glyph_width(gh, g->ax);
     bc_glyph_ball((g->bw - gw) / 2, 1, gh, g->ax, waves, glyph_fill, &k);
@@ -368,7 +372,10 @@ static void open_button(bc_gui *g)
         if ((sg->GadgetType & GTYP_SYSTYPEMASK) == GTYP_SDEPTH)
             depth_left = (WORD)((sg->Flags & GFLG_RELRIGHT) ? g->scr->Width + sg->LeftEdge : sg->LeftEdge);
     g->bh = (WORD)(g->scr->BarHeight + 1);
-    g->bw = (WORD)(bc_glyph_width(g->bh - 2, g->ax) + 6);
+    /* square pixels and room for it: the hand-set badge, sized like the
+     * system gadgets; else the ball computed at the bar's height */
+    g->badge = g->ax == 8 && g->bh >= BC_BADGE_H + 4;
+    g->bw = (WORD)(g->badge ? BC_BADGE_W + 8 : bc_glyph_width(g->bh - 2, g->ax) + 6);
     g->bx = (WORD)(depth_left - g->bw);
     /* keep what the bar looks like there (theme, gradient, pattern) */
     if (!g->bar_bg) {
@@ -1893,13 +1900,20 @@ bc_gui *bc_gui_open(bc_bool button)
     g->vi = GetVisualInfo(g->scr, TAG_DONE);
     g->ta = g->scr->Font;
     g->fh = g->scr->Font ? g->scr->Font->ta_YSize : 8;
-    /* dri_Resolution: ticks per pixel; a non-interlaced hires screen has
-     * pixels twice as tall as wide, and the ball must stay round */
-    g->ax = 8;
-    if (g->dri && g->dri->dri_Resolution.X && g->dri->dri_Resolution.Y) {
-        g->ax = (int)(8L * g->dri->dri_Resolution.Y / g->dri->dri_Resolution.X);
-        if (g->ax < 4) g->ax = 4;
-        if (g->ax > 16) g->ax = 16;
+    /* The pixel aspect, so the ball stays round. dri_Resolution is not to
+     * be trusted on RTG (a 1920x1080 screen there reported pixels a third
+     * wider than tall), so it comes from the screen's shape instead: a
+     * 16:9 or 16:10 screen has square pixels; otherwise assume a 4:3
+     * display, which gives 640x256 its tall pixels (2:1) and 320x256 or
+     * 640x512 square ones. In eighths: 8 square, 16 twice as tall. */
+    {
+        long w = g->scr->Width, h = g->scr->Height > 0 ? g->scr->Height : 1;
+        long q = w * 100 / h;                       /* width/height x 100 */
+        if (q >= 155 && q <= 195) g->ax = 8;        /* widescreen: RTG, square */
+        else {
+            g->ax = (int)((8L * w * 3 + 2 * h) / (4 * h));   /* rounded */
+            g->ax = g->ax < 6 ? 4 : g->ax < 12 ? 8 : 16;     /* the usual three */
+        }
     }
     g->pen_orange = ObtainBestPen(g->scr->ViewPort.ColorMap, 0xEEEEEEEEUL, 0x88888888UL, 0x24242424UL,
                                   OBP_Precision, PRECISION_GUI, OBP_FailIfBad, TRUE, TAG_DONE);

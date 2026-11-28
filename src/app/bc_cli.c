@@ -2,6 +2,7 @@
  * parse nothing (main() did that), find the receiver, pair, stream, and
  * print a progress line now and then so the user knows the beam is still
  * running. */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,19 @@
 #include "../engine/bc_engine.h"
 #include "../core/bc_error.h"
 #include "../net/bc_mdns.h"
+
+/* Errors go to the same place as everything else: AmigaDOS has no way to
+ * redirect stderr into a file, so a message on stderr is lost exactly when
+ * a script needs it most. */
+static void say(bc_host *h, const char *fmt, ...)
+{
+    char m[320];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(m, sizeof m, fmt, ap);
+    va_end(ap);
+    bc_host_print(h, m);
+}
 
 
 
@@ -127,7 +141,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
         return 20;
     }
     if (bc_engine_play_wav(eng, o->file, &err)) {
-        fprintf(stderr, "%s: %s\n", o->file, err);
+        say(h, "%s: %s\n", o->file, err);
         bc_engine_close(eng);
         return 20;
     }
@@ -145,7 +159,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
             if (ieq(rs[i].name, o->receiver) && rs[i].ip) break;
         if (n < 0 || i == n) {
             if (bc_host_resolve(h, o->receiver, &r.addr)) {
-                fprintf(stderr, "%s: no such receiver on the network\n", o->receiver);
+                say(h, "%s: no such receiver on the network\n", o->receiver);
                 bc_engine_close(eng);
                 return 20;
             }
@@ -158,7 +172,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
             }
         }
     } else if (bc_host_resolve(h, o->receiver, &r.addr)) {
-        fprintf(stderr, "%s: unknown receiver\n", o->receiver);
+        say(h, "%s: unknown receiver\n", o->receiver);
         bc_engine_close(eng);
         return 20;
     }
@@ -182,14 +196,14 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
         if (bc_engine_wav_done(eng)) break;
         if (x.failed) {
             if (x.detail[0])
-                fprintf(stderr, "\n%s: %s (%s)\n", o->receiver, bc_error_text(x.err), x.detail);
+                say(h, "\n%s: %s (%s)\n", o->receiver, bc_error_text(x.err), x.detail);
             else
-                fprintf(stderr, "\n%s: %s\n", o->receiver, bc_error_text(x.err));
+                say(h, "\n%s: %s\n", o->receiver, bc_error_text(x.err));
             rc = 20;
             break;
         }
         if (bc_engine_state_of(eng) == BC_ENG_IDLE) {
-            fprintf(stderr, "\n%s closed the connection\n", o->receiver);
+            say(h, "\n%s closed the connection\n", o->receiver);
             rc = 10;
             break;
         }

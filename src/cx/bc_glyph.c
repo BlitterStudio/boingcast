@@ -145,3 +145,55 @@ void bc_glyph_ball(int x0, int y0, int h, int ax, int waves, bc_glyph_fill fill,
         }
     }
 }
+
+/* The badge, drawn once in a pixel editor of the old school: o outline,
+ * a/b the checks (d/e mark their shaded edge, drawn in the same inks for
+ * now), 1-3 the waves, . the bar. */
+static const char *const badge[BC_BADGE_H] = {
+    "....oooo.............",
+    "..oobbaaoo.........3.",
+    ".obbbaaabbo....2....3",
+    ".obbbaaabbo.1...2...3",
+    "oaaabbbaaado.1..2...3",
+    "oaaabbbaaado.1..2...3",
+    "oaaabbbaaado.1..2...3",
+    "obbbaaabbbeo.1..2...3",
+    ".obbaaabbeo.1...2...3",
+    ".obbaaabbeo....2....3",
+    "..ooaabdoo.........3.",
+    "....oooo.............",
+};
+
+/* the error cross where the waves would be: 5 x 5, centred on wave 2 */
+static int badge_cross(int x, int y)
+{
+    int dx = x - 16, dy = y - 6;
+    return dx >= -2 && dx <= 2 && (dy == dx || dy == -dx);
+}
+
+void bc_glyph_badge(int x0, int y0, int waves, bc_glyph_fill fill, void *ctx)
+{
+    int x, y;
+    for (y = 0; y < BC_BADGE_H; y++) {
+        int start = 0, cur = -1;
+        for (x = 0; x <= BC_BADGE_W; x++) {
+            int ink = -1;
+            char c = x < BC_BADGE_W ? badge[y][x] : '.';
+            switch (c) {
+            case 'o': ink = BC_INK_BODY; break;
+            case 'a': case 'd': ink = BC_INK_BALL_A; break;
+            case 'b': case 'e': ink = BC_INK_BALL_B; break;
+            case '1': case '2': case '3':
+                ink = waves < 0 ? -1 : c - '0' <= waves ? BC_INK_WAVE : BC_INK_DIM;
+                break;
+            default: break;
+            }
+            if (waves < 0 && x < BC_BADGE_W && x > 11 && badge_cross(x, y)) ink = BC_INK_CROSS;
+            if (ink != cur) {               /* flush the run of the previous ink */
+                if (cur >= 0) fill(ctx, x0 + start, y0 + y, x0 + x - 1, y0 + y, cur);
+                cur = ink;
+                start = x;
+            }
+        }
+    }
+}

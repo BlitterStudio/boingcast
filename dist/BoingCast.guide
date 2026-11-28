@@ -292,6 +292,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   volume=0..100
   mirror=on | off | none
   mirror_delay=the fine tuning in ms
+  mirror_state=off | playing (dropped= repeated= underruns=) | failed: why
   receivers=number in the list
   packets= retransmits= underruns= notsent=   counters of this stream
   playing=the file being played
