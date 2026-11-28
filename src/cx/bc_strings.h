@@ -241,7 +241,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "added by hand",
     "paired",
     "Port and pairing are found out by themselves.",
-    "Is it switched on? On a Mac, switch the AirPlay Receiver off and on.",
+    "Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).",
     "Forget all stored pairings?",
     "Forget|Cancel",
     "Play a WAV file",
