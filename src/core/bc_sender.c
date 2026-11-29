@@ -40,10 +40,10 @@
 #define MAX_PKT_TICK    16         /* catch-up cap per tick, as the C++ sender */
 #define HANDSHAKE_US    10000000UL
 #define PIN_WAIT_US     180000000UL
-/* The session SETUP waits for a human: a Mac's AirPlay receiver puts up
- * "... wants to AirPlay to this Mac" for every sender that is not on the
- * same Apple Account (so: every Amiga, every time) and stays silent until
- * someone clicks Accept. 10 s is not enough to walk over to the Mac. */
+/* The session SETUP may wait for a human: a Mac can put up "... wants to
+ * AirPlay to this Mac" (the Mac tested here did at every connect), and it
+ * stays silent until someone clicks Accept. 10 s is not enough to walk
+ * over to it. */
 #define SESSION_WAIT_US 30000000UL
 #define FEEDBACK_AP1_US 25000000UL
 #define FEEDBACK_AP2_US 2000000UL

@@ -440,8 +440,8 @@ Port a párování zjistí BoingCast sám.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Je zapnutý? Na Macu klikněte v hlášení AirPlay na Přijmout (ptá se pokaždé).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Je zapnutý? Na Macu klikněte v hlášení AirPlay na Přijmout.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Zapomenout všechna uložená párování?\nApple TV se pak znovu zeptají na kód.
@@ -504,8 +504,8 @@ Výstup AmiGUS: podle ProTracker 4.1, autor Andreas Wendorf (Akustikrausch)
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Přijímač odmítl relaci. Na Macu klikněte v hlášení AirPlay na Přijmout (ptá se pokaždé).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Přijímač odmítl relaci. Na Macu klikněte v hlášení AirPlay na Přijmout.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Google Cast a Chromecast jsou ochranné známky Google LLC.

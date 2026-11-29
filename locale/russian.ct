@@ -440,8 +440,8 @@ MSG_ADDR_HINT
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Он включён? На Mac нажмите "Принять" в сообщении AirPlay (спрашивает каждый раз).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Он включён? На Mac нажмите "Принять" в сообщении AirPlay.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Забыть все сохранённые сопряжения?\nApple TV снова запросят код.
@@ -504,8 +504,8 @@ MSG_AE_AMIGUS
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Приёмник отклонил сеанс. На Mac нажмите "Принять" в сообщении AirPlay (спрашивает каждый раз).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Приёмник отклонил сеанс. На Mac нажмите "Принять" в сообщении AirPlay.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Google Cast и Chromecast являются товарными знаками Google LLC.

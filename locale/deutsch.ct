@@ -440,8 +440,8 @@ Port und Kopplung findet BoingCast selbst heraus.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Ist er eingeschaltet? Am Mac in der AirPlay-Meldung auf Akzeptieren klicken (fragt jedes Mal).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Ist er eingeschaltet? Am Mac in der AirPlay-Meldung auf Akzeptieren klicken.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Alle gespeicherten Kopplungen löschen?\nApple TVs fragen dann wieder nach einem Code.
@@ -504,8 +504,8 @@ AmiGUS-Ausgabe: nach ProTracker 4.1, von Andreas Wendorf (Akustikrausch)
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Der Empfänger lehnt die Sitzung ab. Am Mac in der AirPlay-Meldung auf Akzeptieren klicken (fragt jedes Mal).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Der Empfänger lehnt die Sitzung ab. Am Mac in der AirPlay-Meldung auf Akzeptieren klicken.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Google Cast und Chromecast sind Marken von Google LLC.

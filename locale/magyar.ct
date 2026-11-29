@@ -440,8 +440,8 @@ A portot és a párosítást a BoingCast maga deríti ki.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Be van kapcsolva? Macen kattintson az AirPlay-üzenetben az Elfogadás gombra (mindig kérdez).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Be van kapcsolva? Macen kattintson az AirPlay-üzenetben az Elfogadás gombra.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Elfelejti az összes mentett párosítást?\nAz Apple TV-k újra kódot kérnek majd.
@@ -505,7 +505,7 @@ AmiGUS-kimenet: a ProTracker 4.1 nyomán, Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
 A vevő elutasította a munkamenetet. Macen kattintson az AirPlay-üzenetben az Elfogadás gombra.
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 A Google Cast és a Chromecast a Google LLC védjegyei.

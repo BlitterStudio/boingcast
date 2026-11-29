@@ -166,7 +166,7 @@ BoingCast keeps the pairing in ENVARC:BoingCast/, so the next connection needs n
 
 A HomePod and a Mac need no code, but calculate at every connection; a bar shows the progress. "Cancel" stops it.
 
-A Mac also asks on its own screen to accept every connection. A Mac asks for a code when its AirPlay Receiver is set to "Current User" or uses a password: see @{"Problems" link Problems}.
+A Mac may also ask on its own screen to accept the connection; BoingCast waits 30 seconds for that. A Mac asks for a code when its AirPlay Receiver is set to "Current User" or uses a password: see @{"Problems" link Problems}.
 @endnode
 
 @node Add "Add a receiver"
@@ -347,7 +347,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}"The receiver refused pairing":@{ub} on the Apple TV or Mac, allow AirPlay for everyone on the same network. Right after a code that was not accepted or came too late, a Mac refuses for a short while: wait half a minute, then connect again.
 
-@{b}A Mac waits for "Accept" ("did not start the session"):@{ub} a Mac shows "... wants to AirPlay to this Mac" at every connection from a device that is not signed in to the same Apple Account, and that is every Amiga. Click "Accept" on the Mac within 30 seconds. If it was too late, choose "Retry" and click "Accept".
+@{b}A Mac waits for "Accept" ("did not start the session"):@{ub} a Mac may ask on its screen whether to accept the connection. Click "Accept" there within 30 seconds. If it was too late, choose "Retry" and click "Accept".
 
 @{b}"The receiver turned down the session":@{ub} pairing went through, but the receiver said no to the stream. On a Mac this means "Decline" was clicked, or the message was missed: choose "Retry" and click "Accept". If no message appeared on the Mac at all, switch its AirPlay Receiver off and on.
 

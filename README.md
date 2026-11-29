@@ -75,8 +75,8 @@ program plays comes out of that receiver.
   idle; *Search* looks at once. On TCP/IP
   stacks without multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
-  remembers it. HomePod and Mac connect without a code (a Mac asks
-  on its screen to accept each connection), Google Cast receivers too.
+  remembers it. HomePod and Mac connect without a code (a Mac may
+  ask on its screen to accept the connection), Google Cast receivers too.
   *Forget pairing* in the menu starts over.
 - **Notices when the receiver goes away**, for example an Apple TV that
   went to sleep, and offers to connect again.
@@ -159,8 +159,8 @@ To remove it, run **Install** again and choose *Remove*.
 The first time you pick an Apple TV, it shows a four-digit code. Type it into
 the requester. BoingCast keeps the pairing in `ENVARC:BoingCast/`.
 
-A Mac shows "... wants to AirPlay to this Mac" at every connection: click
-*Accept* there within 30 seconds. A receiver that was switched on later appears
+A Mac may ask on its screen whether to accept the connection; click
+*Accept* there. BoingCast waits 30 seconds for that. A receiver that was switched on later appears
 with the next search (*Search*, or by itself within a minute).
 
 ### Example: HippoPlayer

@@ -329,7 +329,7 @@ MSG_ADDR_HINT (109//80)
 Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT (110//120)
-Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK (111//120)
 Forget all stored pairings?
@@ -378,7 +378,7 @@ MSG_AE_AMIGUS (125//80)
 AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED (126//120)
-The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE (127//80)
 Google Cast and Chromecast are trademarks of Google LLC.

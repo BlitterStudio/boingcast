@@ -440,8 +440,8 @@ BoingCast trova da solo porta e abbinamento.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-È acceso? Su un Mac fai clic su Accetta nell'avviso AirPlay (lo chiede ogni volta).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+È acceso? Su un Mac fai clic su Accetta nell'avviso AirPlay.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Dimenticare tutti gli abbinamenti salvati?\nGli Apple TV chiederanno di nuovo un codice.
@@ -504,8 +504,8 @@ Uscita AmiGUS: da ProTracker 4.1, di Andreas Wendorf (Akustikrausch)
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Il ricevitore ha rifiutato la sessione. Su un Mac fai clic su Accetta nell'avviso AirPlay (ogni volta).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Il ricevitore ha rifiutato la sessione. Su un Mac fai clic su Accetta nell'avviso AirPlay.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Google Cast e Chromecast sono marchi di Google LLC.

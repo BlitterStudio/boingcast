@@ -28,9 +28,8 @@ What it does
   44.1 kHz, 16 bit, stereo), each sealed with ChaCha20-Poly1305.
 - Apple TV: shows a four-digit code once; BoingCast stores the pairing in
   ENVARC:BoingCast/. HomePod and Mac need no code.
-- Mac: macOS asks on its own screen to accept every connection from a
-  device that is not signed in to the same Apple Account. Click "Accept"
-  within 30 seconds.
+- Mac: it may ask on its screen whether to accept the connection. Click
+  "Accept" there; BoingCast waits 30 seconds for that.
 - Google Cast: no pairing. The receiver starts Google's media player, shows
   a BoingCast picture, and fetches the sound from a small HTTP server in
   BoingCast as uncompressed 44.1 kHz 16-bit WAV.

@@ -243,7 +243,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "added by hand",
     "paired",
     "Port and pairing are found out by themselves.",
-    "Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).",
+    "Is it switched on? On a Mac, click Accept in the AirPlay message.",
     "Forget all stored pairings?",
     "Forget|Cancel",
     "Play a WAV file",
@@ -259,7 +259,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Fine tuning",
     "Google Cast: from FXChainPlayer, by Andreas Wendorf (Akustikrausch)",
     "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)",
-    "The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).",
+    "The receiver turned down the session. On a Mac, click Accept in the AirPlay message.",
     "Google Cast and Chromecast are trademarks of Google LLC.",
 };
 #endif

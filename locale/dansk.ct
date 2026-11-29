@@ -440,8 +440,8 @@ Port og parring finder BoingCast selv ud af.
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Er den tændt? Klik på Accepter i AirPlay-beskeden på Mac'en (den spørger hver gang).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Er den tændt? Klik på Accepter i AirPlay-beskeden på Mac'en.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Glem alle gemte parringer?\nApple TV beder så om en kode igen.
@@ -504,8 +504,8 @@ AmiGUS-udgang: efter ProTracker 4.1, af Andreas Wendorf (Akustikrausch)
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Modtageren afviste sessionen. Klik på Accepter i AirPlay-beskeden på Mac'en (den spørger hver gang).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Modtageren afviste sessionen. Klik på Accepter i AirPlay-beskeden på Mac'en.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Google Cast og Chromecast er varemærker tilhørende Google LLC.

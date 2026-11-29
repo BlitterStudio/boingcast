@@ -440,8 +440,8 @@ MSG_ADDR_HINT
 ; Port and pairing are found out by themselves.
 ;
 MSG_ERR_TIMEOUT_HINT
-Είναι αναμμένο; Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay (ρωτά κάθε φορά).
-; Is it switched on? On a Mac, click Accept in the AirPlay message (it asks every time).
+Είναι αναμμένο; Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay.
+; Is it switched on? On a Mac, click Accept in the AirPlay message.
 ;
 MSG_FORGET_ASK
 Διαγραφή όλων των αποθηκευμένων συζεύξεων;\nΤα Apple TV θα ζητήσουν ξανά κωδικό.
@@ -504,8 +504,8 @@ MSG_AE_AMIGUS
 ; AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)
 ;
 MSG_ERR_SESSION_REFUSED
-Ο δέκτης απέρριψε τη σύνδεση. Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay (ρωτά κάθε φορά).
-; The receiver turned down the session. On a Mac, click Accept in the AirPlay message (it asks every time).
+Ο δέκτης απέρριψε τη σύνδεση. Σε Mac πατήστε Αποδοχή στο μήνυμα AirPlay.
+; The receiver turned down the session. On a Mac, click Accept in the AirPlay message.
 ;
 MSG_AE_GOOGLE
 Τα Google Cast και Chromecast είναι εμπορικά σήματα της Google LLC.
