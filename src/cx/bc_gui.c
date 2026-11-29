@@ -1262,7 +1262,11 @@ static void unit_names(bc_gui *g)
             p += 8 + (LONG)((len + 1) & ~1UL);
         }
     }
-    if (!ahi_asking && (memcmp(mode, ahi_q.mode, sizeof mode) || !ahi_known)) {
+    /* asking AHI loads each unit's driver; the AmiGUS AHI driver then wants
+     * the card's PCM part, which our own "AmiGUS, direct" mirror holds while
+     * it plays (that clash put up "AmiGUS.audio: Error 257"): not then */
+    if (!ahi_asking && (memcmp(mode, ahi_q.mode, sizeof mode) || !ahi_known) &&
+        !(g->info.state != BC_ENG_IDLE && g->info.mirror == 1 && g->set_edit.local_unit == BC_MIRROR_AMIGUS)) {
         memcpy(ahi_q.mode, mode, sizeof mode);  /* ask in the background: see ahi_names_work */
         memset(ahi_q.name, 0, sizeof ahi_q.name);
         ahi_gui = g;
