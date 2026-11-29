@@ -247,10 +247,19 @@ static void ag_fill(bc_mirror *m)
 /* The interrupt handler, on the card's beat: FIFO empty or below the
  * watermark means refill, then acknowledge. Returns 1 when it handled
  * one of those, 0 when neither flag was up. */
+/* The handler's data is this slot, not the mirror itself: ag_close empties
+ * it before the mirror is freed, so a handler that outlives its removal
+ * (another program on the card, a RemoveInterrupt that did not take)
+ * finds nothing to touch instead of freed memory. */
+typedef struct { bc_mirror *volatile m; } ag_slot_t;
+static ag_slot_t ag_slot;
+
 static LONG ag_irq(__reg("a0") APTR data)
 {
-    bc_mirror *m = (bc_mirror *)data;
-    UWORD st = AG_R16(AG_INT_CONTROL) & AG_R16(AG_INT_ENABLE);
+    bc_mirror *m = ((ag_slot_t *)data)->m;
+    UWORD st;
+    if (!m) return 0;                                /* closed: not ours any more */
+    st = AG_R16(AG_INT_CONTROL) & AG_R16(AG_INT_ENABLE);
     if (!(st & (AG_F_EMPTY | AG_F_WTMK)))
         return 0;
     if (m->playing)
@@ -288,7 +297,9 @@ static bc_bool ag_open(bc_mirror *m)
     m->reserved = BC_TRUE;
     ag_stop_hw(m);
     AG_W16(AG_PLAY_WTMK, AG_WTMK_WORDS);
-    if (ag_InstallInterrupt(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner, (APTR)ag_irq, m)) {
+    ag_slot.m = m;
+    if (ag_InstallInterrupt(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner, (APTR)ag_irq, &ag_slot)) {
+        ag_slot.m = NULL;
         strcpy(mirror_err, "AmiGUS interrupt not available");
         return BC_FALSE;
     }
@@ -304,6 +315,9 @@ static bc_bool ag_open(bc_mirror *m)
 /* stop the card, unhook the interrupt, hand the PCM part back */
 static void ag_close(bc_mirror *m)
 {
+    Disable();                                        /* the handler lets go of m first */
+    if (ag_slot.m == m) ag_slot.m = NULL;
+    Enable();
     if (m->reserved) {
         m->playing = BC_FALSE;
         ag_stop_hw(m);
