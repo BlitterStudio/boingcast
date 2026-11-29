@@ -575,6 +575,22 @@ static bc_endpoint ep_of(const struct sockaddr_in *a)
     return e;
 }
 
+/* Wait for signals, timeout_us at the most; the signals that came. The
+ * unit is UNIT_ECLOCK, so the time is in E-clock ticks. */
+static ULONG wait_signals(bc_host *h, ULONG sigs, long timeout_us)
+{
+    ULONG port = 1UL << h->tport->mp_SigBit, got;
+    h->treq->tr_node.io_Command = TR_ADDREQUEST;
+    h->treq->tr_time.tv_secs = 0;
+    h->treq->tr_time.tv_micro = ((ULONG)timeout_us / 1000) * (h->efreq / 1000) + 1;
+    SendIO((struct IORequest *)h->treq);
+    got = Wait(sigs | port);
+    if (!CheckIO((struct IORequest *)h->treq)) AbortIO((struct IORequest *)h->treq);
+    WaitIO((struct IORequest *)h->treq);
+    SetSignal(0, port);
+    return got & sigs;
+}
+
 /* The main event: one WaitSelect() over every socket plus Ctrl-C and the
  * owner's signals (100 ms when there is no deadline), then hand the sender
  * new connections, finished connects, data, hangups and datagrams. Sockets
@@ -614,7 +630,14 @@ int bc_host_poll(bc_host *h, long timeout_us)
     if (timeout_us < 0) timeout_us = 100000;
     tv.tv_secs = (ULONG)(timeout_us / 1000000);
     tv.tv_micro = (ULONG)(timeout_us % 1000000);
-    r = WaitSelect(maxfd + 1, &rf, &wf, NULL, (struct __timeval *)&tv, &sigs);
+    if (maxfd < 0) {
+        /* nothing open: our own timer, as WaitSelect without a socket does
+         * not come back in WinUAE's bsdsocket emulation */
+        sigs = wait_signals(h, sigs, timeout_us);
+        r = 0;
+    } else {
+        r = WaitSelect(maxfd + 1, &rf, &wf, NULL, (struct __timeval *)&tv, &sigs);
+    }
     h->got_sigs |= sigs & h->wait_mask;
     if (sigs & SIGBREAKF_CTRL_C)
         return 1;

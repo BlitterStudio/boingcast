@@ -32,6 +32,10 @@
     (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
                (source "BoingCast") (dest #dir) (infos) (noposition))
     (copyfiles (source "BoingCast.guide") (dest "HELP:") (infos) (noposition))
+    ; a guide next to the program is the one that opens first: an old copy
+    ; there would hide the new one
+    (if (exists (tackon #dir "BoingCast.guide"))
+        (copyfiles (source "BoingCast.guide") (dest #dir) (infos) (noposition)))
     ; the PowerPC part for WarpOS (BlizzardPPC, CyberStorm PPC): read from
     ; next to the program, only on a system with powerpc.library
     (set #ppc (exists "LIBS:powerpc.library"))
@@ -58,6 +62,8 @@
     (delete "SYS:WBStartup/BoingCast" (infos))
     (delete "SYS:Tools/Commodities/BoingCast" (infos))
     (delete "HELP:BoingCast.guide" (infos))
+    (delete "SYS:WBStartup/BoingCast.guide" (infos))
+    (delete "SYS:Tools/Commodities/BoingCast.guide" (infos))
     (delete "C:BoingCast")
     (delete "C:BoingCast.ppc")
     (delete "SYS:WBStartup/BoingCast.ppc")
