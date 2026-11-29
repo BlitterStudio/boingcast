@@ -220,7 +220,7 @@ The receiver fetches the sound from the Amiga: BoingCast serves it from a small 
 
 Volume, Disconnect and the ARexx commands work as with AirPlay.
 
-The TV shows a title: the name of the WAV file BoingCast plays, else the text set with the ARexx command TITLE, else the module HippoPlayer is playing (asked over its ARexx port), else "BoingCast". It is set when the connection starts and stays until the next one: changing it would start the stream again. The tooltype TITLE=NO switches this off.
+The TV shows a title: the name of the WAV file BoingCast plays, else the text set with the ARexx command TITLE, else, with the tooltype TITLE=HIPPO, the module HippoPlayer is playing, else "BoingCast". It is set when the connection starts and stays until the next one: changing it would start the stream again. The tooltype TITLE=NO switches this off.
 @endnode
 
 @node Mirror "Mirror mode"
@@ -271,6 +271,8 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
   @{b}TITLE=NO@{ub}               no song titles to Google Cast receivers
+  @{b}TITLE=HIPPO@{ub}            also ask HippoPlayer (off by default: every ARexx
+                         command can cost HippoPlayer its font setting)
   @{b}DONOTWAIT@{ub}              needed in SYS:WBStartup
 
 Saved @{"settings" link Settings} replace the tooltypes, except RECEIVER=name.

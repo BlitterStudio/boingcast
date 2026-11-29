@@ -86,6 +86,7 @@ typedef struct cx {
     char how[48], connected[64], hotkey[40], playing[160];
     char title[BC_TITLE_MAX];           /* ARexx TITLE, Latin-1 */
     bc_bool no_titles;                  /* tooltype TITLE=NO */
+    bc_bool ask_hippo;                  /* tooltype TITLE=HIPPO */
     char pending_play[256];             /* a dropped file, played once streaming */
     bc_engine_state shown;
     int volume;
@@ -541,7 +542,7 @@ static int do_connect(cx *x, const char *who, int look)
     if (i < x->nrs) strncpy(x->connected, x->rs[i].name, sizeof x->connected - 1);
     save_setting(x, "last", x->connected);
     /* the answer comes long before the receiver is told to load the stream */
-    if (r.auth == BC_AUTH_CAST && !x->no_titles && !x->title[0] && !x->pending_play[0])
+    if (r.auth == BC_AUTH_CAST && x->ask_hippo && !x->title[0] && !x->pending_play[0])
         bc_hippo_ask(bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx));
     title_update(x);
     bc_engine_connect(x->eng, &r);
@@ -1123,7 +1124,7 @@ int bc_cx_run(int argc, char **argv)
         if (load_setting(&x, "mirror", v, sizeof v) == 0) x.mirror_on = v[0] == '1';
     }
     {   /* the settings: tooltypes first (LOCALUNIT=0..3|AMIGUS, LOCALDELAY=SYNC|DIRECT, LOCALOFFSET=ms,
-         * BUTTON, APPICON, TITLE=NO, RECEIVER=LAST, CX_POPKEY), then what was saved */
+         * BUTTON, APPICON, TITLE=NO|HIPPO, RECEIVER=LAST, CX_POPKEY), then what was saved */
         const char *u = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALUNIT", (STRPTR)"");
         const char *d = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALDELAY", (STRPTR)"SYNC");
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
@@ -1133,6 +1134,7 @@ int bc_cx_run(int argc, char **argv)
         char text[240];
         const char *off = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALOFFSET", (STRPTR)"0");
         x.no_titles = ti[0] == 'N' || ti[0] == 'n';
+        x.ask_hippo = ieq(ti, "HIPPO");   /* off by default: see bc_hippo.c */
         x.set.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : ieq(u, "AMIGUS") ? BC_MIRROR_AMIGUS : -1;
         x.set.local_offset = clamp_offset(atoi(off));
         x.set.local_sync = !(d[0] == 'D' || d[0] == 'd');

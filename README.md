@@ -187,7 +187,7 @@ All of these but `TITLE` are also in the settings window; tooltypes give the def
 | `LOCALUNIT` | | AHI unit for mirror mode, or `AMIGUS` for the AmiGUS directly |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
-| `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers |
+| `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers; `HIPPO` also asks HippoPlayer for its module name (off by default: an ARexx command can cost HippoPlayer its font setting) |
 | `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
 ### ARexx
