@@ -50,6 +50,13 @@ void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
     memcpy(out, t, nw * 4);
 }
 
+/* C twin of the squaring kernels */
+void bc_mont_sqr_c(uint32_t *out, const uint32_t *a,
+                   const uint32_t *m, uint32_t m0inv, size_t nw)
+{
+    bc_mont_mul_c(out, a, a, m, m0inv, nw);
+}
+
 /* big-endian bytes into little-endian limbs; extra high bytes are cut off */
 void bc_bn_from_be(uint32_t *x, size_t nw, const uint8_t *b, size_t len)
 {
@@ -137,6 +144,16 @@ void bc_bn_mul(uint32_t *out, const uint32_t *a, size_t na,
     }
 }
 
+/* the squaring kernel if there is a faster one, else a product */
+static void sqr_mont(const bc_kernels *k, uint32_t *out, const uint32_t *a,
+                     const uint32_t *m, uint32_t m0inv, size_t nw)
+{
+    if (k->mont_sqr)
+        k->mont_sqr(out, a, m, m0inv, nw);
+    else
+        k->mont_mul(out, a, a, m, m0inv, nw);
+}
+
 void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *base_m,
                        const uint8_t *e, size_t e_len, const uint32_t *m,
                        uint32_t m0inv, const uint32_t *one_m, size_t nw,
@@ -174,11 +191,46 @@ void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *bas
         for (half = 0; half < 2; half++) {
             unsigned nib = half ? (e[i] & 15u) : (e[i] >> 4);
             for (s = 0; s < 4; s++)
-                k->mont_mul(acc, acc, acc, m, m0inv, nw);
+                sqr_mont(k, acc, acc, m, m0inv, nw);
             k->mont_mul(acc, acc, table + nib * nw, m, m0inv, nw);
         }
         if (progress)
             progress(pctx, i + 1, e_len);
+    }
+    memcpy(out_m, acc, nw * 4);
+}
+
+/* Two tables of four teeth each, 64 bits apart: bit i of the exponent sits
+ * in tooth (i % 256) / 64 of table i / 256, so one squaring serves up to
+ * eight bits. The same work for every exponent of the same length; index 0
+ * multiplies by one. */
+void bc_bn_comb_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *comb,
+                     const uint8_t *e, size_t e_len, const uint32_t *m,
+                     uint32_t m0inv, const uint32_t *one_m, size_t nw,
+                     bc_bn_progress progress, void *pctx)
+{
+    uint32_t acc[BC_BN_MAXW];
+    const uint32_t *pick[2][16];
+    int bit, t, i, tables = e_len > 32 ? 2 : 1;
+
+    for (t = 0; t < tables; t++) {
+        pick[t][0] = one_m;
+        for (i = 1; i < 16; i++)
+            pick[t][i] = comb + (size_t)(15 * t + i - 1) * nw;
+    }
+    memcpy(acc, one_m, nw * 4);
+    for (bit = 63; bit >= 0; bit--) {
+        sqr_mont(k, acc, acc, m, m0inv, nw);
+        for (t = 0; t < tables; t++) {
+            unsigned ix = 0;
+            for (i = 0; i < 4; i++) {
+                int b = 256 * t + 64 * i + bit;
+                ix |= ((e[e_len - 1 - (size_t)(b >> 3)] >> (b & 7)) & 1u) << i;
+            }
+            k->mont_mul(acc, acc, pick[t][ix], m, m0inv, nw);
+        }
+        if (progress && (bit & 1) == 0)
+            progress(pctx, (size_t)(64 - bit), 64);
     }
     memcpy(out_m, acc, nw * 4);
 }

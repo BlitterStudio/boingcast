@@ -10,6 +10,17 @@
 #include "bc_crypto_ref.h"
 #include "../../third_party/ed25519/src/ed25519.h"
 #include "../../third_party/ed25519/src/x25519_raw.h"
+#include "bc_curve25519.h"
+
+/* On the 68k the same curve code runs on the field of bc_fe25519.h, with
+ * its assembler kernels; elsewhere orlp's own stays in charge. */
+#ifdef BC_AMIGA
+#define x25519_scalarmult bc32_x25519_scalarmult
+#define x25519_base bc32_x25519_base
+#define ed25519_create_keypair bc32_ed25519_create_keypair
+#define ed25519_sign bc32_ed25519_sign
+#define ed25519_verify bc32_ed25519_verify
+#endif
 
 
 /* HMAC-SHA512 (RFC 2104): keys over the 128-byte block size are hashed

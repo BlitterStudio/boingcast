@@ -13,6 +13,8 @@
 #include "../src/crypto/bc_hash.h"
 #include "../src/crypto/bc_srp.h"
 #include "../src/crypto/bc_crypto_ref.h"
+#include "../src/crypto/bc_fe25519.h"
+#include "../src/crypto/bc_srp_group.h"
 #include "../src/audio/bc_alac.h"
 
 #define PKT 1408
@@ -54,6 +56,16 @@ static void f_aead(void)
     bc_aead_seal_batch(K, key, &p, 1);
 }
 static void f_alac(void) { K->alac_pack(buf, frames); }
+static uint32_t num[BC_SRP_NW], fe1[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+static void f_mmul(void) { K->mont_mul(num, bc_srp_R2, bc_srp_RmodN, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW); }
+static void f_msqr(void)
+{
+    if (K->mont_sqr) K->mont_sqr(num, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    else K->mont_mul(num, bc_srp_R2, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+}
+/* ten each, the clock costs more than one */
+static void f_femul(void) { int i; for (i = 0; i < 10; i++) bc_fe_k.mul(fe1, fe1, fe1); }
+static void f_fesq(void) { int i; for (i = 0; i < 10; i++) bc_fe_k.sq(fe1, fe1); }
 static void f_sha(void) { uint8_t o[64]; bc_sha512(buf, PKT, o); }
 
 /* One result line in KB/s; for per-packet work also the CPU share that
@@ -69,6 +81,14 @@ static void line(bc_host *h, const char *name, unsigned long mps, unsigned long 
         sprintf(m + strlen(m), "   stream needs %lu.%lu %% CPU", pct10 / 10, pct10 % 10);
     }
     strcat(m, "\n");
+    bc_host_print(h, m);
+}
+
+/* One kernel call in microseconds, from milli-calls per second. */
+static void each(bc_host *h, const char *name, unsigned long mps, unsigned long per_call)
+{
+    char m[100];
+    sprintf(m, "  %-22s %8lu us\n", name, mps ? (unsigned long)((uint64_t)1000000000UL / per_call / mps) : 0UL);
     bc_host_print(h, m);
 }
 
@@ -99,8 +119,9 @@ int bc_bench_run(bc_host *h, int quick)
     for (i = 0; i < 704; i++) frames[i] = (int16_t)(i * 37);
     for (i = 0; i < 32; i++) key[i] = (uint8_t)(i * 3);
 
-    sprintf(m, "BoingCastBench: CPU class %s, kernels chacha=%s poly=%s mont=%s\n",
-            tn[bc_cpu_detect()], tn[K->chosen[0]], tn[K->chosen[1]], tn[K->chosen[2]]);
+    sprintf(m, "BoingCastBench: CPU class %s, kernels chacha=%s poly=%s mont=%s sqr=%s curves=%s\n",
+            tn[bc_cpu_detect()], tn[K->chosen[0]], tn[K->chosen[1]], tn[K->chosen[2]],
+            K->mont_sqr ? tn[K->chosen[5]] : "mont", tn[K->chosen[4]]);
     bc_host_print(h, m);
     bc_host_print(h, "per 1408-byte packet (the stream sends 125 a second):\n");
     r = rate(f_chacha, min_us, &n); line(h, "ChaCha20", r, PKT);
@@ -110,6 +131,10 @@ int bc_bench_run(bc_host *h, int quick)
     r = rate(f_sha, min_us, &n);    line(h, "SHA-512", r, PKT);
 
     bc_host_print(h, "pairing (once per connection):\n");
+    r = rate(f_femul, min_us, &n);  each(h, "curve field multiply", r, 10);
+    r = rate(f_fesq, min_us, &n);   each(h, "curve field square", r, 10);
+    r = rate(f_mmul, min_us, &n);   each(h, "SRP product", r, 1);
+    r = rate(f_msqr, min_us, &n);   each(h, "SRP square", r, 1);
     {
         uint8_t priv[32], pub[32], peer[32], sh[32], sig[64];
         memset(priv, 7, 32);

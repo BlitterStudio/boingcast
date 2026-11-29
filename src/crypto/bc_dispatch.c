@@ -15,6 +15,7 @@
 #include "bc_selftest_vec.h"
 #include "bc_bignum.h"
 #include "bc_srp_group.h"
+#include "bc_fe25519.h"
 
 /* BC_AMIGA is set by the Makefile for AmigaOS builds. AttnFlags is read
  * straight from ExecBase (offset 0x128, via the pointer at address 4) so
@@ -89,17 +90,54 @@ static const cand_poly polys[] = {
 typedef struct cand_mont { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_mont;
 #ifdef BC_AMIGA
 void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_mulc_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_mulc_060(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_sqr_020(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_sqr_060(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
 #endif
 static const cand_mont monts[] = {
     { BC_T_C, bc_mont_mul_c },
     { BC_T_060, bc_mont_mul_n },              /* 32-bit products only */
 #ifdef BC_AMIGA
     { BC_T_020, bc_mont_mul_020 },           /* mulu.l 64: never on a 68060 */
+    { BC_T_020, bc_mont_mulc_020 },
+    { BC_T_060, bc_mont_mulc_060 },
 #endif
 };
+/* Squares. mont_mul(a, a) is the way to beat, so there is no need for the C
+ * twin here; on the PC it keeps the code path in use. */
+typedef struct cand_msqr { bc_target t; void (*f)(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t); } cand_msqr;
+static const cand_msqr msqrs[] = {
+#ifdef BC_AMIGA
+    { BC_T_020, bc_mont_sqr_020 },           /* mulu.l 64: never on a 68060 */
+    { BC_T_060, bc_mont_sqr_060 }
+#else
+    { BC_T_C, bc_mont_sqr_c }
+#endif
+};
+/* The curve field. The C twin with 64-bit products is a mulu.l too. */
+#ifdef BC_AMIGA
+void bc_fe_mul_020(uint32_t *, const uint32_t *, const uint32_t *);
+void bc_fe_sq_020(uint32_t *, const uint32_t *);
+void bc_fe_mul121666_020(uint32_t *, const uint32_t *);
+void bc_fe_mul_060(uint32_t *, const uint32_t *, const uint32_t *);
+void bc_fe_sq_060(uint32_t *, const uint32_t *);
+void bc_fe_mul121666_060(uint32_t *, const uint32_t *);
+void bc_fe_add(uint32_t *, const uint32_t *, const uint32_t *);
+void bc_fe_sub(uint32_t *, const uint32_t *, const uint32_t *);
+static const bc_fe_kernels fe_020 = { BC_T_020, bc_fe_mul_020, bc_fe_sq_020, bc_fe_mul121666_020, bc_fe_add, bc_fe_sub };
+static const bc_fe_kernels fe_060 = { BC_T_060, bc_fe_mul_060, bc_fe_sq_060, bc_fe_mul121666_060, bc_fe_add, bc_fe_sub };
+static const bc_fe_kernels *const fes[] = { &bc_fe_kernels_n, &bc_fe_kernels_c, &fe_060, &fe_020 };
+#else
+static const bc_fe_kernels *const fes[] = { &bc_fe_kernels_n, &bc_fe_kernels_c };
+#endif
 
-/* microseconds for one 3072-bit Montgomery product, best of three */
-static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
+/* microseconds for one 3072-bit Montgomery product (or square, with sq),
+ * best of three; a candidate that cannot win any more is not timed again (a
+ * C product takes a good part of a second on a slow 68020) */
+static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t),
+                          void (*sq)(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t),
+                          uint64_t limit)
 {
     static uint32_t out[BC_SRP_NW];
     uint64_t t0, best = ~(uint64_t)0;
@@ -107,20 +145,58 @@ static uint64_t time_mont(void (*f)(uint32_t *, const uint32_t *, const uint32_t
     if (!clk) return best;
     for (i = 0; i < 3; i++) {
         t0 = clk(clk_ctx);
-        f(out, bc_srp_R2, bc_srp_RmodN, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+        if (sq) sq(out, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+        else f(out, bc_srp_R2, bc_srp_RmodN, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
         t0 = clk(clk_ctx) - t0;
         if (t0 < best) best = t0;
+        if (best / 2 > limit) break;
     }
     return best;
 }
 
-/* R2 * 1 / R = R mod N: one product, and a wrong kernel shows its colours */
+/* R2 * 1 / R = R mod N and R2 * (R mod N) / R = R2, the second also into an
+ * operand: a wrong kernel shows its colours */
 static int mont_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
 {
     static uint32_t one[BC_SRP_NW], out[BC_SRP_NW];
     one[0] = 1;
     f(out, bc_srp_R2, one, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
-    return memcmp(out, bc_srp_RmodN, sizeof out) == 0;
+    if (memcmp(out, bc_srp_RmodN, sizeof out)) return 0;
+    f(out, bc_srp_R2, out, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    return memcmp(out, bc_srp_R2, sizeof out) == 0;
+}
+
+/* (R mod N)^2 / R = R mod N, and R2^2 / R as the product kernel has it, in
+ * place */
+static int msqr_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t),
+                   void (*mul)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
+{
+    static uint32_t out[BC_SRP_NW], want[BC_SRP_NW];
+    f(out, bc_srp_RmodN, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    if (memcmp(out, bc_srp_RmodN, sizeof out)) return 0;
+    mul(want, bc_srp_R2, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    memcpy(out, bc_srp_R2, sizeof out);
+    f(out, out, bc_srp_N, BC_SRP_M0INV, BC_SRP_NW);
+    return memcmp(out, want, sizeof out) == 0;
+}
+
+/* microseconds for 4 multiplies and 4 squarings, best of three */
+static uint64_t time_fe(const bc_fe_kernels *k)
+{
+    bc_fe h = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    uint64_t t0, best = ~(uint64_t)0;
+    int i, n;
+    if (!clk) return best;
+    for (n = 0; n < 3; n++) {
+        t0 = clk(clk_ctx);
+        for (i = 0; i < 4; i++) {
+            k->mul(h, h, h);
+            k->sq(h, h);
+        }
+        t0 = clk(clk_ctx) - t0;
+        if (t0 < best) best = t0;
+    }
+    return best;
 }
 
 /* the RFC 8439 2.3.2 block-function vector (key 00..1f, counter 1);
@@ -219,19 +295,62 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
     {
         bc_target cpu = bc_cpu_detect();
         uint64_t best = ~(uint64_t)0;
-        for (i = 0; i < sizeof monts / sizeof monts[0]; i++) {
+        /* from the end: a C product takes a third of a second on a slow
+         * 68020, and once a fast kernel has set the mark it runs once only.
+         * <= because without a clock the C reference (index 0) shall win. */
+        for (i = sizeof monts / sizeof monts[0]; i-- > 0; ) {
             uint64_t t;
-            if (force != BC_T_COUNT && force != monts[i].t && monts[i].t != BC_T_C) continue;
+            if (force != BC_T_COUNT && force != monts[i].t && (monts[i].t != BC_T_C || k->mont_mul)) continue;
             if (monts[i].t == BC_T_020 && (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
             if (!mont_ok(monts[i].f)) continue;
-            t = time_mont(monts[i].f);
-            if (force == monts[i].t) t = 0;
-            if (!k->mont_mul || t < best) {
+            t = time_mont(monts[i].f, NULL, best);
+            if (!k->mont_mul || t <= best) {
                 best = t;
                 k->mont_mul = monts[i].f;
                 k->chosen[2] = monts[i].t;
             }
         }
+    }
+    if (k->mont_mul) {       /* squares: only what beats the chosen product */
+        bc_target cpu = bc_cpu_detect();
+        uint64_t best = time_mont(k->mont_mul, NULL, ~(uint64_t)0);
+        k->chosen[5] = k->chosen[2];
+        for (i = 0; i < sizeof msqrs / sizeof msqrs[0]; i++) {
+            uint64_t t;
+            if (force != BC_T_COUNT && force != msqrs[i].t) continue;
+            if (msqrs[i].t == BC_T_020 && (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
+            if (!msqr_ok(msqrs[i].f, k->mont_mul)) continue;
+            t = time_mont(NULL, msqrs[i].f, best);
+            if (force == msqrs[i].t) t = 0;
+            if (t < best) {
+                best = t;
+                k->mont_sqr = msqrs[i].f;
+                k->chosen[5] = msqrs[i].t;
+            }
+        }
+    }
+    {   /* the curve field; the narrow C set is the fallback everywhere */
+        bc_target cpu = bc_cpu_detect();
+        uint64_t best = ~(uint64_t)0;
+        const bc_fe_kernels *pick = NULL;
+        for (i = 0; i < sizeof fes / sizeof fes[0]; i++) {
+            uint64_t t;
+            if (force != BC_T_COUNT && force != fes[i]->t && fes[i] != &bc_fe_kernels_n) continue;
+            /* 64-bit products, C or assembler: never on a 68060 */
+            if ((fes[i]->t == BC_T_020 || fes[i]->t == BC_T_C) &&
+                (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
+            if (bc_fe_selftest(fes[i])) continue;
+            t = time_fe(fes[i]);
+            if (force == fes[i]->t) t = 0;
+            if (!pick || t < best) {
+                best = t;
+                pick = fes[i];
+            }
+        }
+        if (!pick)
+            return -1;
+        bc_fe_k = *pick;
+        k->chosen[4] = pick->t;
     }
     k->alac_pack = bc_alac_pack_fast;
     k->chosen[3] = BC_T_C;

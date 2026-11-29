@@ -8,6 +8,7 @@
 #include "bc_hash.h"
 #include "bc_crypto_ref.h"
 #include "bc_srp_group.h"
+#include "bc_srp_comb.h"
 
 #define NW BC_SRP_NW
 
@@ -46,20 +47,34 @@ static void one_mont(const bc_kernels *k, uint32_t *out)
     to_mont(k, out, one);
 }
 
+/* out_m = g^e, g = 5, e of 32 or 64 bytes: the comb, or the plain window
+ * exponentiation when a coprocessor does those. g_m: room for one number,
+ * may be out_m. */
+static void pow_g(bc_srp *s, uint32_t *out_m, const uint8_t *e, size_t e_len,
+                  const uint32_t *one, uint32_t *g_m)
+{
+    const bc_kernels *k = s->k;
+    static const uint32_t five[NW] = { 5 };
+    if (!k->modexp_hw) {
+        bc_bn_comb_mont(k, out_m, bc_srp_comb[0][0], e, e_len, bc_srp_N,
+                        BC_SRP_M0INV, one, NW, s->progress, s->pctx);
+        return;
+    }
+    to_mont(k, g_m, five);
+    bc_bn_modexp_mont(k, out_m, g_m, e, e_len, bc_srp_N, BC_SRP_M0INV, one, NW,
+                      s->table, s->progress, s->pctx);
+}
+
 /* A = g^a mod N, g = 5. Modexp number one; s->progress ticks along. */
 void bc_srp_start(bc_srp *s, const bc_kernels *k, const uint8_t secret[32])
 {
     uint32_t *g = s->t1, *one = s->t2, *res = s->t3;
-    static const uint8_t five = 5;
 
     s->k = k;
     memcpy(s->a_be, secret, 32);
     bc_bn_from_be(s->a, 8, secret, 32);
-    bc_bn_from_be(res, NW, &five, 1);
-    to_mont(k, g, res);
     one_mont(k, one);
-    bc_bn_modexp_mont(k, res, g, secret, 32, bc_srp_N, BC_SRP_M0INV, one, NW,
-                      s->table, s->progress, s->pctx);
+    pow_g(s, res, secret, 32, one, g);
     from_mont(k, res, res);
     s->A_len = bc_bn_to_be_natural(s->A, res, NW);
     s->started = BC_TRUE;
@@ -114,10 +129,7 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
     /* base = B - k * g^x mod N, all in Montgomery form (a borrow means
      * add N back once) */
     one_mont(k, one);
-    bc_bn_from_be(t, NW, &five, 1);
-    to_mont(k, t, t);
-    bc_bn_modexp_mont(k, t, t, h, 64, bc_srp_N, BC_SRP_M0INV, one, NW,
-                      s->table, s->progress, s->pctx);          /* g^x */
+    pow_g(s, t, h, 64, one, t);                                 /* g^x */
     to_mont(k, kk, kk);
     k->mont_mul(t, kk, t, bc_srp_N, BC_SRP_M0INV, NW);          /* k g^x */
     to_mont(k, bm, bm);
@@ -137,7 +149,8 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
     for (i = 0; i < 33; i++)
         bc_put_be32(e_be + 4 * (32 - i), e[i]);
 
-    bc_bn_modexp_mont(k, t, bm, e_be, sizeof e_be, bc_srp_N, BC_SRP_M0INV, one,
+    /* e[32] is 0 or 1: its upper three bytes are never anything else */
+    bc_bn_modexp_mont(k, t, bm, e_be + 3, sizeof e_be - 3, bc_srp_N, BC_SRP_M0INV, one,
                       NW, s->table, s->progress, s->pctx);       /* S */
     from_mont(k, t, t);
     nat = bc_bn_to_be_natural(buf, t, NW);

@@ -40,6 +40,10 @@ that pyatv uses: the seed is the long-term secret we persist (`ltsk`), the
   code produced wrong hashes when built with vbcc for the 68k (found on a
   real A1200); the API used by `sign.c`, `keypair.c` and `verify.c` is
   unchanged.
+- `ge.c`: three `#ifdef BC_FE32` hooks. With it set (only by
+  `src/crypto/bc_curve25519.c`, which compiles the curve code on the 68k
+  field of `src/crypto/bc_fe25519.c`) the constants come from
+  `src/crypto/bc_curve25519_data.h`. Without it the file is upstream's.
 - All other files are upstream, unchanged.
 
 BoingCast took this directory from airplay2-sender-cpp, which vendored it

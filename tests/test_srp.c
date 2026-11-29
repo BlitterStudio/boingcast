@@ -5,6 +5,7 @@
 #include "bc_test.h"
 #include "../src/crypto/bc_srp.h"
 #include "../src/crypto/bc_srp_group.h"
+#include "../src/crypto/bc_srp_comb.h"
 #include "vectors_srp.h"
 
 #define N(a) (int)(sizeof(a) / sizeof((a)[0]))
@@ -19,7 +20,106 @@ static void progress(void *ctx, size_t done, size_t total)
 
 #ifdef BC_AMIGA
 void bc_mont_mul_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_mulc_020(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_mulc_060(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_sqr_020(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+void bc_mont_sqr_060(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
 #endif
+
+typedef void (*mulf)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+typedef void (*sqrf)(uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t);
+
+static uint32_t seed = 88172645UL;
+static uint32_t rnd(void)
+{
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return seed;
+}
+
+/* numbers below m: 0, 1, m - 1, m - 2, then random ones, some with limbs of
+ * only zeros and ones */
+static void below(uint32_t *x, const uint32_t *m, size_t nw, int n)
+{
+    size_t i;
+    for (i = 0; i < nw; i++) {
+        uint32_t r = rnd();
+        x[i] = n == 0 || n == 1 ? 0 : n < 4 ? m[i] : n % 3 ? r : (r & 64) ? 0xFFFFFFFFUL : 0;
+    }
+    if (n == 1) x[0] = 1;
+    if (n == 2 || n == 3) x[0] -= (uint32_t)(n - 1);      /* m is odd and big enough */
+    while (n > 3 && bc_bn_cmp(x, m, nw) >= 0)
+        bc_bn_sub(x, m, nw);
+}
+
+/* Both kernels against bc_mont_mul_c: other sizes with a random modulus
+ * (top limb all ones, so that the last subtraction has work), and the SRP
+ * one; every way of aliasing; also a first factor above m. */
+static int mont_cross(mulf f, sqrf g, int rounds)
+{
+    static const size_t sizes[] = { 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 33, 96, 96 };
+    static uint32_t m[96], a[96], b[96], w[96], h[96];
+    size_t i, nw;
+    int z, n, ok = 1;
+    for (z = 0; z < N(sizes); z++) {
+        uint32_t inv = 1;
+        nw = sizes[z];
+        if (z == N(sizes) - 1) memcpy(m, bc_srp_N, sizeof m);
+        else {
+            for (i = 0; i < nw; i++) m[i] = rnd();
+            m[0] |= 5;
+            if (z & 1) m[nw - 1] = 0xFFFFFFFFUL;
+        }
+        for (n = 0; n < 5; n++) inv *= 2 - m[0] * inv;    /* 1/m[0] mod 2^32 */
+        inv = 0 - inv;
+        for (n = 0; n < rounds; n++) {
+            below(a, m, nw, n);
+            below(b, m, nw, n < 4 ? 5 - n : n + 1);
+#define SAME if (memcmp(h, w, nw * 4)) ok = 0
+            if (f) {
+                bc_mont_mul_c(w, a, b, m, inv, nw);
+                f(h, a, b, m, inv, nw); SAME;
+                memcpy(h, a, nw * 4); f(h, h, b, m, inv, nw); SAME;
+                memcpy(h, b, nw * 4); f(h, a, h, m, inv, nw); SAME;
+            }
+            bc_mont_mul_c(w, a, a, m, inv, nw);
+            if (f) {
+                memcpy(h, a, nw * 4); f(h, h, h, m, inv, nw); SAME;
+            }
+            if (g) {
+                g(h, a, m, inv, nw); SAME;
+                memcpy(h, a, nw * 4); g(h, h, m, inv, nw); SAME;
+            }
+            if (f) {
+                for (i = 0; i < nw; i++) a[i] = 0xFFFFFFFFUL;
+                bc_mont_mul_c(w, a, b, m, inv, nw);
+                f(h, a, b, m, inv, nw); SAME;
+            }
+#undef SAME
+        }
+    }
+    return ok;
+}
+
+/* the comb against the plain exponentiation, both lengths */
+static int comb_ok(const bc_kernels *k)
+{
+    static uint32_t g[96], one[96], r1[96], r2[96], table[16 * 96];
+    static const uint32_t five[96] = { 5 }, plain1[96] = { 1 };
+    uint8_t e[64];
+    int n, i, ok = 1;
+    k->mont_mul(g, five, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, 96);
+    k->mont_mul(one, plain1, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, 96);
+    for (n = 0; n < 8; n++) {
+        size_t len = (n & 1) ? 64 : 32;
+        for (i = 0; i < 64; i++) e[i] = n < 2 ? 0 : n < 4 ? 0xFF : (uint8_t)rnd();
+        bc_bn_modexp_mont(k, r1, g, e, len, bc_srp_N, BC_SRP_M0INV, one, 96, table, NULL, NULL);
+        bc_bn_comb_mont(k, r2, bc_srp_comb[0][0], e, len, bc_srp_N, BC_SRP_M0INV, one, 96, NULL, NULL);
+        if (memcmp(r1, r2, sizeof r1)) ok = 0;
+    }
+    return ok;
+}
 
 /* one Montgomery multiply against the vectors, also with out aliasing a */
 static int mont_variant_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *, uint32_t, size_t))
@@ -34,6 +134,34 @@ static int mont_variant_ok(void (*f)(uint32_t *, const uint32_t *, const uint32_
         if (memcmp(alias, mm_cases[i].z, sizeof alias)) ok = 0;
     }
     return ok;
+}
+
+/* a coprocessor in name only: the window exponentiation, so that the path
+ * around the comb stays tested */
+static const bc_kernels *hwk;
+static int hw_runs;
+static void hw_table(void *ctx, uint32_t *t, const uint32_t *base_m, const uint32_t *one_m,
+                     const uint32_t *m, uint32_t m0inv, size_t nw)
+{
+    int i;
+    (void)ctx;
+    memcpy(t, one_m, nw * 4);
+    for (i = 1; i < 16; i++)
+        hwk->mont_mul(t + i * nw, t + (i - 1) * nw, base_m, m, m0inv, nw);
+}
+static void hw_run(void *ctx, uint32_t *acc, const uint32_t *t, const uint8_t *e, size_t n,
+                   const uint32_t *m, uint32_t m0inv, size_t nw)
+{
+    size_t i;
+    (void)ctx;
+    hw_runs++;
+    for (i = 0; i < 2 * n; i++) {
+        unsigned nib = (i & 1) ? e[i / 2] & 15u : e[i / 2] >> 4;
+        int s;
+        for (s = 0; s < 4; s++)
+            hwk->mont_mul(acc, acc, acc, m, m0inv, nw);
+        hwk->mont_mul(acc, acc, t + nib * nw, m, m0inv, nw);
+    }
 }
 
 int main(void)
@@ -55,8 +183,22 @@ int main(void)
     BC_CHECK(mont_variant_ok(bc_mont_mul_c));
     BC_CHECK(mont_variant_ok(bc_mont_mul_n));
 #ifdef BC_AMIGA
-    BC_CHECK(mont_variant_ok(bc_mont_mul_020));
+    BC_CHECK(mont_variant_ok(bc_mont_mulc_060));
+    BC_CHECK(mont_cross(bc_mont_mulc_060, bc_mont_sqr_060, 12));
+    if (bc_cpu_detect() != BC_T_060 && bc_cpu_detect() != BC_T_060NOFPU) {   /* 64-bit mulu.l */
+        BC_CHECK(mont_variant_ok(bc_mont_mul_020));
+        BC_CHECK(mont_variant_ok(bc_mont_mulc_020));
+        BC_CHECK(mont_cross(bc_mont_mul_020, NULL, 12));
+        BC_CHECK(mont_cross(bc_mont_mulc_020, bc_mont_sqr_020, 24));
+    }
 #endif
+    BC_CHECK(mont_cross(bc_mont_mul_n, bc_mont_sqr_c, 8));
+    BC_CHECK(comb_ok(&k));
+    if (k.mont_sqr) {                       /* and without the squaring kernel */
+        bc_kernels k2 = k;
+        k2.mont_sqr = NULL;
+        BC_CHECK(comb_ok(&k2));
+    }
 
     for (i = 0; i < N(sr_cases); i++) {
         memset(s, 0, sizeof *s);
@@ -71,6 +213,21 @@ int main(void)
         BC_CHECK(bc_srp_verify(s, sr_cases[i].M2) == 0);
     }
     BC_CHECK(calls > 0);
+    {   /* the first case again, with the exponentiations elsewhere */
+        bc_kernels k2 = k;
+        static bc_modexp_hw hw;
+        hw.table = hw_table;
+        hw.run = hw_run;
+        hwk = &k;
+        k2.modexp_hw = &hw;
+        memset(s, 0, sizeof *s);
+        bc_srp_start(s, &k2, sr_cases[0].a);
+        BC_CHECK(s->A_len == (size_t)sr_cases[0].A_len && memcmp(s->A, sr_cases[0].A, s->A_len) == 0);
+        BC_CHECK(bc_srp_process(s, sr_cases[0].pw, sr_cases[0].salt, 16,
+                                sr_cases[0].B, (size_t)sr_cases[0].B_len) == 0);
+        BC_CHECK_MEM(s->M1, sr_cases[0].M1, 64);
+        BC_CHECK(hw_runs > 0);
+    }
     {   /* B = 0 and B = N are refused */
         static uint8_t z[384];
         BC_CHECK(bc_srp_process(s, "3939", sr_cases[0].salt, 16, z, 384) == -1);

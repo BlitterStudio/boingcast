@@ -1,5 +1,11 @@
 #include "ge.h"
+/* BoingCast: with BC_FE32 (src/crypto/bc_curve25519.c) the constants come in
+   that field's layout, d, sqrtm1 and d2 included */
+#ifdef BC_FE32
+#include "../../../src/crypto/bc_curve25519_data.h"
+#else
 #include "precomp_data.h"
+#endif
 
 
 /*
@@ -130,6 +136,7 @@ void ge_double_scalarmult_vartime(ge_p2 *r, const unsigned char *a, const ge_p3 
 }
 
 
+#ifndef BC_FE32
 static const fe d = {
     -10913610, 13857413, -15372611, 6949391, 114729, -8787816, -6275908, -3247719, -18696448, -12055116
 };
@@ -137,6 +144,7 @@ static const fe d = {
 static const fe sqrtm1 = {
     -32595792, -7943725, 9377950, 3500415, 12389472, -272473, -25146209, -2005654, 326686, 11406482
 };
+#endif
 
 int ge_frombytes_negate_vartime(ge_p3 *h, const unsigned char *s) {
     fe u;
@@ -295,9 +303,11 @@ void ge_p3_dbl(ge_p1p1 *r, const ge_p3 *p) {
 r = p
 */
 
+#ifndef BC_FE32
 static const fe d2 = {
     -21827239, -5839606, -30745221, 13898782, 229458, 15978800, -12551817, -6495438, 29715968, 9444199
 };
+#endif
 
 void ge_p3_to_cached(ge_cached *r, const ge_p3 *p) {
     fe_add(r->YplusX, p->Y, p->X);

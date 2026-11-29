@@ -18,6 +18,10 @@ void bc_mont_mul_c(uint32_t *out, const uint32_t *a, const uint32_t *b,
 void bc_mont_mul_n(uint32_t *out, const uint32_t *a, const uint32_t *b,
                    const uint32_t *m, uint32_t m0inv, size_t nw);
 
+/* Square, out = a*a/R mod m: the C twin of the assembler kernels. */
+void bc_mont_sqr_c(uint32_t *out, const uint32_t *a,
+                   const uint32_t *m, uint32_t m0inv, size_t nw);
+
 void bc_bn_from_be(uint32_t *x, size_t nw, const uint8_t *b, size_t len);
 /* Exactly 4*nw bytes, big-endian, left-padded. */
 void bc_bn_to_be(uint8_t *b, const uint32_t *x, size_t nw);
@@ -41,5 +45,14 @@ void bc_bn_modexp_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *bas
                        const uint8_t *e, size_t e_len, const uint32_t *m,
                        uint32_t m0inv, const uint32_t *one_m, size_t nw,
                        uint32_t *table, bc_bn_progress progress, void *pctx);
+
+/* The same for one fixed base: comb holds one table of 15 numbers for a
+ * 32-byte exponent, two for a 64-byte one (layout: bc_srp_comb.h); other
+ * lengths are not for this. Needs 64 squarings and 64 products per table
+ * instead of one squaring per bit. */
+void bc_bn_comb_mont(const bc_kernels *k, uint32_t *out_m, const uint32_t *comb,
+                     const uint8_t *e, size_t e_len, const uint32_t *m,
+                     uint32_t m0inv, const uint32_t *one_m, size_t nw,
+                     bc_bn_progress progress, void *pctx);
 
 #endif

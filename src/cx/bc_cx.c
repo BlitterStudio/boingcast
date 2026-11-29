@@ -786,7 +786,7 @@ static void gui_info(cx *x)
         const bc_kernels *k = bc_host_kernels(x->h);
         /* all but the last must stay one word each (the About page splits there) */
         sprintf(kern, "chacha=%s poly=%s curves=%s mont=%s", k->aead_hw ? "PowerPC" : tn[k->chosen[0]],
-                k->aead_hw ? "PowerPC" : tn[k->chosen[1]], bc_hash_curve_hw() ? "PowerPC" : "C",
+                k->aead_hw ? "PowerPC" : tn[k->chosen[1]], bc_hash_curve_hw() ? "PowerPC" : tn[k->chosen[4]],
                 k->modexp_hw ? k->modexp_hw->name : tn[k->chosen[2]]);
         in.kernels = kern;
     }

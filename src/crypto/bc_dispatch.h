@@ -56,9 +56,15 @@ typedef struct bc_kernels {
     /* Montgomery product for the SRP bignum: out = a*b/R mod m, nw words. */
     void (*mont_mul)(uint32_t *out, const uint32_t *a, const uint32_t *b,
                      const uint32_t *m, uint32_t m0inv, size_t nw);
+    /* The same for a square, out = a*a/R mod m: NULL when mont_mul(a, a) is
+     * the faster way. */
+    void (*mont_sqr)(uint32_t *out, const uint32_t *a,
+                     const uint32_t *m, uint32_t m0inv, size_t nw);
     /* 352 stereo frames into an uncompressed ALAC frame; returns bytes. */
     size_t (*alac_pack)(uint8_t *out, const int16_t *frames);
-    bc_target chosen[4];   /* per kernel, for the log */
+    /* per kernel, for the log: ChaCha20, Poly1305, mont_mul, alac_pack, the
+     * curve field (bc_fe_k in bc_fe25519.h), mont_sqr */
+    bc_target chosen[6];
     /* NULL, or the coprocessor the host found faster than mont_mul. */
     const bc_modexp_hw *modexp_hw;
     /* NULL, or the coprocessor for audio-sized seals, when faster. */

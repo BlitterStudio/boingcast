@@ -25,7 +25,7 @@ AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 
 CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audio/bc_mirror_core.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c \
-            src/crypto/bc_bignum.c src/crypto/bc_srp.c \
+            src/crypto/bc_bignum.c src/crypto/bc_srp.c src/crypto/bc_fe25519.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
             src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c src/core/bc_title.c
@@ -35,7 +35,8 @@ APP_SRC  := src/app/bc_cli.c src/audio/bc_wav.c src/engine/bc_engine.c
 PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c
 PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c \
             keypair.c sign.c verify.c x25519_raw.c)
-ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s
+ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s \
+            src/crypto/m68k/montsqr_68k.s src/crypto/m68k/fe25519_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
 TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror test_title
@@ -44,17 +45,29 @@ PC_DIR   := build/pc
 AM_DIR   := build/amiga
 # third-party code: built with relaxed warnings (not our dance floor), linked
 # into every test
-ED_OBJ_PC := $(patsubst third_party/%.c,$(PC_DIR)/tp/%.o,$(ED_SRC))
-ED_OBJ_AM := $(patsubst third_party/%.c,$(AM_DIR)/tp/%.o,$(ED_SRC))
+ED_OBJ_PC := $(patsubst third_party/%.c,$(PC_DIR)/tp/%.o,$(ED_SRC)) $(PC_DIR)/tp/bc_curve25519.o
+ED_OBJ_AM := $(patsubst third_party/%.c,$(AM_DIR)/tp/%.o,$(ED_SRC)) $(AM_DIR)/tp/bc_curve25519.o
+# the Amiga programs need only this much of it; the tests link both versions
+# and compare
+ED_OBJ_APP := $(addprefix $(AM_DIR)/tp/ed25519/src/,sc.o sha512.o) $(AM_DIR)/tp/bc_curve25519.o
 $(PC_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(CC) -std=c99 -O2 -DED25519_NO_SEED $(subst undefined,,$(subst address$(comma),address,$(SANFLAGS))) -c -o $@ $<
+# orlp's curve code on the 68k field (bc_fe25519), for both worlds
+CURVE_DEP := $(wildcard src/crypto/bc_curve25519*.h) src/crypto/bc_fe25519.h src/crypto/bc_dispatch.h third_party/ed25519/src/ge.c
+$(PC_DIR)/tp/bc_curve25519.o: src/crypto/bc_curve25519.c $(CURVE_DEP)
+	@mkdir -p $(dir $@)
+	$(CC) -std=c99 -O2 $(subst undefined,,$(subst address$(comma),address,$(SANFLAGS))) -c -o $@ $<
+$(AM_DIR)/tp/bc_curve25519.o: src/crypto/bc_curve25519.c $(CURVE_DEP)
+	@mkdir -p $(dir $@)
+	$(VC) $(EDFLAGS_AM) -c -o $@ $<
 # Here be dragons: vbcc 0.9h -O2 miscompiles orlp's ge/fe code (Ed25519
 # base-point multiply wrong on a real A1200; -O0 verified right), so this part
 # is built without optimisation. Correct beats fast, every single frame.
+EDFLAGS_AM := -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168
 $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
-	$(VC) -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=307 -dontwarn=168 -c -o $@ $<
+	$(VC) $(EDFLAGS_AM) -c -o $@ $<
 
 .PHONY: all pc amiga test-pc clean version
 all: pc
@@ -98,16 +111,16 @@ $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 	@mkdir -p $(AM_DIR)
 	python3 -I tools/make_audiomode.py $(AHIDEV)/include/C/devices/ahi.h $@
 
-$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ED_OBJ_APP) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_APP) -lamiga
 
 
 # The main act, the CLI for AmigaOS: needs the NDK 3.2 includes (with the
 # Roadshow SDK), kept outside the repository (NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_APP) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_APP) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
