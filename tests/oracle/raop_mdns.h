@@ -95,8 +95,8 @@ inline void raopClassifyReceiver(RaopReceiver& r) {
     c.features_lo = uint32_t(r.features); c.features_hi = uint32_t(r.features >> 32);
     c.status_flags = r.statusFlags; c.password = r.passwordRequired;
     auto rt = detail::txtBytes(r.raopTxt), at = detail::txtBytes(r.airplayTxt);
-    std::memcpy(c.raop_txt, rt.data(), std::min(rt.size(), sizeof c.raop_txt)); c.raop_txt_len = rt.size();
-    std::memcpy(c.airplay_txt, at.data(), std::min(at.size(), sizeof c.airplay_txt)); c.airplay_txt_len = at.size();
+    if (!rt.empty()) std::memcpy(c.raop_txt, rt.data(), std::min(rt.size(), sizeof c.raop_txt)); c.raop_txt_len = rt.size();
+    if (!at.empty()) std::memcpy(c.airplay_txt, at.data(), std::min(at.size(), sizeof c.airplay_txt)); c.airplay_txt_len = at.size();
     bc_mdns_classify(&c);
     r.airplay2 = c.airplay2 != 0;
     r.auth = detail::authOf(c.auth);

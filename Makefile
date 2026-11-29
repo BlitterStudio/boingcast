@@ -135,7 +135,7 @@ ORACLE_OBJ   := $(patsubst src/%.c,$(PC_DIR)/oracle/%.o,$(CORE_SRC))
 oracle: $(PC_DIR)/oracle_tests $(PC_DIR)/oracle_mdns_tests
 	./$(PC_DIR)/oracle_tests
 	./$(PC_DIR)/oracle_mdns_tests
-$(PC_DIR)/oracle_mdns_tests: tests/oracle/oracle_mdns_tests.cpp tests/oracle/raop_mdns.h $(ORACLE_OBJ)
+$(PC_DIR)/oracle_mdns_tests: tests/oracle/oracle_mdns_tests.cpp tests/oracle/raop_mdns.h $(ORACLE_OBJ) $(ED_OBJ_PC)
 	$(CXX) -std=c++20 -O1 -g $(SANFLAGS) -Itests/oracle -I$(SENDER_SRC)/src -o $@ \
 	  tests/oracle/oracle_mdns_tests.cpp $(ORACLE_OBJ) $(ED_OBJ_PC)
 $(PC_DIR)/oracle/%.o: src/%.c $(wildcard src/*/*.h)
