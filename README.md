@@ -146,6 +146,11 @@ To remove it, run **Install** again and choose *Remove*.
 
 ## Using it
 
+<p align="center">
+  <img src=".github/assets/shot-protracker-desktop.png" width="960" alt="The AmiKit Workbench on an A1200: ProTracker 4.1 plays a module through the BoingCast AHI mode, the BoingCast window next to it streams to an Apple TV">
+  <br><sub>ProTracker 4.1 playing through BoingCast to an Apple TV, on an A1200 with AmiKit.</sub>
+</p>
+
 1. Click the **ball** in the title bar. Double-click a receiver.
 2. Set your player to AHI and the audio mode **BoingCast: 44.1 kHz 16 bit
    stereo** (or set AHI's music unit to it).
