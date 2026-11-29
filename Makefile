@@ -134,8 +134,10 @@ test-pc: pc
 	@set -e; for t in $(TESTS); do ./$(PC_DIR)/$$t > $(PC_DIR)/$$t.tap || \
 	  { cat $(PC_DIR)/$$t.tap; exit 1; }; tail -1 $(PC_DIR)/$$t.tap; done
 
+# build/ may also hold screenshots and logs: only what make made goes
 clean:
-	rm -rf build
+	rm -rf $(PC_DIR) $(AM_DIR)/tp $(AM_DIR)/catalogs
+	rm -f $(AM_DIR)/BoingCast* $(AM_DIR)/BOINGCAST $(AM_DIR)/boingcast.audio $(AM_DIR)/test_*
 
 # Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp)
 # thrown at the C port through tests/oracle/raop_sender.h, the elder judging

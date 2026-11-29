@@ -64,14 +64,12 @@ Requirements
 ------------
 
 - AmigaOS 3.0 or newer, AHI 4 or newer.
-- 68020 or better; AirPlay 2 needs a fast one. Measured in WinUAE
-  (cycle-exact): encrypting the AirPlay 2 stream takes 245 % of a 14 MHz
-  68020 and 76 % of a 50 MHz 68030. Pairing with a HomePod or Mac (at
-  every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on
-  a 50 MHz 68030; an Apple TV pairs once. On an A1200 with PiStorm32 Lite
-  (Emu68) the stream takes about 1.3 % of the CPU and the pairing about
-  0.85 s. On a 68020/030, use Google Cast or AirPlay 1, which do not
-  encrypt the sound.
+- 68020 or better; AirPlay 2 needs a fast one, because every packet is
+  encrypted, and HomePod and Mac need a large calculation at every
+  connection. On an A1200 with PiStorm32 Lite (Emu68) the stream takes
+  about 1.3 % of the CPU. A 14 MHz 68020 is too slow for AirPlay 2. There
+  are no measurements on a real 68030, 68040 or 68060. On a slow CPU, use
+  Google Cast or AirPlay 1, which do not encrypt the sound.
 - A TCP/IP stack with bsdsocket.library and a network of about 180 KB/s
   (Ethernet, WiFi; a plipbox is too slow).
 

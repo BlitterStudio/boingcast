@@ -95,7 +95,7 @@ program plays comes out of that receiver.
 | | |
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
-| CPU | 68020 or better; AirPlay 2 needs a fast one. Encrypting the AirPlay 2 stream takes 245 % of a 14 MHz 68020 and 76 % of a 50 MHz 68030 (WinUAE, cycle-exact), so a 68030 is borderline at best. Pairing with a HomePod or Mac (SRP-6a, 3072 bit, at every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on a 50 MHz 68030; an Apple TV pairs once and then connects in a few seconds. On an A1200 with PiStorm32 Lite (Emu68) the stream takes about 1.3 % of the CPU and the pairing about 0.85 s. No measurements yet on a real 68040 or 68060 |
+| CPU | 68020 or better; AirPlay 2 needs a fast one, because every packet is encrypted and HomePod and Mac need a large calculation at each connection. An Apple TV needs that once, when it pairs. On an A1200 with PiStorm32 Lite (Emu68) the stream takes about 1.3 % of the CPU. A 14 MHz 68020 is too slow for an AirPlay 2 stream. There are no measurements on a real 68030, 68040 or 68060 |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
