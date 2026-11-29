@@ -4,7 +4,7 @@ Uploader:     akustikrausch@gmail.com (Andreas Wendorf)
 Type:         mus/misc
 Version:      1.0.0
 Architecture: m68k-amigaos >= 3.0.0
-Requires:     68020+ (AirPlay 2: 68040+), AHI 4, bsdsocket TCP/IP
+Requires:     68020+, AHI 4, bsdsocket TCP/IP
 
 BoingCast sends the Amiga's sound over the home network to AirPlay 2 and
 Google Cast receivers: Apple TV (4th generation and later), HomePod, a Mac
@@ -64,7 +64,7 @@ Requirements
 ------------
 
 - AmigaOS 3.0 or newer, AHI 4 or newer.
-- 68020 or better; for AirPlay 2 a 68040 or faster. Measured in WinUAE
+- 68020 or better; AirPlay 2 needs a fast one. Measured in WinUAE
   (cycle-exact): encrypting the AirPlay 2 stream takes 245 % of a 14 MHz
   68020 and 76 % of a 50 MHz 68030. Pairing with a HomePod or Mac (at
   every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on

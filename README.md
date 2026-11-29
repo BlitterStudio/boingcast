@@ -95,7 +95,7 @@ program plays comes out of that receiver.
 | | |
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
-| CPU | 68020 or better; for AirPlay 2 a 68040 or faster. Encrypting the AirPlay 2 stream takes 245 % of a 14 MHz 68020 and 76 % of a 50 MHz 68030 (WinUAE, cycle-exact), so a 68030 is borderline at best. Pairing with a HomePod or Mac (SRP-6a, 3072 bit, at every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on a 50 MHz 68030; an Apple TV pairs once and then connects in a few seconds. On an A1200 with PiStorm32 Lite (Emu68) the stream takes about 1.3 % of the CPU and the pairing about 0.85 s. No measurements yet on a real 68040 or 68060 |
+| CPU | 68020 or better; AirPlay 2 needs a fast one. Encrypting the AirPlay 2 stream takes 245 % of a 14 MHz 68020 and 76 % of a 50 MHz 68030 (WinUAE, cycle-exact), so a 68030 is borderline at best. Pairing with a HomePod or Mac (SRP-6a, 3072 bit, at every connection) takes about 70 s on a 14 MHz 68020 and about 23 s on a 50 MHz 68030; an Apple TV pairs once and then connects in a few seconds. On an A1200 with PiStorm32 Lite (Emu68) the stream takes about 1.3 % of the CPU and the pairing about 0.85 s. No measurements yet on a real 68040 or 68060 |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
@@ -115,8 +115,8 @@ Google TV.
 AirPlay 1 receivers (for example shairport-sync on a small Linux box, or
 older AirPlay speakers) need no pairing calculation, and Google Cast needs
 no pairing: one X25519 key exchange for its TLS control channel, and the
-sound itself goes out unencrypted over HTTP, without ALAC packing. Below a
-68040, use Google Cast or AirPlay 1. BoingCast recognises the kind of each receiver by itself.
+sound itself goes out unencrypted over HTTP, without ALAC packing. On a
+68020 or 68030, use Google Cast or AirPlay 1. BoingCast recognises the kind of each receiver by itself.
 
 ### PowerPC cards (WarpOS)
 
