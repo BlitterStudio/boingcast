@@ -29,7 +29,7 @@ shutil.copy(os.path.join(build, "boingcast.audio"), os.path.join(stage, "Devs", 
 shutil.copy(os.path.join(build, "BOINGCAST"), os.path.join(stage, "Devs", "AudioModes"))
 shutil.copytree(os.path.join(build, "catalogs"), os.path.join(stage, "Catalogs"))
 shutil.copy(os.path.join(root, "dist", "Install.installer"), os.path.join(stage, "Install"))
-icon("project", os.path.join(stage, "Install.info"), "SYS:Utilities/Installer", "APPNAME=BoingCast",
+icon("project", os.path.join(stage, "Install.info"), "Installer", "APPNAME=BoingCast",   # by path: 3.1 has it in SYS:Utilities, 3.2 in SYS:System
      "MINUSER=AVERAGE")
 shutil.copy(os.path.join(root, "dist", "BoingCast.guide"), stage)
 icon("project", os.path.join(stage, "BoingCast.guide.info"), "SYS:Utilities/MultiView")
