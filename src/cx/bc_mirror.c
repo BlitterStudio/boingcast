@@ -315,12 +315,15 @@ static bc_bool ag_open(bc_mirror *m)
 /* stop the card, unhook the interrupt, hand the PCM part back */
 static void ag_close(bc_mirror *m)
 {
-    Disable();                                        /* the handler lets go of m first */
-    if (ag_slot.m == m) ag_slot.m = NULL;
-    Enable();
     if (m->reserved) {
+        /* quiet the card before the handler lets go of m, in one go: an
+         * interrupt in between would find no owner, stay asserted and
+         * never let the task run again */
+        Disable();
         m->playing = BC_FALSE;
         ag_stop_hw(m);
+        if (ag_slot.m == m) ag_slot.m = NULL;
+        Enable();
         if (m->irq_on) ag_RemoveInterrupt(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner);
         ag_FreeCard(m->ag_lib, m->ag_card, AG_FLAG_PCM, (APTR)ag_owner);
     }
