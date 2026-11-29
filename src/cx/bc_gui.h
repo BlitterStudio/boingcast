@@ -72,6 +72,7 @@ typedef struct bc_gui_info {
     const bc_mdns_receiver *list;
     int count, active;          /* active: index of the connected one, -1 */
     bc_bool paired[BC_GUI_MAX]; /* a stored pairing for list[i] */
+    bc_bool searching;          /* a search runs (shown while idle) */
     const char *how;            /* how the last search worked */
     const char *hotkey;
     unsigned long packets, retransmits, underruns;

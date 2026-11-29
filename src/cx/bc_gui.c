@@ -567,7 +567,7 @@ static void status_text(bc_gui *g)
         else sprintf(g->status, bc_str(MSG_STATE_STREAMING2), who, g->info.proto ? g->info.proto : "AirPlay 2");
         break;
     case BC_ENG_FAILED: sprintf(g->status, bc_str(MSG_STATE_FAILED), e); break;
-    default: strcpy(g->status, bc_str(MSG_STATE_IDLE)); break;
+    default: strcpy(g->status, bc_str(g->info.searching ? MSG_STATE_SEARCHING : MSG_STATE_IDLE)); break;
     }
 }
 

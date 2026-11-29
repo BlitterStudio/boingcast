@@ -651,6 +651,8 @@ void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *arti
         send_metadata(s);
 }
 
+void bc_sender_set_cast_title(bc_sender *s, const char *title) { bc_cast_set_title(&s->cast, title); }
+
 /* ------------------------------------------------------------ public: the owner's controls */
 
 /* Percent to AirPlay dB: 0 is mute (-144 dB), 1..100 map linearly onto

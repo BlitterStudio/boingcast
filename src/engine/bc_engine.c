@@ -8,6 +8,7 @@
 #include <string.h>
 #include "bc_engine.h"
 #include "../audio/bc_wav.h"
+#include "../core/bc_title.h"
 
 #define RING_FRAMES (1UL << 17)     /* about 3 s, power of two as the ring likes it */
 #define AHEAD_FRAMES 44100UL        /* keep 1 s queued from a WAV */
@@ -41,7 +42,8 @@ struct bc_engine {
     char name[64], key[40], file[40];
     bc_bool airplay2, cast;
     uint8_t creds[BC_CREDS_MAX];
-    bc_mdns_catalog cat;
+    char title[BC_TITLE_MAX], wav_title[BC_TITLE_MAX];
+    bc_bool no_title;
 };
 
 /* Change state and tell the owner, but only on an actual change. */
@@ -150,6 +152,19 @@ void bc_engine_close(bc_engine *e)
     env->free(env->ctx, e);
 }
 
+/* The title for the TV: the WAV being played, else what the owner set. */
+static void push_title(bc_engine *e)
+{
+    bc_sender_set_cast_title(e->s, e->no_title ? "" : e->wav_open ? e->wav_title : e->title);
+}
+
+void bc_engine_set_title(bc_engine *e, const char *title)
+{
+    e->no_title = title == NULL;
+    bc_title_clean(e->title, sizeof e->title, title ? title : "");
+    push_title(e);
+}
+
 /* Start a session: look up stored credentials under "creds-a.b.c.d", reset
  * the per-session counters and the rate watch, then kick off the sender. */
 int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
@@ -173,6 +188,7 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     e->watch_at = 0;
     e->lag_n = 0;
     e->used_creds = cl > 0;
+    push_title(e);
     set_state(e, BC_ENG_CONNECTING);
     bc_sender_start(e->s, &r);
     /* after start (which forgets a pending volume): the stream begins at the
@@ -223,7 +239,9 @@ int bc_engine_play_wav(bc_engine *e, const char *path, const char **err)
         strncpy(e->file, b, sizeof e->file - 1);
         e->file[sizeof e->file - 1] = 0;
     }
+    bc_title_from_path(e->wav_title, sizeof e->wav_title, path);
     e->wav_open = BC_TRUE;
+    push_title(e);
     e->wav_done = BC_FALSE;
     e->drain_until = 0;
     return 0;
@@ -336,14 +354,24 @@ void bc_engine_status(const bc_engine *e, char *out, size_t cap)
     out[cap - 1] = 0;
 }
 
-/* A fresh catalog and a 2 s browse; mdns_server is "host[:port]" (port
+/* ------------------------------------------------------------ search */
+
+#define SEARCH_MS 2000
+
+struct bc_search {
+    bc_host *h;
+    bc_host_search hs;
+    bc_mdns_catalog cat;                /* big: allocated only while searching */
+};
+
+/* A fresh catalog and an open socket; mdns_server is "host[:port]" (port
  * 5353 when left out) for stacks without multicast. */
-int bc_engine_browse(bc_engine *e, const char *mdns_server, bc_mdns_receiver *out,
-                     int max, char *how, size_t howcap)
+bc_search *bc_search_start(bc_host *h, const char *mdns_server)
 {
+    const bc_env *env = bc_host_env(h);
+    bc_search *s;
     uint32_t srv = 0;
     unsigned port = 5353;
-    bc_mdns_catalog_init(&e->cat);
     if (mdns_server) {
         char host[64];
         const char *c = strchr(mdns_server, ':');
@@ -352,9 +380,47 @@ int bc_engine_browse(bc_engine *e, const char *mdns_server, bc_mdns_receiver *ou
         memcpy(host, mdns_server, l);
         host[l] = 0;
         if (c) port = (unsigned)atoi(c + 1);
-        if (bc_host_resolve(e->h, host, &srv)) return -1;
+        if (bc_host_resolve(h, host, &srv)) return NULL;
     }
-    if (bc_host_mdns_browse(e->h, 2000, srv, (uint16_t)port, &e->cat, how, howcap) < 0)
-        return -1;
-    return bc_mdns_receivers(&e->cat, out, max);
+    s = (bc_search *)env->alloc(env->ctx, sizeof *s);
+    if (!s) return NULL;
+    s->h = h;
+    bc_mdns_catalog_init(&s->cat);
+    if (bc_host_search_start(h, &s->hs, SEARCH_MS, srv, (uint16_t)port, &s->cat)) {
+        env->free(env->ctx, s);
+        return NULL;
+    }
+    return s;
+}
+
+int bc_search_step(bc_search *s, long wait_ms) { return bc_host_search_step(s->h, &s->hs, wait_ms); }
+
+int bc_search_result(const bc_search *s, bc_mdns_receiver *out, int max, char *how, size_t howcap)
+{
+    if (how && howcap) {
+        strncpy(how, bc_host_search_how(&s->hs), howcap - 1);
+        how[howcap - 1] = 0;
+    }
+    return bc_mdns_receivers(&s->cat, out, max);
+}
+
+void bc_search_end(bc_search *s)
+{
+    const bc_env *env;
+    if (!s) return;
+    env = bc_host_env(s->h);
+    bc_host_search_stop(s->h, &s->hs);
+    env->free(env->ctx, s);
+}
+
+int bc_browse(bc_host *h, const char *mdns_server, bc_mdns_receiver *out,
+              int max, char *how, size_t howcap)
+{
+    bc_search *s = bc_search_start(h, mdns_server);
+    int n;
+    if (!s) return -1;
+    while (bc_search_step(s, 100)) ;
+    n = bc_search_result(s, out, max, how, howcap);
+    bc_search_end(s);
+    return n;
 }

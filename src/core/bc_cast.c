@@ -10,6 +10,7 @@
 #include "bc_cast.h"
 #include "bc_sender.h"
 #include "bc_cast_art.h"
+#include "bc_title.h"
 
 /* session states, in the order a good session walks through them */
 enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
@@ -184,27 +185,16 @@ static void ip_text(char *out, uint32_t a)
             (unsigned long)((a >> 8) & 255), (unsigned long)(a & 255));
 }
 
-/* a JSON-safe copy: quote and backslash escaped, anything outside
- * printable ASCII becomes '?' */
-static void json_text(char *out, size_t cap, const char *s)
-{
-    size_t o = 0;
-    for (; *s && o + 3 < cap; s++) {
-        unsigned char ch = (unsigned char)*s;
-        if (ch == '"' || ch == '\\') { out[o++] = '\\'; out[o++] = (char)ch; }
-        else if (ch >= 32 && ch < 127) out[o++] = (char)ch;
-        else out[o++] = '?';
-    }
-    out[o] = 0;
-}
-
 /* LOAD: point the Default Media Receiver at our own stream.wav as a LIVE
- * audio/wav stream, with title, artist line and the cover art URL */
+ * audio/wav stream, with title, artist line and the cover art URL. The
+ * title goes out here and only here: none of the documented media requests
+ * changes the title of what is playing, and another LOAD would start the
+ * stream over. */
 static void send_load(bc_cast *c)
 {
-    char ip[20], j[900], title[80];
+    char ip[20], j[1400], title[BC_TITLE_JSON_MAX];
     ip_text(ip, c->local_addr);
-    json_text(title, sizeof title, c->title[0] ? c->title : "BoingCast");
+    bc_title_json(title, sizeof title, c->title[0] ? c->title : "BoingCast");
     sprintf(j,
         "{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"currentTime\":0,"
         "\"media\":{\"contentId\":\"http://%s:%u/stream.wav\",\"streamType\":\"LIVE\","
@@ -490,8 +480,7 @@ void bc_cast_attach_ring(bc_cast *c, bc_ring *ring) { c->ring = ring; }
 
 void bc_cast_set_title(bc_cast *c, const char *t)
 {
-    strncpy(c->title, t ? t : "", sizeof c->title - 1);
-    c->title[sizeof c->title - 1] = 0;
+    bc_title_clean(c->title, sizeof c->title, t ? t : "");
 }
 
 /* Fresh session: reset everything per-session, connect the control

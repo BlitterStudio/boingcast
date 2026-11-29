@@ -96,6 +96,8 @@ bc_state bc_sender_state(const bc_sender *s);
 void bc_sender_set_now_playing(bc_sender *s, const char *title, const char *artist,
                                const char *album, const uint8_t *cover,
                                size_t cover_len, const char *mime);
+/* Google Cast only: the title the next LOAD carries (Latin-1). */
+void bc_sender_set_cast_title(bc_sender *s, const char *title);
 /* Pacing: how often the audio timer runs and how many packets one run may
  * send to catch up (default 8 ms / 16, as the C++ sender). Larger intervals
  * mean fewer wake-ups on slow machines; the receiver buffers 2 s. */

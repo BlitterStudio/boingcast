@@ -117,7 +117,7 @@ def main():
                         "sessionId": "sess-1", "transportId": "transport-1"}]}}))
             elif typ == "LOAD":
                 url = p["media"]["contentId"]
-                print("load", url, p["media"]["metadata"]["title"], flush=True)
+                print("load", url, ascii(p["media"]["metadata"]["title"]), flush=True)
                 c.sendall(msg("transport-1", src, "urn:x-cast:com.google.cast.media", {
                     "type": "MEDIA_STATUS", "status": [{"playerState": "BUFFERING"}]}))
                 started = time.time()

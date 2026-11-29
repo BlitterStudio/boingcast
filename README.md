@@ -176,7 +176,7 @@ Save, connect BoingCast to a receiver, and play a module.
 
 ### Tooltypes
 
-All of these are also in the settings window; tooltypes give the defaults.
+All of these but `TITLE` are also in the settings window; tooltypes give the defaults.
 
 | tooltype | default | meaning |
 |---|---|---|
@@ -187,6 +187,7 @@ All of these are also in the settings window; tooltypes give the defaults.
 | `LOCALUNIT` | | AHI unit for mirror mode, or `AMIGUS` for the AmiGUS directly |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
+| `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers |
 | `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
 ### ARexx
@@ -200,6 +201,7 @@ PLAY song.wav        stream a WAV file (44.1 kHz, 16 bit)
 PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100 (without a number: the current one)
+TITLE "My song"      title on the TV, from the next Google Cast connection
 MIRROR ON            mirror mode on or off
 MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
 STATUS               idle, connecting, streaming or error, and the receiver

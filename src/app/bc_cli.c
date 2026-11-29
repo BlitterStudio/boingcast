@@ -94,11 +94,11 @@ static void on_failed(void *c, bc_error e, const char *d)
 
 /* LIST: browse, then one line per receiver (name, address:port, model,
  * kind) and a tally with how the browse got its answers. */
-static int do_list(bc_host *h, bc_engine *eng, const bc_cli_opts *o)
+static int do_list(bc_host *h, const bc_cli_opts *o)
 {
     static bc_mdns_receiver rs[16];
     char how[48], line[400];
-    int n = bc_engine_browse(eng, o->mdns_server, rs, 16, how, sizeof how), i;
+    int n = bc_browse(h, o->mdns_server, rs, 16, how, sizeof how), i;
     if (n < 0) { bc_host_print(h, "cannot browse the network\n"); return 20; }
     for (i = 0; i < n; i++) {
         sprintf(line, "  %-20.40s %lu.%lu.%lu.%lu:%u  %-14.30s %s\n", rs[i].name,
@@ -134,7 +134,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
     ev.failed = on_failed;
     eng = bc_engine_open(h, &ev);
     if (!eng) { bc_host_print(h, "out of memory\n"); return 20; }
-    if (o->list) { rc = do_list(h, eng, o); bc_engine_close(eng); return rc; }
+    if (o->list) { rc = do_list(h, o); bc_engine_close(eng); return rc; }
     if (!o->receiver || !o->file) {
         bc_host_print(h, "a receiver and a WAV file are needed (or LIST)\n");
         bc_engine_close(eng);
@@ -154,7 +154,7 @@ int bc_cli_run(bc_host *h, const bc_cli_opts *o)
     if (!is_ip(o->receiver)) {          /* a name: look it up by mDNS */
         static bc_mdns_receiver rs[16];
         char how[48];
-        int n = bc_engine_browse(eng, o->mdns_server, rs, 16, how, sizeof how), i;
+        int n = bc_browse(h, o->mdns_server, rs, 16, how, sizeof how), i;
         for (i = 0; i < n; i++)
             if (ieq(rs[i].name, o->receiver) && rs[i].ip) break;
         if (n < 0 || i == n) {

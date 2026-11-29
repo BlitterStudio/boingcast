@@ -219,6 +219,8 @@ There is nothing to pair. Double-click the receiver; it starts Google's media pl
 The receiver fetches the sound from the Amiga: BoingCast serves it from a small HTTP server of its own, as uncompressed 44.1 kHz 16-bit stereo (about 180 KB/s). Nothing needs to be set up for that, but a firewall on the Amiga must let the receiver in.
 
 Volume, Disconnect and the ARexx commands work as with AirPlay.
+
+The TV shows a title: the name of the WAV file BoingCast plays, else the text set with the ARexx command TITLE, else the module HippoPlayer is playing (asked over its ARexx port), else "BoingCast". It is set when the connection starts and stays until the next one: changing it would start the stream again. The tooltype TITLE=NO switches this off.
 @endnode
 
 @node Mirror "Mirror mode"
@@ -268,6 +270,7 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}LOCALUNIT=1@{ub}            AHI unit for @{"mirror mode" link Mirror}, or AMIGUS
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
+  @{b}TITLE=NO@{ub}               no song titles to Google Cast receivers
   @{b}DONOTWAIT@{ub}              needed in SYS:WBStartup
 
 Saved @{"settings" link Settings} replace the tooltypes, except RECEIVER=name.
@@ -283,6 +286,8 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   STOP              end the stream
   PLAY file         stream a WAV file (44.1 kHz, 16 bit)
   VOLUME [n]        set the volume 0..100; without n: return it
+  TITLE [text]      the title on the TV, from the next @{"Google Cast" link Cast}
+                    connection; TITLE "" clears it; without text: return it
   MIRROR [ON|OFF]   mirror mode; returns on, off or none (no sound card)
   MIRROR DELAY [ms] fine tuning -500..1000, kept; without ms: return it
 

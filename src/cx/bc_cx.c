@@ -13,6 +13,7 @@
  *   VOLUME <0..100>       volume; without a number: the current one
  *   STATUS                idle / connecting to X / streaming to X ...
  *   INFO                  everything at once, one key=value per line
+ *   TITLE <text>          what the TV shows at the next Google Cast connection
  *   MIRROR ON|OFF         also play on this Amiga; without argument: the state
  *   VERSION               the version number
  *   SHOW                  open the main window
@@ -49,6 +50,8 @@
 #include "bc_gui.h"
 #include "bc_mirror.h"
 #include "bc_offload.h"
+#include "bc_hippo.h"
+#include "../core/bc_title.h"
 #include "../crypto/bc_dispatch.h"
 #include "../crypto/bc_hash.h"
 #include "bc_strings.h"
@@ -81,6 +84,8 @@ typedef struct cx {
     manual man[MAX_MANUAL];
     int nman;
     char how[48], connected[64], hotkey[40], playing[160];
+    char title[BC_TITLE_MAX];           /* ARexx TITLE, Latin-1 */
+    bc_bool no_titles;                  /* tooltype TITLE=NO */
     char pending_play[256];             /* a dropped file, played once streaming */
     bc_engine_state shown;
     int volume;
@@ -96,7 +101,9 @@ typedef struct cx {
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
     char status[160], last_error[200];
-    uint64_t searched;                  /* when the last search ended (us) */
+    uint64_t searched;                  /* when the last search began (us) */
+    bc_search *srch;                    /* a search in steps, or NULL */
+    char search_for[64];                /* connect to this one when it ends */
     bc_mdns_receiver rs[16];
     int nrs;
     bc_bool paired[16];         /* a stored pairing per rs[], read when the list changes */
@@ -307,6 +314,8 @@ static int ieq(const char *a, const char *b)
     return *a == *b;
 }
 
+static void gui_info(cx *x);
+
 /* The engine and its buffers are only built when needed (see the header):
  * bring it up on demand, with the remembered volume. */
 static bc_bool engine_up(cx *x)
@@ -363,20 +372,101 @@ static void engine_down(cx *x)
     }
 }
 
-/* LIST: browse, add the manual ones, names one per line into x->result.
- * The engine goes back down if it was only woken up for this. */
-static int do_list(cx *x)
+/* What the TV shows with Google Cast: the file about to be played, the
+ * TITLE a script set, or HippoPlayer's module (see bc_engine_set_title). */
+static void title_update(cx *x)
 {
-    char how[48];
-    size_t n = 0;
-    int i;
-    x->searched = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx);   /* also on failure: no retry storm */
-    if (!engine_up(x)) return 20;
-    x->nrs = bc_engine_browse(x->eng, NULL, x->rs, 16, how, sizeof how);
-    if (x->nrs < 0) { x->nrs = 0; return 20; }
-    strcpy(x->how, how);
+    char t[BC_TITLE_MAX];
+    if (!x->eng) return;
+    if (x->no_titles) { bc_engine_set_title(x->eng, NULL); return; }
+    if (x->pending_play[0]) bc_title_from_path(t, sizeof t, x->pending_play);
+    else bc_title_clean(t, sizeof t, x->title[0] ? x->title : bc_hippo_name());
+    bc_engine_set_title(x->eng, t);
+}
+
+/* ---- the receiver search. GUI searches run in steps from the main loop
+ * (search_start, search_poll), LIST and CONNECT over ARexx wait for theirs. */
+
+/* A search filled x->rs with n receivers: add the manual ones. An engine
+ * left over from a closed session goes, and gives its memory back. */
+static void search_done(cx *x, int n)
+{
+    x->nrs = n;
     merge_manual(x);
     x->paired_dirty = BC_TRUE;
+    if (x->eng && bc_engine_state_of(x->eng) == BC_ENG_IDLE) engine_down(x);
+}
+
+/* The blocking form. -1 when the network cannot be searched. */
+static int search_now(cx *x)
+{
+    char how[48];
+    int n = bc_browse(x->h, NULL, x->rs, 16, how, sizeof how);
+    if (n < 0) { x->nrs = 0; return -1; }
+    strcpy(x->how, how);
+    search_done(x, n);
+    return 0;
+}
+
+/* Forget a running search and the connect that waits for it; the list
+ * stays as it was. */
+static void search_cancel(cx *x)
+{
+    bc_search_end(x->srch);
+    x->srch = NULL;
+    x->search_for[0] = 0;
+}
+
+/* Begin a search, unless one runs already or something plays. */
+static void search_start(cx *x)
+{
+    if (x->srch || (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE)) return;
+    x->searched = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx);   /* also on failure: no retry storm */
+    x->srch = bc_search_start(x->h, NULL);
+}
+
+/* LOOK_WAIT searches on the spot for a name that is not in the list (ARexx
+ * wants its answer), LOOK_LATER starts a search and connects when it ends,
+ * LOOK_NO has searched already. */
+enum { LOOK_NO, LOOK_WAIT, LOOK_LATER };
+static int do_connect(cx *x, const char *who, int look);
+
+/* The search is over: the new list, and the connect that waited for it. */
+static void search_finish(cx *x)
+{
+    char who[sizeof x->search_for];
+    int n = bc_search_result(x->srch, x->rs, 16, x->how, sizeof x->how);
+    strcpy(who, x->search_for);
+    search_cancel(x);
+    search_done(x, n);
+    gui_info(x);
+    if (who[0]) {
+        do_connect(x, who, LOOK_NO);
+        gui_info(x);
+    }
+}
+
+/* One step from the main loop, which never waits. */
+static void search_poll(cx *x)
+{
+    if (!x->srch) return;
+    if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) search_cancel(x);   /* something plays now */
+    else if (!bc_search_step(x->srch, 0)) search_finish(x);
+}
+
+/* LIST: search (or wait for the search that runs), names one per line into
+ * x->result. */
+static int do_list(cx *x)
+{
+    size_t n = 0;
+    int i;
+    if (x->srch) {
+        while (bc_search_step(x->srch, 100)) ;
+        search_finish(x);
+    } else {
+        x->searched = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx);
+        if (search_now(x)) return 20;
+    }
     x->result[0] = 0;
     for (i = 0; i < x->nrs; i++) {
         size_t l = strlen(x->rs[i].name);
@@ -386,29 +476,31 @@ static int do_list(cx *x)
         n += l;
         x->result[n] = 0;
     }
-    if (bc_engine_state_of(x->eng) == BC_ENG_IDLE) engine_down(x);
     return 0;
 }
 
-/* CONNECT: find who by name in the list, else browse and look again, else
- * treat it as an address (of a listed receiver, or a bare one: then
- * AirPlay 2 transient on port 7000 and added to the list). Remembered as
- * "last" for autoconnect. 10 when nothing matches. */
-static int do_connect(cx *x, const char *who)
+/* CONNECT: find who by name in the list, else search (see look) and look
+ * again, else treat it as an address (of a listed receiver, or a bare one:
+ * then AirPlay 2 transient on port 7000 and added to the list). Remembered
+ * as "last" for autoconnect. 10 when nothing matches. */
+static int do_connect(cx *x, const char *who, int look)
 {
     bc_receiver r;
     int i;
     memset(&r, 0, sizeof r);
-    if (!engine_up(x)) return 20;
     for (i = 0; i < x->nrs; i++)
         if (ieq(x->rs[i].name, who)) break;
-    if (i == x->nrs) {
-        char how[48];
-        x->nrs = bc_engine_browse(x->eng, NULL, x->rs, 16, how, sizeof how);
-        if (x->nrs < 0) x->nrs = 0;
-        strcpy(x->how, how);
-        merge_manual(x);
-        x->paired_dirty = BC_TRUE;
+    if (i == x->nrs && look == LOOK_LATER) {
+        search_start(x);
+        if (x->srch) {
+            strncpy(x->search_for, who, sizeof x->search_for - 1);
+            x->search_for[sizeof x->search_for - 1] = 0;
+            return 0;
+        }
+    }
+    search_cancel(x);                   /* from here on it is one connect, and no search */
+    if (i == x->nrs && look == LOOK_WAIT) {
+        search_now(x);
         for (i = 0; i < x->nrs; i++)
             if (ieq(x->rs[i].name, who)) break;
     }
@@ -443,22 +535,27 @@ static int do_connect(cx *x, const char *who)
         strcpy(x->last_error, "no such receiver");
         return 10;
     }
+    if (!engine_up(x)) return 20;
     x->last_error[0] = 0;
     strncpy(x->connected, who, sizeof x->connected - 1);
     if (i < x->nrs) strncpy(x->connected, x->rs[i].name, sizeof x->connected - 1);
     save_setting(x, "last", x->connected);
+    /* the answer comes long before the receiver is told to load the stream */
+    if (r.auth == BC_AUTH_CAST && !x->no_titles && !x->title[0] && !x->pending_play[0])
+        bc_hippo_ask(bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx));
+    title_update(x);
     bc_engine_connect(x->eng, &r);
     return 0;
 }
 
 /* One ARexx command. Returns the rc; x->result holds a result string.
  * Verb first, then the rest as one argument (one pair of quotes stripped). */
-static void gui_info(cx *x);
 static void settings_text(const bc_settings *st, char *out);
 
 static int command(cx *x, char *line)
 {
     char *arg;
+    bc_bool quoted = BC_FALSE;
     x->result[0] = 0;
     while (*line == ' ') line++;
     arg = line;
@@ -468,6 +565,7 @@ static int command(cx *x, char *line)
     if (*arg == '"') {                  /* strip one pair of quotes */
         char *e = strrchr(++arg, '"');
         if (e) *e = 0;
+        quoted = BC_TRUE;
     }
     if (ieq(line, "UITEST")) {          /* open a requester with sample data (look tests) */
         if (!x->gui) return 10;
@@ -498,7 +596,7 @@ static int command(cx *x, char *line)
         return 0;
     }
     if (ieq(line, "LIST")) return do_list(x);
-    if (ieq(line, "CONNECT")) return *arg ? do_connect(x, arg) : 10;
+    if (ieq(line, "CONNECT")) return *arg ? do_connect(x, arg, LOOK_WAIT) : 10;
     if (ieq(line, "PLAY")) {
         const char *err = NULL;
         if (!x->eng || bc_engine_state_of(x->eng) == BC_ENG_IDLE) { strcpy(x->result, "not connected"); return 10; }
@@ -510,7 +608,16 @@ static int command(cx *x, char *line)
         bc_engine_submit_pin(x->eng, arg);
         return 0;
     }
+    if (ieq(line, "TITLE")) {           /* TITLE <text>; TITLE "" clears it; TITLE alone returns it */
+        if (*arg || quoted) {
+            bc_title_clean(x->title, sizeof x->title, arg);
+            title_update(x);
+        }
+        strcpy(x->result, x->title);
+        return 0;
+    }
     if (ieq(line, "STOP")) {
+        x->search_for[0] = 0;
         if (x->eng) bc_engine_stop(x->eng);
         engine_down(x);
         return 0;
@@ -651,6 +758,7 @@ static void gui_info(cx *x)
     in.active = -1;
     if (in.state != BC_ENG_IDLE)
         for (i = 0; i < x->nrs; i++) if (!strcmp(x->rs[i].name, x->connected)) in.active = i;
+    in.searching = x->srch != NULL;
     in.how = x->how;
     in.mirror = x->local_unit < 0 ? -1 : x->mirror_on ? 1 : 0;
     {   /* "In step, +120 ms", or why the output did not open */
@@ -778,17 +886,18 @@ static void gui_action(cx *x, const bc_gui_action *a)
     case BC_ACT_CONNECT:
         if (a->index >= 0 && a->index < x->nrs) {
             if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) bc_engine_stop(x->eng);
-            do_connect(x, x->rs[a->index].name);
+            do_connect(x, x->rs[a->index].name, LOOK_NO);
         }
         break;
     case BC_ACT_STOP:
     case BC_ACT_CANCEL_PAIRING:
+        x->search_for[0] = 0;
         if (x->eng) bc_engine_stop(x->eng);
         engine_down(x);
         if (x->gui) bc_gui_pairing(x->gui, NULL, -1);
         break;
     case BC_ACT_SEARCH:
-        do_list(x);
+        search_start(x);
         break;
     case BC_ACT_VOLUME:
         x->volume = a->value;
@@ -831,7 +940,7 @@ static void gui_action(cx *x, const bc_gui_action *a)
             strncpy(x->pending_play, a->path, sizeof x->pending_play - 1);
             if ((!x->eng || bc_engine_state_of(x->eng) == BC_ENG_IDLE) &&
                 load_setting(x, "last", last, sizeof last) == 0)
-                do_connect(x, last);            /* to the last receiver, then play */
+                do_connect(x, last, LOOK_LATER);    /* to the last receiver, then play */
             else if (!x->eng || bc_engine_state_of(x->eng) == BC_ENG_IDLE)
                 bc_gui_popup(x->gui);           /* pick one; it plays once connected */
         }
@@ -870,7 +979,7 @@ static void gui_action(cx *x, const bc_gui_action *a)
     case BC_ACT_RETRY:
         if (x->connected[0]) {
             if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) bc_engine_stop(x->eng);
-            do_connect(x, x->connected);
+            do_connect(x, x->connected, LOOK_LATER);
         }
         break;
     default:
@@ -918,6 +1027,7 @@ static void handle_cx(cx *x)
         } else if (type == CXM_COMMAND) {
             switch (id) {
             case CXCMD_DISABLE: ActivateCxObj(x->broker, 0); x->enabled = BC_FALSE;
+                search_cancel(x);
                 if (x->eng) { bc_engine_stop(x->eng); engine_down(x); } break;
             case CXCMD_ENABLE: ActivateCxObj(x->broker, 1); x->enabled = BC_TRUE; break;
             case CXCMD_KILL: x->quit = BC_TRUE; break;
@@ -944,6 +1054,7 @@ int bc_cx_run(int argc, char **argv)
     LONG pri;
     const char *popkey;
     int rc = 0;
+    BOOL keep_rexx = FALSE;
 
     memset(&x, 0, sizeof x);
     CxBase = OpenLibrary("commodities.library", 37);
@@ -1012,14 +1123,16 @@ int bc_cx_run(int argc, char **argv)
         if (load_setting(&x, "mirror", v, sizeof v) == 0) x.mirror_on = v[0] == '1';
     }
     {   /* the settings: tooltypes first (LOCALUNIT=0..3|AMIGUS, LOCALDELAY=SYNC|DIRECT, LOCALOFFSET=ms,
-         * BUTTON, APPICON, RECEIVER=LAST, CX_POPKEY), then what was saved */
+         * BUTTON, APPICON, TITLE=NO, RECEIVER=LAST, CX_POPKEY), then what was saved */
         const char *u = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALUNIT", (STRPTR)"");
         const char *d = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALDELAY", (STRPTR)"SYNC");
         const char *b = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"BUTTON", (STRPTR)"YES");
         const char *ai = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"APPICON", (STRPTR)"NO");
         const char *rcv0 = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
+        const char *ti = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"TITLE", (STRPTR)"YES");
         char text[240];
         const char *off = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALOFFSET", (STRPTR)"0");
+        x.no_titles = ti[0] == 'N' || ti[0] == 'n';
         x.set.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : ieq(u, "AMIGUS") ? BC_MIRROR_AMIGUS : -1;
         x.set.local_offset = clamp_offset(atoi(off));
         x.set.local_sync = !(d[0] == 'D' || d[0] == 'd');
@@ -1042,9 +1155,9 @@ int bc_cx_run(int argc, char **argv)
         const char *rcv = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
         char last[64];
         if (rcv[0] && !ieq(rcv, "LAST"))            /* a named receiver wins */
-            do_connect(&x, rcv);
+            do_connect(&x, rcv, LOOK_LATER);
         else if (x.set.autoconnect && load_setting(&x, "last", last, sizeof last) == 0)
-            do_connect(&x, last);
+            do_connect(&x, last, LOOK_LATER);
         gui_info(&x);
     }
 
@@ -1054,10 +1167,10 @@ int bc_cx_run(int argc, char **argv)
         bc_host_set_wait_signals(x.h, (1UL << x.cxport->mp_SigBit) |
                                  (x.rexx ? (1UL << x.rexx->mp_SigBit) : 0) |
                                  (x.gui ? bc_gui_signals(x.gui) : 0) |
-                                 bc_mirror_signal(x.mirror) | bc_offload_signal());
+                                 bc_mirror_signal(x.mirror) | bc_offload_signal() | bc_hippo_signal());
         if (x.eng) {
             if (bc_engine_poll(x.eng, 20000)) break;
-        } else if (bc_host_poll(x.h, 500000)) {
+        } else if (bc_host_poll(x.h, x.srch ? 100000 : 500000)) {
             break;
         }
         bc_host_signals(x.h);
@@ -1069,12 +1182,14 @@ int bc_cx_run(int argc, char **argv)
         mirror_check(&x);
         bc_mirror_poll(x.mirror);
         /* the list stays fresh while someone looks at it: a search every
-         * 60 s, only when idle (a search blocks for about two seconds) */
+         * 60 s, only when idle */
         if (bc_gui_main_open(x.gui) && (!x.eng || bc_engine_state_of(x.eng) == BC_ENG_IDLE) &&
             bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx) - x.searched >= SEARCH_EVERY_US) {
-            do_list(&x);
+            search_start(&x);
             gui_info(&x);
         }
+        search_poll(&x);
+        if (bc_hippo_poll(bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx))) title_update(&x);
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
             if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             x.paired_dirty = BC_TRUE;   /* a new pairing may have been stored */
@@ -1085,6 +1200,7 @@ int bc_cx_run(int argc, char **argv)
             if (bc_engine_play_wav(x.eng, x.pending_play, &err) && x.gui)
                 bc_gui_error(x.gui, MSG_ERR_FILE, err);
             x.pending_play[0] = 0;
+            title_update(&x);
         }
         if (x.gui && x.eng && ++tick % 10 == 0) {   /* file playback: the time moves (checked every ~200 ms) */
             char st[160];
@@ -1103,7 +1219,9 @@ int bc_cx_run(int argc, char **argv)
             engine_down(&x);
         }
     }
+    search_cancel(&x);
     engine_down(&x);
+    keep_rexx = !bc_hippo_exit();       /* a message still out needs the library's strings */
     bc_offload_exit();                  /* a helper may still sit in a driver requester */
     if (x.gui) bc_gui_close(x.gui);
     bc_host_close(x.h);
@@ -1128,7 +1246,7 @@ out_args:
     ArgArrayDone();
 out:
     if (IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
-    if (RexxSysBase) CloseLibrary((struct Library *)RexxSysBase);
+    if (RexxSysBase && !keep_rexx) CloseLibrary((struct Library *)RexxSysBase);
     if (IconBase) CloseLibrary(IconBase);
     if (CxBase) CloseLibrary(CxBase);
     return rc;

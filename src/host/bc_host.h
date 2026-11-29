@@ -42,14 +42,33 @@ void bc_host_publish_mirror(bc_host *h, bc_ring *ring);
 /* Dotted quad or host name to an IPv4 address (host order). 0 on success. */
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr);
 
-/* Sonar ping: browse for AirPlay receivers for window_ms into cat. server = 0 uses
- * multicast (join 224.0.0.251 on 5353, else a one-shot query from a free
- * port, RFC 6762 6.7); otherwise the query goes to server:port directly
- * (RFC 6762 5.5, for stacks without multicast). how gets a short note on
- * what worked. Returns the number of receivers, or -1 on a socket error. */
+/* Sonar ping: listen for receivers for window_ms, collecting into cat.
+ * server = 0 uses multicast (join 224.0.0.251 on 5353, else a one-shot query
+ * from a free port, RFC 6762 6.7); otherwise the query goes to server:port
+ * directly (RFC 6762 5.5, for stacks without multicast).
+ * One search, taken step by step: start it, then step until it returns 0.
+ * The caller owns the struct (it must not move) and the catalog. While one
+ * runs, bc_host_poll() also wakes up for its answers. */
 struct bc_mdns_catalog;
-int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t port,
-                        struct bc_mdns_catalog *cat, char *how, size_t howcap);
+typedef struct bc_host_search {
+    bc_bool running, joined, qu, direct, sent_again;
+    long fd;
+    uint32_t start, window, last_a, dst;    /* times in ms */
+    uint16_t dport;
+    struct bc_mdns_catalog *cat;
+} bc_host_search;
+
+/* 0, or -1 on a socket error (nothing is left open then). */
+int bc_host_search_start(bc_host *h, bc_host_search *s, long window_ms, uint32_t server,
+                         uint16_t port, struct bc_mdns_catalog *cat);
+/* Wait up to wait_ms for an answer (0: not at all), take what is there, ask
+ * again when it is time. 1 while the window is open, 0 when it has closed
+ * (and the socket with it). */
+int bc_host_search_step(bc_host *h, bc_host_search *s, long wait_ms);
+/* End it at any time; harmless when it is not running. */
+void bc_host_search_stop(bc_host *h, bc_host_search *s);
+/* A short note on how it asked. */
+const char *bc_host_search_how(const bc_host_search *s);
 
 /* Console. read_line returns the length, or -1 on break/EOF. */
 void bc_host_print(bc_host *h, const char *text);

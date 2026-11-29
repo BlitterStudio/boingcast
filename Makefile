@@ -28,7 +28,7 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audi
             src/crypto/bc_bignum.c src/crypto/bc_srp.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
-            src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c
+            src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c src/core/bc_title.c
 APP_SRC  := src/app/bc_cli.c src/audio/bc_wav.c src/engine/bc_engine.c
 # The WarpOS PowerPC coprocessor: the 68k loader plus the PowerPC code riding
 # along as plain data (regenerated with make ppc-blob, needs a PowerPC gcc).
@@ -38,7 +38,7 @@ PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_ae
 ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
-TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror
+TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror test_title
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga
@@ -105,9 +105,9 @@ $(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_
 
 # The main act, the CLI for AmigaOS: needs the NDK 3.2 includes (with the
 # Roadshow SDK), kept outside the repository (NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_AM) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
@@ -152,7 +152,10 @@ $(PC_DIR)/oracle_tests: tests/oracle/oracle_tests.cpp tests/oracle/raop_sender.h
 # and AirPlay 2 transient): real packets, no mocks in between. Needs python3
 # with pyca/cryptography.
 .PHONY: e2e
-e2e: $(PC_DIR)/boingcast-pc
+$(PC_DIR)/test_search: tests/e2e/test_search.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h src/host/*.inc) tests/bc_test.h
+	@mkdir -p $(PC_DIR)
+	$(CC) $(PCFLAGS) -o $@ tests/e2e/test_search.c src/host/posix/bc_host_posix.c $(APP_SRC) $(CORE_SRC) $(ED_OBJ_PC)
+e2e: $(PC_DIR)/boingcast-pc $(PC_DIR)/test_search
 	sh tests/e2e/run_e2e.sh $(PC_DIR)/boingcast-pc
 
 # Release folder and archive (build/release/BoingCast, BoingCast.lha), packed

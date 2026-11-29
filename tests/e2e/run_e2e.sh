@@ -2,29 +2,44 @@
 # run_e2e.sh - the full show, end-to-end over real sockets: boingcast-pc
 # plays a WAV to the Python fake receiver, which records what it decodes; the
 # PCM must match bit for bit. Close enough is not good enough.
-#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname lossy slow gone asleep cast)
+#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname search lossy slow gone asleep cast)
 # lossy: every 10th audio send fails in the host; the CLI must report them.
 # slow: audio sends are held to ~80/s (125 needed); the CLI must give up with
 # "too slow" instead of streaming silence.
 set -eu
 BIN=$1; shift
-MODES=${*:-ap1 transient byname lossy slow gone asleep cast}
+MODES=${*:-ap1 transient byname search lossy slow gone asleep cast}
 DIR=$(mktemp -d)
 HERE=$(dirname "$0")
 python3 -I "$HERE/make_wav.py" "$DIR/in.wav" "$DIR/in.pcm"
 PORT=17000
 for m in $MODES; do
     PORT=$((PORT + 1))
+    if [ "$m" = search ]; then
+        # the search in steps (test_search, next to the CLI binary)
+        python3 -I "$HERE/fake_mdns.py" --port 15354 --rx-port $PORT > "$DIR/mdns2.log" 2>&1 &
+        MD=$!
+        i=0; while ! grep -q ready "$DIR/mdns2.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        RC=0; "$(dirname "$BIN")/test_search" 127.0.0.1:15354 > "$DIR/search.tap" 2>&1 || RC=$?
+        kill $MD 2>/dev/null || true
+        [ $RC = 0 ] || { echo "search: failed"; cat "$DIR/search.tap"; exit 1; }
+        echo "search: ok ($(tail -1 "$DIR/search.tap"))"
+        continue
+    fi
     if [ "$m" = cast ]; then
         # Google Cast: TLS + CASTV2 to a fake receiver, which fetches the
         # HTTP stream and the cover; the PCM must match the WAV bit for bit
-        # (after the silent lead-in)
+        # (after the silent lead-in); the title is the file name, which JSON
+        # and UTF-8 must survive (Latin-1 in the file system, as on an Amiga)
+        WAV="$DIR/$(printf 'Gr\374\337e "1" \134 x.wav')"
+        cp "$DIR/in.wav" "$WAV"
         openssl req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 1 -subj /CN=fake 2>/dev/null
         python3 -I "$HERE/fake_cast.py" --port $PORT --cert "$DIR/c.pem" --key "$DIR/k.pem" --out "$DIR/cast.pcm" --seconds 3 > "$DIR/cast.log" 2>&1 &
         RX=$!
         i=0; while ! grep -q ready "$DIR/cast.log" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
-        BOINGCAST_STORE="$DIR/store" "$BIN" --auth cast --port $PORT 127.0.0.1 "$DIR/in.wav" > "$DIR/cast.cli" 2>&1 || true
+        BOINGCAST_STORE="$DIR/store" "$BIN" --auth cast --port $PORT 127.0.0.1 "$WAV" > "$DIR/cast.cli" 2>&1 || true
         wait $RX || true
+        grep -qF "/stream.wav 'Gr\\xfc\\xdfe \"1\" \\\\ x'" "$DIR/cast.log" || { echo "cast: wrong title"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
         grep -q "cover [0-9]* image/png" "$DIR/cast.log" || { echo "cast: no cover"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
         python3 -I - "$DIR/in.wav" "$DIR/cast.pcm" <<'PY' || { cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
 import sys, wave

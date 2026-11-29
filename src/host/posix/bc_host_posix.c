@@ -44,6 +44,7 @@ struct bc_host {
     bc_kernels k;
     bc_rng rng;
     char store[512];
+    bc_host_search *search;                 /* a receiver search to wake up for */
     unsigned long udp_failed;
     unsigned long fail_every, audio_sent;   /* test hook: BOINGCAST_FAIL_AUDIO_EVERY */
     unsigned long slow_us;                  /* test hook: BOINGCAST_SLOW_AUDIO_US (a slow link) */
@@ -394,6 +395,7 @@ void bc_host_close(bc_host *h)
     int i;
     if (!h)
         return;
+    if (h->search) bc_host_search_stop(h, h->search);
     for (i = 0; i < BC_TCP_COUNT; i++) {
         tcp_close_now(h, (bc_tcp)i);
         free(h->tcp[i].q);
@@ -429,8 +431,8 @@ static bc_endpoint ep_of(const struct sockaddr_in *a)
  * accepted connections, finished connects, data, hangups and datagrams. */
 int bc_host_poll(bc_host *h, long timeout_us)
 {
-    struct pollfd p[BC_TCP_COUNT + BC_UDP_COUNT + 1];
-    int map[BC_TCP_COUNT + BC_UDP_COUNT + 1], n = 0, i, r;
+    struct pollfd p[BC_TCP_COUNT + BC_UDP_COUNT + 2];
+    int map[BC_TCP_COUNT + BC_UDP_COUNT + 2], n = 0, i, r;
     uint8_t buf[65536];
 
     for (i = 0; i < BC_TCP_COUNT; i++) {
@@ -451,13 +453,18 @@ int bc_host_poll(bc_host *h, long timeout_us)
         p[n].events = POLLIN;
         map[n++] = 200;
     }
+    if (h->search) {                        /* only to wake up: bc_host_search_step reads it */
+        p[n].fd = (int)h->search->fd;
+        p[n].events = POLLIN;
+        map[n++] = 201;
+    }
     r = poll(p, (nfds_t)n, timeout_us < 0 ? 100 : (int)((timeout_us + 999) / 1000));
     if (g_break)
         return 1;
     if (r <= 0)
         return 0;
     for (i = 0; i < n; i++) {
-        if (!p[i].revents) continue;
+        if (!p[i].revents || map[i] == 201) continue;
         if (map[i] == 200) {                /* a receiver connects to us */
             struct sockaddr_in pa, la;
             socklen_t pl = sizeof pa, ll = sizeof la;
@@ -600,11 +607,12 @@ static void sock_sendto(int fd, uint32_t addr, uint16_t port, const uint8_t *d, 
 static long sock_recv(int fd, uint8_t *buf, size_t cap, long timeout_ms)
 {
     struct pollfd p;
+    if (timeout_ms <= 0) return (long)recv(fd, buf, cap, 0);
     p.fd = fd;
     p.events = POLLIN;
     if (poll(&p, 1, (int)timeout_ms) <= 0) return -1;
     return (long)recv(fd, buf, cap, 0);
 }
-static long now_ms(void) { return (long)(env_now_us(NULL) / 1000); }
+static uint32_t now_ms(bc_host *h) { return (uint32_t)(env_now_us(h) / 1000); }
 
 #include "../bc_mdns_browse.inc"

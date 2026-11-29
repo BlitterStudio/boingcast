@@ -62,6 +62,7 @@ struct bc_host {
     ULONG wait_mask, got_sigs;
     bc_audio_port *aport;
     bc_ring *mirror;
+    bc_host_search *search;         /* a receiver search to wake up for */
     unsigned long udp_failed;
     uint8_t rx[RXMAX];
 };
@@ -479,6 +480,7 @@ void bc_host_close(bc_host *h)
     bc_host_publish_ring(h, NULL);
     bc_ppc_detach(&h->k);
     if (SocketBase) {
+        if (h->search) bc_host_search_stop(h, h->search);
         for (i = 0; i < BC_TCP_COUNT; i++)
             tcp_close_now(h, (bc_tcp)i);
         for (i = 0; i < BC_UDP_COUNT; i++)
@@ -604,6 +606,10 @@ int bc_host_poll(bc_host *h, long timeout_us)
     if (h->listen_fd >= 0) {
         FD_SET(h->listen_fd, &rf);
         if (h->listen_fd > maxfd) maxfd = h->listen_fd;
+    }
+    if (h->search) {                    /* only to wake up: bc_host_search_step reads it */
+        FD_SET((LONG)h->search->fd, &rf);
+        if ((LONG)h->search->fd > maxfd) maxfd = (LONG)h->search->fd;
     }
     if (timeout_us < 0) timeout_us = 100000;
     tv.tv_secs = (ULONG)(timeout_us / 1000000);
@@ -732,7 +738,6 @@ int bc_host_read_line(bc_host *h, const char *prompt, char *buf, size_t cap)
 
 /* ---- mDNS sockets: the plumbing bc_mdns_browse.inc expects ---- */
 
-static bc_host *g_host;          /* for now_ms (E-clock frequency) */
 #define SOCK LONG
 #define BAD_SOCK (-1)
 static LONG sock_udp(void) { return socket(AF_INET, SOCK_DGRAM, 0); }
@@ -769,6 +774,7 @@ static long sock_recv(LONG fd, uint8_t *buf, size_t cap, long timeout_ms)
     fd_set rf;
     struct timeval tv;
     ULONG sigs = 0;
+    if (timeout_ms <= 0) return recv(fd, buf, (LONG)cap, 0);
     FD_ZERO(&rf);
     FD_SET(fd, &rf);
     tv.tv_secs = (ULONG)(timeout_ms / 1000);
@@ -776,18 +782,6 @@ static long sock_recv(LONG fd, uint8_t *buf, size_t cap, long timeout_ms)
     if (WaitSelect(fd + 1, &rf, NULL, NULL, (struct __timeval *)&tv, &sigs) <= 0) return -1;
     return recv(fd, buf, (LONG)cap, 0);
 }
-static long now_ms(void) { return (long)(env_now_us(g_host) / 1000); }
+static uint32_t now_ms(bc_host *h) { return (uint32_t)(env_now_us(h) / 1000); }
 
-/* The shared loop is pulled in under another name so this wrapper can set
- * g_host first: now_ms() has no context argument of its own. */
-#define bc_host_mdns_browse bc_host_mdns_browse_impl
-int bc_host_mdns_browse_impl(bc_host *h, long window_ms, uint32_t server, uint16_t port, bc_mdns_catalog *cat, char *how, size_t howcap);
 #include "../bc_mdns_browse.inc"
-#undef bc_host_mdns_browse
-
-int bc_host_mdns_browse(bc_host *h, long window_ms, uint32_t server, uint16_t port,
-                        bc_mdns_catalog *cat, char *how, size_t howcap)
-{
-    g_host = h;
-    return bc_host_mdns_browse_impl(h, window_ms, server, port, cat, how, howcap);
-}

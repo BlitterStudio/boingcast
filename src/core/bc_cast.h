@@ -18,6 +18,7 @@
 #include "bc_env.h"
 #include "../audio/bc_ring.h"
 #include "../crypto/bc_tls.h"
+#include "bc_title.h"
 
 #define BC_CAST_RXMAX   16384           /* one CASTV2 message */
 #define BC_CAST_CHUNK   2048            /* frames converted per send */
@@ -42,7 +43,7 @@ typedef struct bc_cast {
     int state, stage;
     uint32_t addr, local_addr;
     uint16_t port, http_port;
-    char name[64], title[64];
+    char name[64], title[BC_TITLE_MAX];
     bc_tls tls;
     /* CASTV2 */
     uint8_t rx[BC_CAST_RXMAX];
@@ -71,6 +72,7 @@ void bc_cast_attach_ring(bc_cast *c, bc_ring *ring);
 void bc_cast_start(bc_cast *c, uint32_t addr, uint16_t port, const char *name);
 void bc_cast_stop(bc_cast *c);
 void bc_cast_set_volume(bc_cast *c, int percent);
+/* Latin-1; read when LOAD goes out. "" for "BoingCast". */
 void bc_cast_set_title(bc_cast *c, const char *title);
 /* 0 idle, 1 connecting, 2 streaming (bc_state values in bc_sender.c) */
 int bc_cast_state(const bc_cast *c);

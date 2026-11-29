@@ -33,6 +33,11 @@ void bc_engine_stop(bc_engine *e);
 void bc_engine_submit_pin(bc_engine *e, const char *pin);
 void bc_engine_set_volume(bc_engine *e, int percent);
 int bc_engine_volume(const bc_engine *e);
+/* What the TV shows as the title (Google Cast; Latin-1, "" for the default).
+ * Read when the receiver is told to load the stream: a later change shows
+ * with the next connection. A WAV being played goes first. NULL: always the
+ * default, not even the WAV's name. */
+void bc_engine_set_title(bc_engine *e, const char *title);
 
 /* Audio: a WAV file (played from the start, then the engine reports done),
  * or frames written by the caller. */
@@ -56,8 +61,19 @@ const char *bc_engine_receiver_name(const bc_engine *e);
 /* "streaming to Kitchen (AirPlay 2)" and similar, for STATUS and the GUI. */
 void bc_engine_status(const bc_engine *e, char *out, size_t cap);
 
-/* Look up receivers on the network (2 s). mdns_server may be NULL. */
-int bc_engine_browse(bc_engine *e, const char *mdns_server, bc_mdns_receiver *out,
-                     int max, char *how, size_t howcap);
+/* Look up receivers on the network (2 s); needs no engine. mdns_server is
+ * "host[:port]" or NULL. The step-by-step form for a main loop: start, then
+ * step (waits up to wait_ms, 0: not at all) until it returns 0, read the
+ * result, end. NULL when there is no memory or no socket. Its socket and
+ * memory live only between start and end; end is fine at any time. */
+typedef struct bc_search bc_search;
+bc_search *bc_search_start(bc_host *h, const char *mdns_server);
+int bc_search_step(bc_search *s, long wait_ms);
+int bc_search_result(const bc_search *s, bc_mdns_receiver *out, int max, char *how, size_t howcap);
+void bc_search_end(bc_search *s);
+
+/* The blocking form: all of the above at once. -1 when it cannot. */
+int bc_browse(bc_host *h, const char *mdns_server, bc_mdns_receiver *out,
+              int max, char *how, size_t howcap);
 
 #endif
