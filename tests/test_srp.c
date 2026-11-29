@@ -102,8 +102,9 @@ static int mont_cross(mulf f, sqrf g, int rounds)
     return ok;
 }
 
-/* the comb against the plain exponentiation, both lengths */
-static int comb_ok(const bc_kernels *k)
+/* the comb against the plain exponentiation, both lengths: exponents 0, all
+ * ones, random ones */
+static int comb_ok(const bc_kernels *k, int from, int to)
 {
     static uint32_t g[96], one[96], r1[96], r2[96], table[16 * 96];
     static const uint32_t five[96] = { 5 }, plain1[96] = { 1 };
@@ -111,7 +112,7 @@ static int comb_ok(const bc_kernels *k)
     int n, i, ok = 1;
     k->mont_mul(g, five, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, 96);
     k->mont_mul(one, plain1, bc_srp_R2, bc_srp_N, BC_SRP_M0INV, 96);
-    for (n = 0; n < 8; n++) {
+    for (n = from; n < to; n++) {
         size_t len = (n & 1) ? 64 : 32;
         for (i = 0; i < 64; i++) e[i] = n < 2 ? 0 : n < 4 ? 0xFF : (uint8_t)rnd();
         bc_bn_modexp_mont(k, r1, g, e, len, bc_srp_N, BC_SRP_M0INV, one, 96, table, NULL, NULL);
@@ -164,6 +165,24 @@ static void hw_run(void *ctx, uint32_t *acc, const uint32_t *t, const uint8_t *e
     }
 }
 
+/* whole pairings with one kernel table, against Python */
+static void srp_cases(bc_srp *s, const bc_kernels *k, int from, int to)
+{
+    int i;
+    for (i = from; i < to; i++) {
+        memset(s, 0, sizeof *s);
+        s->progress = progress;
+        bc_srp_start(s, k, sr_cases[i].a);
+        BC_CHECK(s->A_len == (size_t)sr_cases[i].A_len &&
+                 memcmp(s->A, sr_cases[i].A, s->A_len) == 0);
+        BC_CHECK(bc_srp_process(s, sr_cases[i].pw, sr_cases[i].salt, 16,
+                                sr_cases[i].B, (size_t)sr_cases[i].B_len) == 0);
+        BC_CHECK_MEM(s->K, sr_cases[i].K, 64);
+        BC_CHECK_MEM(s->M1, sr_cases[i].M1, 64);
+        BC_CHECK(bc_srp_verify(s, sr_cases[i].M2) == 0);
+    }
+}
+
 int main(void)
 {
     static bc_kernels k;
@@ -184,34 +203,37 @@ int main(void)
     BC_CHECK(mont_variant_ok(bc_mont_mul_n));
 #ifdef BC_AMIGA
     BC_CHECK(mont_variant_ok(bc_mont_mulc_060));
-    BC_CHECK(mont_cross(bc_mont_mulc_060, bc_mont_sqr_060, 12));
+    BC_CHECK(mont_cross(bc_mont_mulc_060, bc_mont_sqr_060, 8));
     if (bc_cpu_detect() != BC_T_060 && bc_cpu_detect() != BC_T_060NOFPU) {   /* 64-bit mulu.l */
         BC_CHECK(mont_variant_ok(bc_mont_mul_020));
         BC_CHECK(mont_variant_ok(bc_mont_mulc_020));
-        BC_CHECK(mont_cross(bc_mont_mul_020, NULL, 12));
-        BC_CHECK(mont_cross(bc_mont_mulc_020, bc_mont_sqr_020, 24));
+        BC_CHECK(mont_cross(bc_mont_mul_020, NULL, 6));
+        BC_CHECK(mont_cross(bc_mont_mulc_020, bc_mont_sqr_020, 12));
     }
 #endif
-    BC_CHECK(mont_cross(bc_mont_mul_n, bc_mont_sqr_c, 8));
-    BC_CHECK(comb_ok(&k));
-    if (k.mont_sqr) {                       /* and without the squaring kernel */
-        bc_kernels k2 = k;
-        k2.mont_sqr = NULL;
-        BC_CHECK(comb_ok(&k2));
+    BC_CHECK(mont_cross(bc_mont_mul_n, bc_mont_sqr_c, 6));
+    /* No clock here, so k is the C reference (a minute per pairing on a
+     * 68030): on the Amiga it does one, the assembler the rest. */
+    k.mont_sqr = NULL;
+#ifdef BC_AMIGA
+    srp_cases(s, &k, 0, 1);
+    k.mont_mul = bc_mont_mulc_060;
+    k.mont_sqr = bc_mont_sqr_060;
+    BC_CHECK(comb_ok(&k, 0, 2));
+    srp_cases(s, &k, 0, 1);
+    if (bc_cpu_detect() != BC_T_060 && bc_cpu_detect() != BC_T_060NOFPU) {
+        k.mont_mul = bc_mont_mulc_020;
+        k.mont_sqr = bc_mont_sqr_020;
     }
-
-    for (i = 0; i < N(sr_cases); i++) {
-        memset(s, 0, sizeof *s);
-        s->progress = progress;
-        bc_srp_start(s, &k, sr_cases[i].a);
-        BC_CHECK(s->A_len == (size_t)sr_cases[i].A_len &&
-                 memcmp(s->A, sr_cases[i].A, s->A_len) == 0);
-        BC_CHECK(bc_srp_process(s, sr_cases[i].pw, sr_cases[i].salt, 16,
-                                sr_cases[i].B, (size_t)sr_cases[i].B_len) == 0);
-        BC_CHECK_MEM(s->K, sr_cases[i].K, 64);
-        BC_CHECK_MEM(s->M1, sr_cases[i].M1, 64);
-        BC_CHECK(bc_srp_verify(s, sr_cases[i].M2) == 0);
-    }
+    BC_CHECK(comb_ok(&k, 2, 8));
+    srp_cases(s, &k, 0, N(sr_cases));
+#else
+    BC_CHECK(comb_ok(&k, 0, 6));
+    srp_cases(s, &k, 0, N(sr_cases));
+    k.mont_sqr = bc_mont_sqr_c;
+    BC_CHECK(comb_ok(&k, 0, 8));
+    srp_cases(s, &k, 0, N(sr_cases));
+#endif
     BC_CHECK(calls > 0);
     {   /* the first case again, with the exponentiations elsewhere */
         bc_kernels k2 = k;

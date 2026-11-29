@@ -8,6 +8,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef BC_AMIGA
+/* vbcc's startup code takes a stack of this size: the curve and SRP tests
+ * do not fit the default 4 KB */
+size_t __stack = 65536;
+#endif
+
 static int bc_t_run, bc_t_failed;
 
 #define BC_CHECK(cond) do { \
