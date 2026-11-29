@@ -42,7 +42,7 @@ program plays comes out of that receiver.
 
   <img src=".github/assets/shot-cast.png" width="442" alt="The BoingCast window streaming to a Google Cast receiver">
   <img src=".github/assets/googlecast-tv-illustration.png" width="560" alt="Illustration: a TV shows Google's Default Media Receiver with the BoingCast picture and 'Amiga is playing'">
-  <br><sub>Left: BoingCast on the A1200, casting. Right: illustration of what the TV shows (Google's Default Media Receiver with the picture BoingCast sends).</sub>
+  <br><sub>Casting to a Google TV (TV: illustration).</sub>
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
