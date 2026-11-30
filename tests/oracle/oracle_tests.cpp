@@ -406,14 +406,13 @@ struct FakeReceiver {
         return decryptFrames(evIn, evInCtr, eventReplyBuf, bad);
     }
 
-    // an audio datagram -> the pcm frames it carried (AP1 L16 / AP2 ALAC).
+    // an audio datagram -> the pcm frames it carried (ALAC; AP2 sealed).
     std::optional<std::vector<int16_t>> decodeAudio(const std::string& pkt) {
         if (pkt.size() < 12) return std::nullopt;
         if (mode == Mode::Ap1) {
-            if (pkt.size() != 12 + 352 * 4) return std::nullopt;
-            std::vector<int16_t> pcm(352 * 2);
-            for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = int16_t(be16(pkt, 12 + i * 2));
-            return pcm;
+            // the C port sends ALAC where the C++ sender sends L16: some
+            // receivers run an ALAC decoder whatever rtpmap says
+            return decodeAlacUncompressed(pkt.substr(12), 352);
         }
         if (pkt.size() < 12 + 16 + 8) return std::nullopt;
         const Bytes aad(pkt.begin() + 4, pkt.begin() + 12);
@@ -742,9 +741,9 @@ void testAp1Session() {
     CHECK(uri == "rtsp://" + r.localIp + "/" + sid && !sid.empty(), "rtsp uri = our address as the receiver sees it + session id");
     CHECK(reqs[0].h("content-type") == "application/sdp", "ANNOUNCE content type");
     CHECK(reqs[0].body == "v=0\r\no=iTunes " + sid + " 0 IN IP4 " + r.localIp + "\r\ns=iTunes\r\nc=IN IP4 " + r.peerIp
-                          + "\r\nt=0 0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 L16/44100/2\r\n"
+                          + "\r\nt=0 0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\n"
                           "a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n",
-          "SDP body is byte-identical");
+          "SDP body: as the C++ sender's, with ALAC");
     CHECK(reqs[0].h("content-length") == std::to_string(reqs[0].body.size()), "Content-Length matches the body");
     r.rx.requests.push_back(reqs[0]);
 
@@ -793,13 +792,13 @@ void testAp1Session() {
     REQUIRE(dgs.size() == 1 && dgs[0].s == RaopUdp::Audio, "8 ms -> one audio packet");
     CHECK(dgs[0].to.ip == r.peerIp && dgs[0].to.port == 6000, "audio goes to server_port");
     const std::string& pkt = dgs[0].data;
-    REQUIRE(pkt.size() == 12 + 1408, "AP1 packet = 12 B header + 1408 B L16");
+    REQUIRE(pkt.size() == 12 + 1412, "AP1 packet = 12 B header + 1412 B ALAC");
     CHECK(uint8_t(pkt[0]) == 0x80 && uint8_t(pkt[1]) == 0xE0, "first packet: v2 + marker + type 0x60");
     CHECK(be16(pkt, 2) == firstSeq, "first seq == the RECORD RTP-Info seq");
     CHECK(be32(pkt, 4) == 66150, "first rtptime == latency");
     CHECK(be32(pkt, 8) == uint32_t(std::strtoul(sid.c_str(), nullptr, 10)), "SSRC == session id");
     auto pcm = r.rx.decodeAudio(pkt);
-    CHECK(pcm && *pcm == rampExpect(704), "L16 payload is the ring's pcm, big-endian");
+    CHECK(pcm && *pcm == rampExpect(704), "ALAC payload is the ring's pcm");
     const std::string firstPacket = pkt;
     r.advance(8);
     dgs = r.io.takeUdp();

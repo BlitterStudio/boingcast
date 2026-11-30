@@ -3,7 +3,7 @@
 sockets. It talks RTSP, pairs, decrypts and keeps every sample it hears.
 
 Modes:
-  ap1        plain RAOP (OPTIONS, ANNOUNCE, SETUP, RECORD), L16 audio
+  ap1        plain RAOP (OPTIONS, ANNOUNCE, SETUP, RECORD), ALAC audio
   transient  AirPlay 2 with HAP transient pairing (PIN 3939), encrypted
              control and event channels, ChaCha20-Poly1305 ALAC audio
 
@@ -202,8 +202,7 @@ def main():
                 stats["audio"] += 1
                 seq = struct.unpack(">H", pkt[2:4])[0]
                 if a.mode == "ap1":
-                    payload = pkt[12:]
-                    samples = list(struct.unpack(">%dH" % (len(payload) // 2), payload))
+                    samples = alac_uncompressed_decode(pkt[12:])
                 else:
                     nonce = b"\0\0\0\0" + pkt[-8:]
                     pt = aead(audio_key).decrypt(nonce, pkt[12:-8], pkt[4:12])

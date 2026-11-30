@@ -1393,7 +1393,10 @@ static void send_options(bc_sender *s)
     send_request(s, "OPTIONS", "*", NULL, NULL, 0, NULL);
 }
 
-/* ANNOUNCE with the SDP: L16 44.1 kHz stereo, 352 frames per packet. */
+/* ANNOUNCE with the SDP: ALAC 44.1 kHz 16 bit stereo, 352 frames per packet,
+ * as iTunes does it. Not L16: Apple and shairport-sync take it, but others
+ * set an ALAC decoder up from the fmtp line and run it over the raw sound
+ * (AirReceiver 1.6.3 for Windows crashed that way). */
 static void send_announce(bc_sender *s)
 {
     char u[48];
@@ -1401,7 +1404,7 @@ static void send_announce(bc_sender *s)
     b.p = (char *)s->body; b.cap = sizeof s->body; b.len = 0; s->body[0] = 0;
     sb_s(&b, "v=0\r\no=iTunes "); sb_u(&b, s->session_id); sb_s(&b, " 0 IN IP4 ");
     sb_ip(&b, s->local_addr); sb_s(&b, "\r\ns=iTunes\r\nc=IN IP4 "); sb_ip(&b, s->host_addr);
-    sb_s(&b, "\r\nt=0 0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 L16/44100/2\r\n"
+    sb_s(&b, "\r\nt=0 0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\n"
              "a=fmtp:96 352 0 16 40 10 14 2 255 0 0 44100\r\n");
     uri(s, u, sizeof u);
     send_request(s, "ANNOUNCE", u, "application/sdp", s->body, b.len, NULL);
@@ -1652,16 +1655,16 @@ unsigned long bc_sender_frames_behind(const bc_sender *s)
 }
 
 /* One RTP audio packet: 12-byte header (0xE0 marker on the first), then
- * either sealed ALAC + tag + 8-byte nonce (AirPlay 2) or raw big-endian
- * L16 (AirPlay 1). This is where the magic happens, 125 times a second. */
+ * ALAC, sealed and with tag + 8-byte nonce (AirPlay 2) or as it is
+ * (AirPlay 1). This is where the magic happens, 125 times a second. */
 static void send_audio_packet(bc_sender *s)
 {
     uint32_t fbuf[FRAMES];
     int16_t *frames = (int16_t *)(void *)fbuf;
     /* built in its backlog slot: no copy afterwards for retransmits */
-    int slot = s->seq & (BACKLOG - 1), i;
+    int slot = s->seq & (BACKLOG - 1);
     uint8_t *p = s->backlog[slot];
-    size_t len;
+    size_t len, pl;
     bc_endpoint to;
 
     fill_frames(s, frames);
@@ -1670,9 +1673,9 @@ static void send_audio_packet(bc_sender *s)
     put_be16(p + 2, s->seq);
     bc_put_be32(p + 4, rtptime(s));
     bc_put_be32(p + 8, s->session_id);
+    pl = s->k->alac_pack(p + 12, frames);
     if (s->encrypt_audio) {
         bc_aead_packet ap;
-        size_t pl = s->k->alac_pack(p + 12, frames);
         ap.data = p + 12;
         ap.len = pl;
         ap.aad = p + 4;
@@ -1684,9 +1687,7 @@ static void send_audio_packet(bc_sender *s)
         if (++s->audio_nonce_lo == 0) s->audio_nonce_hi++;
         len = 12 + pl + 16 + 8;
     } else {
-        for (i = 0; i < FRAMES * 2; i++)
-            put_be16(p + 12 + 2 * i, (uint16_t)frames[i]);
-        len = 12 + FRAMES * 4;
+        len = 12 + pl;
     }
     to.addr = s->host_addr;
     to.port = s->server_port;
