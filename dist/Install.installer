@@ -6,7 +6,8 @@
 (set #app "BoingCast")
 (set @app-name #app)
 
-(welcome (cat "Welcome to " #app ".\n\n"
+(welcome (cat "Welcome to " #app ".\n"
+              "by Andreas Wendorf (Akustikrausch)\n\n"
               #app " sends the Amiga's sound to AirPlay 2 and Google Cast receivers. "
               "It needs AmigaOS 3.0 or newer, a running TCP/IP stack and AHI."))
 
@@ -21,6 +22,14 @@
   (if (exists #file) (copyfiles (source #file) (dest (pathonly #file))
                                 (newname (cat (fileonly #file) ".old")) (nogauge))))
 
+; Icons are copied as plain files, never with (infos): (infos) sends them
+; through icon.library, which rewrites them, and with AmiKit's icon.library
+; the Installer hung there for good. An icon that is already there stays, with
+; its tooltypes.
+(procedure P_ICON #file #to
+  (if (not (exists (tackon #to (cat #file ".info"))))
+      (copyfiles (source (cat #file ".info")) (dest #to) (nogauge))))
+
 (if (= #mode 0)
   (
     (set #dir
@@ -30,12 +39,14 @@
           "SYS:WBStartup" "SYS:Tools/Commodities"))
     (P_KEEP (tackon #dir "BoingCast"))
     (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
-               (source "BoingCast") (dest #dir) (infos) (noposition))
-    (copyfiles (source "BoingCast.guide") (dest "HELP:") (infos) (noposition))
+               (source "BoingCast") (dest #dir))
+    (P_ICON "BoingCast" #dir)
+    (copyfiles (source "BoingCast.guide") (dest "HELP:"))
+    (P_ICON "BoingCast.guide" "HELP:")
     ; a guide next to the program is the one that opens first: an old copy
     ; there would hide the new one
     (if (exists (tackon #dir "BoingCast.guide"))
-        (copyfiles (source "BoingCast.guide") (dest #dir) (infos) (noposition)))
+        (copyfiles (source "BoingCast.guide") (dest #dir)))
     ; the PowerPC part for WarpOS (BlizzardPPC, CyberStorm PPC): read from
     ; next to the program, only on a system with powerpc.library
     (set #ppc (exists "LIBS:powerpc.library"))
@@ -59,11 +70,16 @@
   )
   (
     (run "Run >NIL: rx \"address BOINGCAST QUIT\"")
-    (delete "SYS:WBStartup/BoingCast" (infos))
-    (delete "SYS:Tools/Commodities/BoingCast" (infos))
-    (delete "HELP:BoingCast.guide" (infos))
-    (delete "SYS:WBStartup/BoingCast.guide" (infos))
-    (delete "SYS:Tools/Commodities/BoingCast.guide" (infos))
+    (delete "SYS:WBStartup/BoingCast")
+    (delete "SYS:WBStartup/BoingCast.info")
+    (delete "SYS:Tools/Commodities/BoingCast")
+    (delete "SYS:Tools/Commodities/BoingCast.info")
+    (delete "HELP:BoingCast.guide")
+    (delete "HELP:BoingCast.guide.info")
+    (delete "SYS:WBStartup/BoingCast.guide")
+    (delete "SYS:WBStartup/BoingCast.guide.info")
+    (delete "SYS:Tools/Commodities/BoingCast.guide")
+    (delete "SYS:Tools/Commodities/BoingCast.guide.info")
     (delete "C:BoingCast")
     (delete "C:BoingCast.ppc")
     (delete "SYS:WBStartup/BoingCast.ppc")
