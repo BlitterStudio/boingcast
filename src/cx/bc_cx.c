@@ -46,6 +46,7 @@
 #include <stdlib.h>
 
 #include "../engine/bc_engine.h"
+#include "../audio/bc_tone.h"
 #include "bc_cx.h"
 #include "bc_gui.h"
 #include "bc_mirror.h"
@@ -102,6 +103,8 @@ typedef struct cx {
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
     uint64_t volume_save_at;            /* the volume goes to disk once the slider rests */
+    int bass, treble;                   /* dB, for the receiver */
+    uint64_t tone_save_at;
     bc_bool pin_shown, bar_shown;       /* the code requester / the progress bar was opened */
     char status[160], last_error[200];
     uint64_t searched;                  /* when the last search began (us) */
@@ -332,6 +335,7 @@ static bc_bool engine_up(cx *x)
     ev.failed = on_failed;
     x->eng = bc_engine_open(x->h, &ev);
     if (x->eng && x->volume >= 0) bc_engine_set_volume(x->eng, x->volume);
+    if (x->eng) bc_engine_set_tone(x->eng, x->bass, x->treble);
     return x->eng != NULL;
 }
 
@@ -558,6 +562,16 @@ static int do_connect(cx *x, const char *who, int look)
  * Verb first, then the rest as one argument (one pair of quotes stripped). */
 static void settings_text(const bc_settings *st, char *out);
 
+/* Bass and treble: heard with the receiver's delay, saved once they rest. */
+static void set_tone(cx *x, int bass, int treble)
+{
+    x->bass = bass < BC_TONE_BASS_MIN ? BC_TONE_BASS_MIN : bass > BC_TONE_BASS_MAX ? BC_TONE_BASS_MAX : bass;
+    x->treble = treble < BC_TONE_TREBLE_MIN ? BC_TONE_TREBLE_MIN :
+                treble > BC_TONE_TREBLE_MAX ? BC_TONE_TREBLE_MAX : treble;
+    if (x->eng) bc_engine_set_tone(x->eng, x->bass, x->treble);
+    x->tone_save_at = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx) + 700000UL;
+}
+
 static int command(cx *x, char *line)
 {
     char *arg;
@@ -645,6 +659,24 @@ static int command(cx *x, char *line)
         }
         return 0;
     }
+    if (ieq(line, "BASS") || ieq(line, "TREBLE")) {     /* dB; alone: return it */
+        bc_bool b = ieq(line, "BASS");
+        if (*arg) {
+            int v = atoi(arg);
+            if (b ? v < BC_TONE_BASS_MIN || v > BC_TONE_BASS_MAX : v < BC_TONE_TREBLE_MIN || v > BC_TONE_TREBLE_MAX)
+                return 10;
+            set_tone(x, b ? v : x->bass, b ? x->treble : v);
+            gui_info(x);
+        }
+        sprintf(x->result, "%d", b ? x->bass : x->treble);
+        return 0;
+    }
+    if (ieq(line, "SOUND")) {           /* the sound window */
+        if (!x->gui) return 10;
+        gui_info(x);
+        bc_gui_sound(x->gui);
+        return 0;
+    }
     if (ieq(line, "STATUS")) {
         if (x->eng) bc_engine_status(x->eng, x->result, sizeof x->result);
         else strcpy(x->result, "idle");
@@ -709,10 +741,11 @@ static int command(cx *x, char *line)
             if (strncmp(play, "playing ", 8)) play[0] = 0;
         }
         sprintf(x->result,
-                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nmirror=%s\nmirror_delay=%d\nmirror_state=%s\nreceivers=%d\n"
+                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nbass=%d\ntreble=%d\nmirror=%s\nmirror_delay=%d\nmirror_state=%s\nreceivers=%d\n"
                 "packets=%lu\nretransmits=%lu\nunderruns=%lu\nnotsent=%lu\nplaying=%.150s\nerror=%.200s",
                 BC_VERSION, sn[st < 0 || st > 5 ? 0 : st], x->connected,
                 x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100),
+                x->bass, x->treble,
                 x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->set.local_offset, mstate, x->nrs,
                 (unsigned long)pk, (unsigned long)rt, (unsigned long)ur,
                 (unsigned long)(x->eng ? bc_engine_send_failures(x->eng) : 0),
@@ -781,6 +814,8 @@ static void gui_info(cx *x)
     if (x->paired_dirty) { refresh_paired(x); x->paired_dirty = BC_FALSE; }
     for (i = 0; i < x->nrs && i < BC_GUI_MAX; i++) in.paired[i] = x->paired[i];
     in.settings = &x->set;
+    in.bass = x->bass;
+    in.treble = x->treble;
     in.window = x->window[0] ? x->window : NULL;
     if (x->eng) {
         bc_engine_stats(x->eng, &in.packets, &in.retransmits, &in.underruns);
@@ -889,7 +924,7 @@ static void gui_action(cx *x, const bc_gui_action *a)
 {
     /* a slider that moves comes here many times a second: nothing for it
      * may touch the disk */
-    if (a->act != BC_ACT_VOLUME && a->act != BC_ACT_MIRROR_DELAY) x->paired_dirty = BC_TRUE;
+    if (a->act != BC_ACT_VOLUME && a->act != BC_ACT_MIRROR_DELAY && a->act != BC_ACT_TONE) x->paired_dirty = BC_TRUE;
     switch (a->act) {
     case BC_ACT_CONNECT:
         if (a->index >= 0 && a->index < x->nrs) {
@@ -973,6 +1008,9 @@ static void gui_action(cx *x, const bc_gui_action *a)
         break;
     case BC_ACT_FORGET_ALL:
         forget_all_creds();
+        break;
+    case BC_ACT_TONE:
+        set_tone(x, a->value, a->index);
         break;
     case BC_ACT_SETTINGS:
         apply_settings(x, &a->settings, a->value != 0);
@@ -1132,6 +1170,11 @@ int bc_cx_run(int argc, char **argv)
     {
         char v[16];
         if (load_setting(&x, "volume", v, sizeof v) == 0) x.volume = atoi(v);
+        if (load_setting(&x, "tone", v, sizeof v) == 0) {       /* "bass treble" */
+            char *sp = strchr(v, ' ');
+            set_tone(&x, atoi(v), sp ? atoi(sp) : 0);
+            x.tone_save_at = 0;
+        }
         if (load_setting(&x, "mirror", v, sizeof v) == 0) x.mirror_on = v[0] == '1';
     }
     {   /* the settings: tooltypes first (LOCALUNIT=0..3|AMIGUS, LOCALDELAY=SYNC|DIRECT, LOCALOFFSET=ms,
@@ -1251,6 +1294,12 @@ int bc_cx_run(int argc, char **argv)
             x.volume_save_at = 0;
             sprintf(v, "%d", x.volume);
             save_setting(&x, "volume", v);
+        }
+        if (x.tone_save_at && bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx) >= x.tone_save_at) {
+            char v[24];
+            x.tone_save_at = 0;
+            sprintf(v, "%d %d", x.bass, x.treble);
+            save_setting(&x, "tone", v);
         }
     }
     search_cancel(&x);

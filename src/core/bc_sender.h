@@ -14,6 +14,7 @@
 #include "bc_io.h"
 #include "bc_env.h"
 #include "../audio/bc_ring.h"
+#include "../audio/bc_tone.h"
 
 typedef struct bc_sender bc_sender;
 struct bc_kernels;
@@ -82,6 +83,8 @@ void bc_sender_set_strict(bc_sender *s, bc_bool strict);
 /* Audio source: 44.1 kHz stereo frames (L in the high 16 bits). NULL plays
  * silence. */
 void bc_sender_attach_ring(bc_sender *s, bc_ring *ring);
+/* Bass and treble for what is sent (AirPlay and Google Cast), or NULL. */
+void bc_sender_attach_tone(bc_sender *s, bc_tone *tone);
 
 /* Session control: start, stop, and the PIN round-trip. */
 void bc_sender_start(bc_sender *s, const bc_receiver *r);

@@ -17,6 +17,7 @@
 #include "bc_io.h"
 #include "bc_env.h"
 #include "../audio/bc_ring.h"
+#include "../audio/bc_tone.h"
 #include "../crypto/bc_tls.h"
 #include "bc_title.h"
 
@@ -60,6 +61,7 @@ typedef struct bc_cast {
     uint32_t pace_rem, owed;
     unsigned long frames_sent, chunks, underruns;
     bc_bool last_full;
+    bc_tone *tone;
     int volume;                         /* 0..100, applied to the samples */
     uint32_t gain;                      /* 0..32768 */
     uint32_t frames[BC_CAST_CHUNK];
@@ -69,6 +71,7 @@ typedef struct bc_cast {
 void bc_cast_init(bc_cast *c, const bc_io *io, const bc_env *env,
                   const struct bc_sender_events *ev, const bc_kernels *k);
 void bc_cast_attach_ring(bc_cast *c, bc_ring *ring);
+void bc_cast_attach_tone(bc_cast *c, bc_tone *tone);
 void bc_cast_start(bc_cast *c, uint32_t addr, uint16_t port, const char *name);
 void bc_cast_stop(bc_cast *c);
 void bc_cast_set_volume(bc_cast *c, int percent);

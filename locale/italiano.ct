@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Impossibile avviare un browser. Il link è negli appunti.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Suono...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Suono
+; BoingCast: Sound
+;
+MSG_BASS
+Bassi
+; Bass
+;
+MSG_TREBLE
+Alti
+; Treble
+;
+MSG_FLAT
+Neutro
+; Flat
+;
+MSG_WARM
+Caldo
+; Warm
+;

@@ -394,3 +394,21 @@ Open in browser|Copy link|Close
 ;
 MSG_DONATE_COPIED (131//100)
 No browser could be started. The link is in the clipboard.
+;
+MSG_MENU_SOUND (132//32)
+Sound...
+;
+MSG_SOUND_TITLE (133//40)
+BoingCast: Sound
+;
+MSG_BASS (134//16)
+Bass
+;
+MSG_TREBLE (135//16)
+Treble
+;
+MSG_FLAT (136//16)
+Flat
+;
+MSG_WARM (137//16)
+Warm

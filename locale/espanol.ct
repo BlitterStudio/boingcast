@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 No se pudo abrir un navegador. El enlace está en el portapapeles.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Sonido...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Sonido
+; BoingCast: Sound
+;
+MSG_BASS
+Graves
+; Bass
+;
+MSG_TREBLE
+Agudos
+; Treble
+;
+MSG_FLAT
+Neutro
+; Flat
+;
+MSG_WARM
+Cálido
+; Warm
+;

@@ -436,6 +436,7 @@ static void stream_tick(bc_cast *c)
             memset(c->frames + got, 0, (want - got) * 4);
         }
         c->last_full = got == want;
+        if (c->tone) bc_tone_run(c->tone, c->frames, want);
         for (i = 0; i < want; i++) {    /* to LE 16 bit, times the gain (/ 32768) */
             uint32_t f = c->frames[i];
             long l = (long)(int16_t)(f >> 16), r = (long)(int16_t)f;
@@ -477,6 +478,7 @@ void bc_cast_init(bc_cast *c, const bc_io *io, const bc_env *env,
 }
 
 void bc_cast_attach_ring(bc_cast *c, bc_ring *ring) { c->ring = ring; }
+void bc_cast_attach_tone(bc_cast *c, bc_tone *tone) { c->tone = tone; }
 
 void bc_cast_set_title(bc_cast *c, const char *t)
 {

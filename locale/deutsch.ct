@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Es ließ sich kein Browser starten. Der Link liegt in der Zwischenablage.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Klang...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Klang
+; BoingCast: Sound
+;
+MSG_BASS
+Bässe
+; Bass
+;
+MSG_TREBLE
+Höhen
+; Treble
+;
+MSG_FLAT
+Neutral
+; Flat
+;
+MSG_WARM
+Warm
+; Warm
+;

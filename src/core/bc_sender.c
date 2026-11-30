@@ -159,6 +159,7 @@ struct bc_sender {
     uint8_t copy[RX_MAX];       /* response handed to a handler */
     uint32_t frames_tmp[FRAMES];
     unsigned long st_packets, st_resent, st_underruns;
+    bc_tone *tone;
     bc_bool fed;                       /* the last packet was full of audio */
     int max_per_tick;
 
@@ -339,6 +340,7 @@ void bc_sender_set_identity(bc_sender *s, const bc_identity *id)
 
 void bc_sender_set_strict(bc_sender *s, bc_bool strict) { s->strict = strict; }
 void bc_sender_attach_ring(bc_sender *s, bc_ring *ring) { s->ring = ring; bc_cast_attach_ring(&s->cast, ring); }
+void bc_sender_attach_tone(bc_sender *s, bc_tone *tone) { s->tone = tone; bc_cast_attach_tone(&s->cast, tone); }
 /* For Cast, map its 0/1/2 state onto ours: idle, connecting, streaming. */
 bc_state bc_sender_state(const bc_sender *s)
 {
@@ -1607,9 +1609,11 @@ static void fill_frames(bc_sender *s, int16_t *dst)
         /* big-endian: a ring frame (left in the high word) already is the
          * two samples in order, so read straight into the frame buffer */
         got = s->ring ? bc_ring_take(s->ring, (uint32_t *)(void *)dst, FRAMES) : 0;
+        if (s->tone && got) bc_tone_run(s->tone, (uint32_t *)(void *)dst, got);
         i = got;
     } else {
         got = s->ring ? bc_ring_take(s->ring, tmp, FRAMES) : 0;
+        if (s->tone && got) bc_tone_run(s->tone, tmp, got);
         for (i = 0; i < got; i++) {
             dst[2 * i] = (int16_t)(tmp[i] >> 16);
             dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);

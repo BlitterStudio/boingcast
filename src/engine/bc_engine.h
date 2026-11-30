@@ -37,6 +37,8 @@ int bc_engine_volume(const bc_engine *e);
  * Read when the receiver is told to load the stream: a later change shows
  * with the next connection. A WAV being played goes first. NULL: always the
  * default, not even the WAV's name. */
+/* Bass (0..12 dB) and treble (-12..6 dB) for the receiver. */
+void bc_engine_set_tone(bc_engine *e, int bass, int treble);
 void bc_engine_set_title(bc_engine *e, const char *title);
 
 /* Audio: a WAV file (played from the start, then the engine reports done),

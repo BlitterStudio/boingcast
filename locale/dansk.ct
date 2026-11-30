@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Ingen browser kunne startes. Linket er i udklipsholderen.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Lyd...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Lyd
+; BoingCast: Sound
+;
+MSG_BASS
+Bas
+; Bass
+;
+MSG_TREBLE
+Diskant
+; Treble
+;
+MSG_FLAT
+Neutral
+; Flat
+;
+MSG_WARM
+Varm
+; Warm
+;

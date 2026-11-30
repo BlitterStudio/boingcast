@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Браузер не запустился. Ссылка в буфере обмена.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Звук...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Звук
+; BoingCast: Sound
+;
+MSG_BASS
+Низкие
+; Bass
+;
+MSG_TREBLE
+Высокие
+; Treble
+;
+MSG_FLAT
+Ровно
+; Flat
+;
+MSG_WARM
+Мягко
+; Warm
+;

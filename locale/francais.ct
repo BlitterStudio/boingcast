@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Aucun navigateur n'a pu être lancé. Le lien est dans le presse-papiers.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Son...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Son
+; BoingCast: Sound
+;
+MSG_BASS
+Graves
+; Bass
+;
+MSG_TREBLE
+Aigus
+; Treble
+;
+MSG_FLAT
+Neutre
+; Flat
+;
+MSG_WARM
+Chaud
+; Warm
+;

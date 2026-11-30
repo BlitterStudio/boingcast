@@ -20,6 +20,7 @@
   @{" Main window        " link Window}  receivers, volume, status
   @{" Menus              " link Menus}  and their shortcuts
   @{" Settings           " link Settings}  start, button, hotkey, sound card
+  @{" Sound              " link Sound}  bass and treble
   @{" Pairing            " link Pairing}  the code an Apple TV shows
   @{" Add a receiver     " link Add}  by its address
   @{" About window       " link About}  what BoingCast knows about itself
@@ -130,6 +131,7 @@ With the main window active, the right mouse button shows:
 
 @{b}Settings@{ub}
   Settings...           Amiga E   the @{"settings window" link Settings}
+  Sound...              Amiga T   @{"bass and treble" link Sound}
   Remember window                 keep the window's place and size
 @endnode
 
@@ -153,6 +155,18 @@ With the main window active, the right mouse button shows:
 @{b}Save@{ub} keeps the settings in ENVARC:BoingCast/settings. @{b}Use@{ub} keeps them until BoingCast ends. @{b}Cancel@{ub} changes nothing.
 
 @{"Tooltypes" link Tooltypes} in the icon are read first; saved settings replace them.
+@endnode
+
+@node Sound "Sound"
+Bass and treble of what goes to the receiver. The sound on the Amiga itself (@{"mirror mode" link Mirror}) is not changed.
+
+@{b}Bass:@{ub} 0 to +12 dB below about 220 Hz. @{b}Treble:@{ub} -12 to +6 dB above about 2 kHz. The curve above the sliders shows what they do.
+
+@{b}Flat:@{ub} both at 0; the sound then goes out bit for bit. @{b}Warm:@{ub} bass +6, treble -3, for modules on loudspeakers that sound thin.
+
+A change is heard after the receiver's delay, about two seconds, and is kept. A boost lowers everything else instead of overdriving, so turn the volume up for the same loudness.
+
+AHI plays without the low-pass filter an Amiga has behind Paula. The highs are therefore stronger than from the Amiga's own sockets, and a module sounds thinner.
 @endnode
 
 @node Pairing "Pairing"
@@ -288,6 +302,8 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   VOLUME [n]        set the volume 0..100; without n: return it
   TITLE [text]      the title on the TV, from the next @{"Google Cast" link Cast}
                     connection; TITLE "" clears it; without text: return it
+  BASS [n]          bass in dB, 0..12; without n: return it
+  TREBLE [n]        treble in dB, -12..6; without n: return it
   MIRROR [ON|OFF]   mirror mode; returns on, off or none (no sound card)
   MIRROR DELAY [ms] fine tuning -500..1000, kept; without ms: return it
 
@@ -299,6 +315,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
 @{b}Windows@{ub}
   SHOW              open the main window
   SETTINGS          open the settings
+  SOUND             open the sound window
   ABOUT [1-4]       open the About window (at a page)
   HELP [node]       open this manual (at a node, for example HELP ARexx)
   QUIT              end BoingCast
@@ -308,6 +325,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   state=idle | connecting | pairing | code | streaming | failed
   receiver=the receiver's name
   volume=0..100
+  bass= treble=     in dB
   mirror=on | off | none
   mirror_delay=the fine tuning in ms
   mirror_state=off | playing (dropped= repeated= underruns=) | failed: why
@@ -406,6 +424,7 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google
   @{" AirPods             " link Players}
   @{" Apple TV code       " link Pairing}
   @{" ARexx               " link ARexx}
+  @{" Bass, treble        " link Sound}
   @{" Button, title bar   " link Intro}
   @{" Delay               " link Intro}
   @{" Donate              " link Donate}

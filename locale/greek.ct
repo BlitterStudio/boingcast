@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Δεν ξεκίνησε περιηγητής. Ο σύνδεσμος είναι στο πρόχειρο.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Ήχος...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Ήχος
+; BoingCast: Sound
+;
+MSG_BASS
+Μπάσα
+; Bass
+;
+MSG_TREBLE
+Πρίμα
+; Treble
+;
+MSG_FLAT
+Ουδέτερο
+; Flat
+;
+MSG_WARM
+Ζεστό
+; Warm
+;

@@ -69,6 +69,8 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
   its screen to accept the connection; set to "Current User" or with a
   password, it asks for a code). Google Cast receivers need no pairing.
   *Forget pairing* in the menu starts over.
+- **Bass and treble** for the receiver, with their curve (bass up to
+  +12 dB, treble -12 to +6 dB). Off, the sound goes out bit for bit.
 - **Song title on the TV.** Over Google Cast, the TV shows the name of the
   WAV file, a text set over ARexx or, if you switch it on, HippoPlayer's
   module name. It is set when the connection starts.
@@ -202,6 +204,8 @@ PIN 1234             the code an Apple TV shows
 STOP                 stop streaming
 VOLUME 60            volume 0-100 (without a number: the current one)
 TITLE "My song"      title on the TV, from the next Google Cast connection
+BASS 6               bass in dB (0..12; without a number: the current one)
+TREBLE -3            treble in dB (-12..6)
 MIRROR ON            mirror mode on or off
 MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
 STATUS               idle, connecting, streaming or error, and the receiver
@@ -209,6 +213,7 @@ INFO                 everything at once, one key=value per line
 VERSION              the version number
 SHOW                 open the window
 SETTINGS             open the settings
+SOUND                open the sound window
 ABOUT 3              open the About window (page 1-4)
 HELP Mirror          open the manual (at a page)
 QUIT                 end BoingCast

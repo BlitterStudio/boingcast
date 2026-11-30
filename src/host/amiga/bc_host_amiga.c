@@ -24,6 +24,7 @@
 #include "../bc_host.h"
 #include "../../core/bc_rng.h"
 #include "../../crypto/bc_hash.h"
+#include "../../crypto/bc_crypto_ref.h"
 #include "../../net/bc_mdns.h"
 #include "../../ahi/bc_audio_port.h"
 #include "bc_ppc.h"

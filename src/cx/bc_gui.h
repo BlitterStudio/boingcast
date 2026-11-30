@@ -19,6 +19,7 @@ typedef enum bc_gui_act {
     BC_ACT_SETTINGS,            /* settings: new values; value 1 = also save */
     BC_ACT_SAVE_WINDOW,         /* text: "left top width height" */
     BC_ACT_RETRY,               /* connect again to the last receiver */
+    BC_ACT_TONE,                /* value: bass, index: treble, in dB */
     BC_ACT_MIRROR_DELAY         /* value: fine tuning in ms, tried while the slider moves */
 } bc_gui_act;
 
@@ -83,6 +84,7 @@ typedef struct bc_gui_info {
     const char *playing;        /* "playing file m:ss / m:ss to X", or NULL */
     const char *proto;          /* "AirPlay 2", "AirPlay 1" or "Google Cast" while streaming */
     const bc_settings *settings;
+    int bass, treble;           /* dB */
     const char *window;         /* saved "left top width height", or NULL */
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);
@@ -100,6 +102,7 @@ void bc_gui_pairing(bc_gui *g, const char *receiver, int percent);   /* percent 
 void bc_gui_error(bc_gui *g, int msg_id, const char *detail);
 /* An error after which connecting again may help: Retry | OK. */
 void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail);
+void bc_gui_sound(bc_gui *g);              /* bass and treble */
 void bc_gui_settings(bc_gui *g);           /* the settings window */
 void bc_gui_close_windows(bc_gui *g);      /* all but the button (look tests) */
 void bc_gui_help(bc_gui *g, const char *node);   /* the manual at a node (NULL: its start) */

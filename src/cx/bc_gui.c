@@ -52,6 +52,7 @@
 
 #include "bc_gui.h"
 #include "bc_offload.h"
+#include "../audio/bc_tone.h"
 #include "bc_mirror.h"
 
 /* amigus.library FindCard (LVO -30): is there a card to offer in the settings? */
@@ -114,12 +115,12 @@ const char *bc_str(int id)
 enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD, G_STATUS,
        G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_KIND, G_A_SAVE,
        G_A_CANCEL, G_P_CANCEL, G_B_PAGES, G_B_TEXT, G_B_COPY, G_B_CLOSE,
-       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FINE, G_S_FORGET,
+       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FINE, G_S_FORGET, G_T_BASS, G_T_TREBLE, G_T_FLAT, G_T_WARM, G_T_CLOSE,
        G_S_SAVE, G_S_USE, G_S_CANCEL };
 
 /* menu ids (nm_UserData) */
 enum { M_ABOUT = 1, M_GUIDE, M_DONATE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
-       M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SNAPSHOT };
+       M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SOUND, M_SNAPSHOT };
 
 /* a window and its GadTools gadget list, opened and closed as a pair */
 typedef struct win {
@@ -151,7 +152,9 @@ struct bc_gui {
     struct Window *button;
     WORD bx, bw, bh;
     struct BitMap *bar_bg;          /* the title bar under the button */
-    win main, pin, pairing, addr, about, set;
+    win main, pin, pairing, addr, about, set, snd;
+    struct Gadget *g_bass, *g_treble;
+    WORD snd_l, snd_t, snd_w, snd_h;    /* the curve's box */
     struct Menu *menus;
     struct Gadget *g_list, *g_volume, *g_mirror, *g_status, *g_pin, *g_a_name, *g_a_addr,
                   *g_a_kind, *g_p_text, *g_b_text, *g_b_pages, *g_s[8];
@@ -589,6 +592,10 @@ static void status_text(bc_gui *g)
     const char *who = g->info.receiver ? g->info.receiver : "";
     char w[64], e[100];
     strncpy(w, who, sizeof w - 1); w[sizeof w - 1] = 0;
+    if (g->info.proto && !strcmp(g->info.proto, "Google Cast")) {   /* the protocol is named behind it */
+        size_t wl = strlen(w);
+        if (wl > 7 && !strcmp(w + wl - 7, " (Cast)")) w[wl - 7] = 0;
+    }
     strncpy(e, g->info.error ? g->info.error : "", sizeof e - 1); e[sizeof e - 1] = 0;
     who = w;
     switch (g->info.state) {
@@ -635,6 +642,7 @@ static struct NewMenu main_menu[] = {
     {  NM_ITEM, NULL, (STRPTR)"L", CHECKIT | MENUTOGGLE, 0, (APTR)M_ALSO },
     { NM_TITLE, NULL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, (STRPTR)"E", 0, 0, (APTR)M_PREFS },
+    {  NM_ITEM, NULL, (STRPTR)"T", 0, 0, (APTR)M_SOUND },
     {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_SNAPSHOT },
     {   NM_END, NULL, 0, 0, 0, 0 }
 };
@@ -649,7 +657,7 @@ static void make_menus(bc_gui *g)
         MSG_MENU_REMOVE, -1, MSG_MENU_FORGET,
         MSG_MENU_PLAYBACK, MSG_MENU_PLAYFILE, MSG_MENU_STOP, -1, MSG_MENU_VOLUME, MSG_MENU_LOUDER,
         MSG_MENU_SOFTER, MSG_MENU_MUTE, MSG_MENU_ALSO_HERE,
-        MSG_MENU_SETTINGS, MSG_MENU_PREFS, MSG_MENU_SNAPSHOT };
+        MSG_MENU_SETTINGS, MSG_MENU_PREFS, MSG_MENU_SOUND, MSG_MENU_SNAPSHOT };
     int i;
     if (g->menus) return;
     for (i = 0; main_menu[i].nm_Type != NM_END; i++)
@@ -1655,6 +1663,7 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "  LIST, CONNECT name|address, PLAY file.wav,");
         add_line(g, &n, "  PIN code, VOLUME [0..100], STOP, STATUS,");
         add_line(g, &n, "  TITLE [text], MIRROR [ON|OFF|DELAY ms],");
+        add_line(g, &n, "  BASS [dB], TREBLE [dB], SOUND,");
         add_line(g, &n, "  INFO, VERSION, SHOW, SETTINGS,");
         add_line(g, &n, "  ABOUT [1-4], HELP [page], QUIT");
         break;
@@ -1717,6 +1726,96 @@ static void copy_about(bc_gui *g)
     g->about_page = old;
     about_lines(g);
     copy_text(text, n);
+}
+
+/* ------------------------------------------------------------ sound */
+
+/* what the two sliders do, 31 Hz to 16 kHz from left to right, +-12 dB */
+static void draw_curve(bc_gui *g)
+{
+    struct RastPort *rp;
+    UWORD *pens = g->dri->dri_Pens;
+    WORD l, t, w = g->snd_w, h = g->snd_h, i, mid, x, y;
+    if (!g->snd.w) return;
+    rp = g->snd.w->RPort;
+    l = (WORD)(g->snd.w->BorderLeft + g->snd_l);
+    t = (WORD)(g->snd.w->BorderTop + g->snd_t);
+    mid = (WORD)(t + h / 2);
+    DrawBevelBox(rp, l, t, w, h, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE, TAG_DONE);
+    SetDrMd(rp, JAM1);
+    SetAPen(rp, pens[BACKGROUNDPEN]);
+    RectFill(rp, (WORD)(l + 2), (WORD)(t + 1), (WORD)(l + w - 3), (WORD)(t + h - 2));
+    SetAPen(rp, pens[SHADOWPEN]);
+    SetDrPt(rp, 0x1111);                            /* 6 dB steps and 0 dB, dotted */
+    for (i = -1; i <= 1; i++) {
+        y = (WORD)(mid + i * (h - 4) / 4);
+        Move(rp, (WORD)(l + 3), y);
+        Draw(rp, (WORD)(l + w - 4), y);
+    }
+    SetDrPt(rp, 0xFFFF);
+    SetAPen(rp, ink(g->pen_orange, pens[BACKGROUNDPEN], ink(pens[FILLPEN], pens[BACKGROUNDPEN], pens[TEXTPEN])));
+    for (i = 0; i <= 32; i++) {
+        x = (WORD)(l + 4 + (long)(w - 9) * i / 32);
+        y = (WORD)(mid - (long)bc_tone_curve(g->info.bass, g->info.treble, i) * (h - 4) / 240);
+        if (i == 0) Move(rp, x, y); else Draw(rp, x, y);
+    }
+    for (i = 0; i <= 32; i++) {                     /* two rows thick */
+        x = (WORD)(l + 4 + (long)(w - 9) * i / 32);
+        y = (WORD)(mid - (long)bc_tone_curve(g->info.bass, g->info.treble, i) * (h - 4) / 240 + 1);
+        if (i == 0) Move(rp, x, y); else Draw(rp, x, y);
+    }
+}
+
+/* the sliders to what is in force */
+static void sound_levels(bc_gui *g)
+{
+    if (!g->snd.w) return;
+    GT_SetGadgetAttrs(g->g_bass, g->snd.w, NULL, GTSL_Level, g->info.bass, TAG_DONE);
+    GT_SetGadgetAttrs(g->g_treble, g->snd.w, NULL, GTSL_Level, g->info.treble, TAG_DONE);
+}
+
+/* Bass and treble, with their curve above; it stays open beside the player. */
+void bc_gui_sound(bc_gui *g)
+{
+    struct NewGadget ng;
+    struct Gadget *gad;
+    const char *lab[2], *but[3];
+    WORD w = 40 * 8, lw, levw, y, bw, row = (WORD)(g->fh + 8);
+    if (g->snd.w) { WindowToFront(g->snd.w); return; }
+    lab[0] = bc_str(MSG_BASS); lab[1] = bc_str(MSG_TREBLE);
+    but[0] = bc_str(MSG_FLAT); but[1] = bc_str(MSG_WARM); but[2] = bc_str(MSG_CLOSE);
+    lw = (WORD)(maxlen(g, lab, 2) + 16);
+    levw = (WORD)(tlen(g, "+12 dB") + 8);
+    bw = (WORD)(maxlen(g, but, 3) + 20);
+    if (3 * bw + 20 > w) w = (WORD)(3 * bw + 20);
+    if (lw + levw + 160 > w) w = (WORD)(lw + levw + 160);
+    g->snd_l = 4;
+    g->snd_t = 4;
+    g->snd_w = w;
+    g->snd_h = (WORD)(g->ax >= 16 ? 5 * g->fh : 7 * g->fh);       /* tall pixels: fewer of them */
+    gad = CreateContext(&g->snd.glist);
+    y = (WORD)(g->snd_t + g->snd_h + 8);
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - levw), (WORD)(g->fh + 4), lab[0], G_T_BASS, PLACETEXT_LEFT);
+    g->g_bass = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, BC_TONE_BASS_MIN, GTSL_Max, BC_TONE_BASS_MAX,
+                                   GTSL_Level, g->info.bass, GTSL_MaxLevelLen, 8, GTSL_LevelFormat, (ULONG)"%ld dB",
+                                   GTSL_LevelPlace, PLACETEXT_RIGHT, GA_RelVerify, TRUE, GA_Immediate, TRUE, TAG_DONE);
+    y = (WORD)(y + row);
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - levw), (WORD)(g->fh + 4), lab[1], G_T_TREBLE, PLACETEXT_LEFT);
+    g->g_treble = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, BC_TONE_TREBLE_MIN, GTSL_Max, BC_TONE_TREBLE_MAX,
+                                     GTSL_Level, g->info.treble, GTSL_MaxLevelLen, 8, GTSL_LevelFormat, (ULONG)"%ld dB",
+                                     GTSL_LevelPlace, PLACETEXT_RIGHT, GA_RelVerify, TRUE, GA_Immediate, TRUE, TAG_DONE);
+    y = (WORD)(y + row + 4);
+    bw = (WORD)((w - 2 * 10) / 3);
+    ng_init(g, &ng, 4, y, bw, (WORD)(g->fh + 6), but[0], G_T_FLAT, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    ng_init(g, &ng, (WORD)(4 + bw + 10), y, bw, (WORD)(g->fh + 6), but[1], G_T_WARM, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    ng_init(g, &ng, (WORD)(4 + 2 * (bw + 10)), y, bw, (WORD)(g->fh + 6), but[2], G_T_CLOSE, PLACETEXT_IN);
+    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
+    if (!gad) { close_win(&g->snd); return; }
+    if (open_win(g, &g->snd, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(w + 8),
+                 (WORD)(y + g->fh + 10), bc_str(MSG_SOUND_TITLE), BUTTONIDCMP | SLIDERIDCMP))
+        draw_curve(g);
 }
 
 /* ------------------------------------------------------------ donate */
@@ -2115,6 +2214,7 @@ void bc_gui_close_windows(bc_gui *g)
     close_win(&g->addr);
     close_win(&g->about);
     close_win(&g->set);
+    close_win(&g->snd);
     close_error(g);
     if (g->ask_w) { FreeSysRequest(g->ask_w); g->ask_w = NULL; }
     if (g->don_w) { FreeSysRequest(g->don_w); g->don_w = NULL; }
@@ -2168,6 +2268,7 @@ ULONG bc_gui_signals(bc_gui *g)
     if (g->addr.w) m |= 1UL << g->addr.w->UserPort->mp_SigBit;
     if (g->about.w) m |= 1UL << g->about.w->UserPort->mp_SigBit;
     if (g->set.w) m |= 1UL << g->set.w->UserPort->mp_SigBit;
+    if (g->snd.w) m |= 1UL << g->snd.w->UserPort->mp_SigBit;
     if (g->appport) m |= 1UL << g->appport->mp_SigBit;
     if (g->asl_port) m |= 1UL << g->asl_port->mp_SigBit;
     if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
@@ -2204,6 +2305,10 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
     if (old.state != info->state || !g->button) draw_button(g, g->main.w != NULL);
     refresh_main(g, layout, list_changed);
     refresh_about(g);
+    if (g->snd.w && (old.bass != info->bass || old.treble != info->treble)) {   /* from ARexx */
+        sound_levels(g);
+        draw_curve(g);
+    }
 }
 
 /* ------------------------------------------------------------ input */
@@ -2251,6 +2356,7 @@ static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
         a->value = g->info.mirror == 1 ? 0 : 1;
         return 1;
     case M_PREFS: bc_gui_settings(g); return 0;
+    case M_SOUND: bc_gui_sound(g); return 0;
     case M_SNAPSHOT:
         if (g->main.w) {
             WORD iw, ih;
@@ -2285,6 +2391,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             if (which == 1) draw_pin_head(g);
             if (which == 4) draw_about_head(g);
             if (which == 5) draw_set_frames(g);
+            if (which == 6) draw_curve(g);
             continue;
         }
         if (cls == IDCMP_NEWSIZE && which == 0) { relayout_main(g); continue; }
@@ -2313,7 +2420,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             continue;
         }
         if (cls == IDCMP_RAWKEY) {      /* Help: the manual's page for this window */
-            static const char *const node[] = { "Window", "Pairing", "Pairing", "Add", "About", "Settings" };
+            static const char *const node[] = { "Window", "Pairing", "Pairing", "Add", "About", "Settings", "Sound" };
             if (code == 0x5F) bc_gui_help(g, node[which]);
             continue;
         }
@@ -2352,7 +2459,8 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             continue;
         }
         if (cls != IDCMP_GADGETUP && !((cls == IDCMP_MOUSEMOVE || cls == IDCMP_GADGETDOWN) && gad &&
-                                       (gad->GadgetID == G_VOLUME || gad->GadgetID == G_S_FINE)))
+                                       (gad->GadgetID == G_VOLUME || gad->GadgetID == G_S_FINE ||
+                                        gad->GadgetID == G_T_BASS || gad->GadgetID == G_T_TREBLE)))
             continue;
         if (!gad) continue;
         switch (gad->GadgetID) {
@@ -2457,6 +2565,21 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
             close = BC_TRUE;
             got = 1;
             break;
+        case G_T_BASS: case G_T_TREBLE: case G_T_FLAT: case G_T_WARM:
+            switch (gad->GadgetID) {
+            case G_T_BASS: g->info.bass = (int)(WORD)code; break;
+            case G_T_TREBLE: g->info.treble = (int)(WORD)code; break;
+            case G_T_FLAT: g->info.bass = g->info.treble = 0; break;
+            default: g->info.bass = 6; g->info.treble = -3; break;
+            }
+            if (gad->GadgetID == G_T_FLAT || gad->GadgetID == G_T_WARM) sound_levels(g);
+            draw_curve(g);
+            a->act = BC_ACT_TONE;
+            a->value = g->info.bass;
+            a->index = g->info.treble;
+            got = 1;
+            break;
+        case G_T_CLOSE: close = BC_TRUE; break;
         case G_S_FINE:                  /* heard at once while it moves */
             a->act = BC_ACT_MIRROR_DELAY;
             a->value = (int)(WORD)code * 10;
@@ -2565,5 +2688,6 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
     if (handle_win(g, &g->addr, 3, a)) return 1;
     if (handle_win(g, &g->about, 4, a)) return 1;
     if (handle_win(g, &g->set, 5, a)) return 1;
+    if (handle_win(g, &g->snd, 6, a)) return 1;
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "../src/core/bc_types.h"
 #include "../src/core/bc_error.h"
 #include "../src/audio/bc_ring.h"
+#include "../src/audio/bc_tone.h"
 #include "../src/audio/bc_alac.h"
 #include "../src/net/bc_mdns.h"
 #include "../src/cx/bc_glyph.c"     /* platform-free; built here for the test */
@@ -106,6 +107,56 @@ static void test_cushion(void)
     BC_CHECK(bc_ring_take(&r, out, 352) == 0);
     bc_ring_write(&r, buf, 4000);
     BC_CHECK(bc_ring_take(&r, out, 352) == 352);
+}
+
+/* bass and treble: off is bit-exact, boosts and cuts are what they say,
+ * nothing wraps around at full scale */
+static long tone_peak(int bass, int treble, long half, int amp)
+{
+    /* a square wave of 2 * half frames: for a first-order shelf its settled
+     * plateau is the gain at low frequencies, its edge the one at high ones */
+    static uint32_t f[4410];
+    bc_tone t;
+    long i, peak = 0;
+    bc_tone_init(&t);
+    bc_tone_set(&t, bass, treble);
+    for (i = 0; i < 4410; i++) {
+        int16_t v = (int16_t)((i / half) & 1 ? -amp : amp);
+        f[i] = (uint32_t)(uint16_t)v << 16 | (uint16_t)v;
+    }
+    bc_tone_run(&t, f, 4410);
+    for (i = 4410 - half * 2; i < 4410; i++) {
+        long l = (int16_t)(f[i] >> 16), r = (int16_t)(f[i] & 0xFFFF);
+        if (l != r) return -1;
+        if (l < 0) l = -l;
+        if (half > 100 ? i % half == half - 1 : l > peak) peak = l;
+    }
+    return peak;
+}
+static void test_tone(void)
+{
+    static uint32_t f[64], g[64];
+    bc_tone t;
+    uint32_t i;
+    long lo, hi;
+    for (i = 0; i < 64; i++) f[i] = g[i] = i * 2654435761UL;
+    bc_tone_init(&t);
+    bc_tone_run(&t, f, 64);
+    BC_CHECK(memcmp(f, g, sizeof f) == 0);
+    /* bass +6: the plateau (the low end) stays, 2 : 1 over the direct sound */
+    lo = tone_peak(6, 0, 1000, 10000);
+    hi = tone_peak(6, 0, 1, 10000);
+    BC_CHECK(lo > 9900 && lo < 10100 && hi > 4900 && hi < 5400);
+    /* treble -12: the fastest wave falls most, the plateau is untouched */
+    lo = tone_peak(0, -12, 1000, 10000);
+    hi = tone_peak(0, -12, 1, 10000);
+    BC_CHECK(lo > 9900 && lo < 10100 && hi > 2500 && hi < 4200);
+    /* every setting at full scale: no wrap-around */
+    lo = 1;
+    for (i = 0; i < 13 * 19; i++) if (tone_peak((int)(i % 13), (int)(i / 13) - 12, 1000, 32767) <= 8000) lo = 0;
+    BC_CHECK(lo == 1);
+    BC_CHECK(bc_tone_curve(6, 0, 0) >= 58 && bc_tone_curve(6, 0, 32) <= 3);
+    BC_CHECK(bc_tone_curve(0, -6, 0) == 0 && bc_tone_curve(0, -6, 32) < -40);
 }
 
 static void test_ring(void)
@@ -268,6 +319,7 @@ int main(void)
     test_errors();
     test_ring();
     test_cushion();
+    test_tone();
     test_alac();
     return bc_test_done();
 }

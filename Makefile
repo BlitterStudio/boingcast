@@ -22,7 +22,7 @@ PCFLAGS  += $(SANFLAGS)
 VC       := VBCC=$(VBCC) PATH=$(VBCC)/bin:$$PATH vc +aos68k
 AFLAGS   := -c99 -O2 -cpu=68020 -DBC_AMIGA -warn=-1 -dontwarn=307 -dontwarn=166 -dontwarn=163 -dontwarn=81 -dontwarn=167 -dontwarn=65 -dontwarn=153
 
-CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audio/bc_mirror_core.c \
+CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audio/bc_tone.c src/audio/bc_mirror_core.c \
             src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c src/crypto/bc_aead.c \
             src/crypto/bc_dispatch.c src/crypto/bc_hash.c src/crypto/bc_sha512.c \
             src/crypto/bc_bignum.c src/crypto/bc_srp.c src/crypto/bc_fe25519.c \

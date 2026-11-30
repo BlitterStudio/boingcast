@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Ingen webbläsare kunde startas. Länken finns i urklipp.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Ljud...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Ljud
+; BoingCast: Sound
+;
+MSG_BASS
+Bas
+; Bass
+;
+MSG_TREBLE
+Diskant
+; Treble
+;
+MSG_FLAT
+Neutral
+; Flat
+;
+MSG_WARM
+Varm
+; Warm
+;

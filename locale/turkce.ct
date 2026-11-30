@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Tarayıcı başlatılamadı. Bağlantı panoda.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Ses...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Ses
+; BoingCast: Sound
+;
+MSG_BASS
+Bas
+; Bass
+;
+MSG_TREBLE
+Tiz
+; Treble
+;
+MSG_FLAT
+Düz
+; Flat
+;
+MSG_WARM
+Sıcak
+; Warm
+;

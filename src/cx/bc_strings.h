@@ -133,7 +133,13 @@
 #define MSG_DONATE_TEXT 129
 #define MSG_DONATE_BUTTONS 130
 #define MSG_DONATE_COPIED 131
-#define BC_MSG_COUNT 132
+#define MSG_MENU_SOUND 132
+#define MSG_SOUND_TITLE 133
+#define MSG_BASS 134
+#define MSG_TREBLE 135
+#define MSG_FLAT 136
+#define MSG_WARM 137
+#define BC_MSG_COUNT 138
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -269,6 +275,12 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "BoingCast is free. If you like it, you can support its author:",
     "Open in browser|Copy link|Close",
     "No browser could be started. The link is in the clipboard.",
+    "Sound...",
+    "BoingCast: Sound",
+    "Bass",
+    "Treble",
+    "Flat",
+    "Warm",
 };
 #endif
 

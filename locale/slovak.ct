@@ -527,3 +527,27 @@ MSG_DONATE_COPIED
 Prehliadač sa nedá spustiť. Odkaz je v schránke.
 ; No browser could be started. The link is in the clipboard.
 ;
+MSG_MENU_SOUND
+Zvuk...
+; Sound...
+;
+MSG_SOUND_TITLE
+BoingCast: Zvuk
+; BoingCast: Sound
+;
+MSG_BASS
+Basy
+; Bass
+;
+MSG_TREBLE
+Výšky
+; Treble
+;
+MSG_FLAT
+Neutrálny
+; Flat
+;
+MSG_WARM
+Teplý
+; Warm
+;

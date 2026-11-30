@@ -8,6 +8,7 @@
 #include <string.h>
 #include "bc_engine.h"
 #include "../audio/bc_wav.h"
+#include "../audio/bc_tone.h"
 #include "../core/bc_title.h"
 
 #define RING_FRAMES (1UL << 17)     /* about 3 s, power of two as the ring likes it */
@@ -28,6 +29,7 @@ struct bc_engine {
     bc_sender *s;
     void *smem;
     bc_ring ring;
+    bc_tone tone;
     uint32_t *ring_store;
     uint32_t chunk[4096];
     bc_engine_state state;
@@ -128,6 +130,8 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     bc_ring_init(&e->ring, e->ring_store, RING_FRAMES);
     e->ring.cushion = BC_RING_CUSHION;
     bc_sender_attach_ring(e->s, &e->ring);
+    bc_tone_init(&e->tone);
+    bc_sender_attach_tone(e->s, &e->tone);
     bc_host_publish_ring(h, &e->ring);      /* the AHI driver may feed it */
 #ifdef BC_AMIGA
     /* Fewer wake-ups, same rate: 2.5 packets per 20 ms tick on average. At
@@ -225,6 +229,8 @@ void bc_engine_set_volume(bc_engine *e, int pct)
     e->volume = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     bc_sender_set_volume(e->s, e->volume);
 }
+
+void bc_engine_set_tone(bc_engine *e, int bass, int treble) { bc_tone_set(&e->tone, bass, treble); }
 
 int bc_engine_volume(const bc_engine *e) { return e->volume < 0 ? 100 : e->volume; }
 
