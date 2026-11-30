@@ -60,6 +60,12 @@ uint32_t bc_ring_read(bc_ring *r, uint32_t *dst, uint32_t count)
     return count;
 }
 
+void bc_ring_skip(bc_ring *r, uint32_t count)
+{
+    uint32_t tail = r->tail, avail = r->head - tail;
+    r->tail = tail + (count < avail ? count : avail);
+}
+
 void bc_ring_rest(bc_ring *r)
 {
     r->primed = BC_FALSE;

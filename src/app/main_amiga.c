@@ -106,7 +106,7 @@ static void run_any(void)
 static int is_tooltype(const char *a)
 {
     static const char *const keys[] = { "CX_", "BUTTON=", "RECEIVER=", "LOCALUNIT=", "LOCALDELAY=",
-                                        "APPICON=", "DONOTWAIT", NULL };
+                                        "APPICON=", "TITLE=", "LOCALOFFSET=", "DONOTWAIT", NULL };
     int i, j;
     for (i = 0; keys[i]; i++) {
         for (j = 0; keys[i][j]; j++) {

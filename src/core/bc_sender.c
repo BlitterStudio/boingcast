@@ -1524,6 +1524,7 @@ static void handle_response(bc_sender *s, const char *method, int code,
         else fail(s, BC_ERR_PROTOCOL, "The device password was required at an unexpected step");
         return;
     }
+    if (code >= 200 && code < 300) s->digest_retried = BC_FALSE;    /* a later challenge gets its own try */
     if (code < 200 || code >= 300) {
         if (s->state == BC_ST_STREAMING && (strcmp(method, "RECORD") == 0 || strcmp(method, "FLUSH") == 0))
             return;
@@ -2124,7 +2125,15 @@ void bc_sender_tick(bc_sender *s)
             }
             break;
         case T_FEEDBACK: send_feedback(s); break;
-        case T_SYNC: send_sync(s, BC_FALSE); break;
+        case T_SYNC:
+            /* also here: an AirPlay 1 receiver that never answered the
+             * feedback probe has no feedback timer to notice it is gone */
+            if (s->state == BC_ST_STREAMING && s->timing_seen >= 2 && now - s->last_timing > TIMING_GONE_US) {
+                fail(s, BC_ERR_TIMEOUT, "The receiver stopped answering (switched off or asleep)");
+                break;
+            }
+            send_sync(s, BC_FALSE);
+            break;
         case T_PACER: on_pacer(s); break;
         }
         if (s->state == BC_ST_IDLE)

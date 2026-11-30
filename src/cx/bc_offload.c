@@ -51,7 +51,7 @@ BOOL bc_offload_run(void (*work)(void *), void (*done)(void *), void *arg)
     j->arg = arg;
     Forbid();                   /* the helper must not start before it has its job */
     p = CreateNewProcTags(NP_Entry, (ULONG)helper, NP_Name, (ULONG)"BoingCast helper",
-                          NP_StackSize, 8192, TAG_DONE);
+                          NP_StackSize, 32768, TAG_DONE);
     if (p) p->pr_Task.tc_UserData = j;
     Permit();
     if (!p) { FreeVec(j); return FALSE; }

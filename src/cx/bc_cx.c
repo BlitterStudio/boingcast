@@ -101,6 +101,7 @@ typedef struct cx {
     struct MsgPort *cxport, *rexx;
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
+    uint64_t volume_save_at;            /* the volume goes to disk once the slider rests */
     bc_bool pin_shown, bar_shown;       /* the code requester / the progress bar was opened */
     char status[160], last_error[200];
     uint64_t searched;                  /* when the last search began (us) */
@@ -404,7 +405,7 @@ static int search_now(cx *x)
 {
     char how[48];
     int n = bc_browse(x->h, NULL, x->rs, 16, how, sizeof how);
-    if (n < 0) { x->nrs = 0; return -1; }
+    if (n < 0) return -1;               /* the old list stays */
     strcpy(x->how, how);
     search_done(x, n);
     return 0;
@@ -462,7 +463,10 @@ static int do_list(cx *x)
 {
     size_t n = 0;
     int i;
-    if (x->srch) {
+    if (x->eng && bc_engine_state_of(x->eng) != BC_ENG_IDLE) {
+        /* something plays: a search would stop the stream for two seconds,
+         * so the list is the one we have */
+    } else if (x->srch) {
         while (bc_search_step(x->srch, 100)) ;
         search_finish(x);
     } else {
@@ -606,7 +610,7 @@ static int command(cx *x, char *line)
         return 0;
     }
     if (ieq(line, "PIN")) {
-        if (!x->eng || !*arg) return 10;
+        if (!x->eng || !*arg || bc_engine_state_of(x->eng) != BC_ENG_WAIT_PIN) return 10;
         bc_engine_submit_pin(x->eng, arg);
         return 0;
     }
@@ -688,7 +692,7 @@ static int command(cx *x, char *line)
         static const char *const sn[] = { "idle", "connecting", "pairing", "code", "streaming", "failed" };
         unsigned long pk = 0, rt = 0, ur = 0;
         int st = x->eng ? (int)bc_engine_state_of(x->eng) : 0;
-        char play[160], mstate[64];
+        char play[160], mstate[96];
         unsigned long md = 0, mr = 0, mu = 0;
         play[0] = 0;
         /* playing (with its drift counters), failed (and why), or off */
@@ -883,7 +887,9 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
 /* The switchboard: one GUI action at a time, then refresh the windows. */
 static void gui_action(cx *x, const bc_gui_action *a)
 {
-    x->paired_dirty = BC_TRUE;
+    /* a slider that moves comes here many times a second: nothing for it
+     * may touch the disk */
+    if (a->act != BC_ACT_VOLUME && a->act != BC_ACT_MIRROR_DELAY) x->paired_dirty = BC_TRUE;
     switch (a->act) {
     case BC_ACT_CONNECT:
         if (a->index >= 0 && a->index < x->nrs) {
@@ -894,6 +900,7 @@ static void gui_action(cx *x, const bc_gui_action *a)
     case BC_ACT_STOP:
     case BC_ACT_CANCEL_PAIRING:
         x->search_for[0] = 0;
+        x->pending_play[0] = 0;
         if (x->eng) bc_engine_stop(x->eng);
         engine_down(x);
         if (x->gui) bc_gui_pairing(x->gui, NULL, -1);
@@ -904,14 +911,10 @@ static void gui_action(cx *x, const bc_gui_action *a)
     case BC_ACT_VOLUME:
         x->volume = a->value;
         if (x->eng) bc_engine_set_volume(x->eng, a->value);
-        {
-            char v[8];
-            sprintf(v, "%d", a->value);
-            save_setting(x, "volume", v);
-        }
+        x->volume_save_at = bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx) + 700000UL;
         break;
     case BC_ACT_PIN:
-        if (x->eng) bc_engine_submit_pin(x->eng, a->text);
+        if (x->eng && bc_engine_state_of(x->eng) == BC_ENG_WAIT_PIN) bc_engine_submit_pin(x->eng, a->text);
         break;
     case BC_ACT_ADD_RECEIVER:
         if (a->text[0] && a->addr[0] && x->nman < MAX_MANUAL) {
@@ -1006,9 +1009,13 @@ static void show(cx *x)
     es.es_StructSize = sizeof es;
     es.es_Flags = 0;
     es.es_Title = (STRPTR)"BoingCast";
-    es.es_TextFormat = (STRPTR)text;
+    es.es_TextFormat = (STRPTR)"%s";    /* a receiver's name may hold a % */
     es.es_GadgetFormat = (STRPTR)(x->eng ? "OK|Stop" : "OK");
-    b = EasyRequestArgs(NULL, &es, NULL, NULL);
+    {
+        ULONG args[1];
+        args[0] = (ULONG)text;
+        b = EasyRequestArgs(NULL, &es, NULL, args);
+    }
     if (b == 0 && x->eng) {
         bc_engine_stop(x->eng);
         engine_down(x);
@@ -1030,7 +1037,10 @@ static void handle_cx(cx *x)
             switch (id) {
             case CXCMD_DISABLE: ActivateCxObj(x->broker, 0); x->enabled = BC_FALSE;
                 search_cancel(x);
-                if (x->eng) { bc_engine_stop(x->eng); engine_down(x); } break;
+                x->pending_play[0] = 0;
+                if (x->eng) { bc_engine_stop(x->eng); engine_down(x); }
+                gui_info(x);
+                break;
             case CXCMD_ENABLE: ActivateCxObj(x->broker, 1); x->enabled = BC_TRUE; break;
             case CXCMD_KILL: x->quit = BC_TRUE; break;
             case CXCMD_APPEAR: case CXCMD_UNIQUE: show(x); break;
@@ -1073,7 +1083,7 @@ int bc_cx_run(int argc, char **argv)
     bc_locale_open();
 
     x.cxport = CreateMsgPort();
-    if (!x.cxport) { rc = 20; goto out_args; }
+    if (!x.cxport) { rc = 20; goto out_ports; }
     nb.nb_Version = NB_VERSION;
     nb.nb_Name = (STRPTR)"BoingCast";
     nb.nb_Title = (STRPTR)"BoingCast";
@@ -1087,7 +1097,7 @@ int bc_cx_run(int argc, char **argv)
     if (!x.broker) {                    /* CBERR_DUP: already running, it was told (NOTIFY) */
         if (cxerr != CBERR_DUP && Output()) Printf((STRPTR)"BoingCast: commodity error %ld\n", cxerr);
         rc = cxerr == CBERR_DUP ? 5 : 20;
-        goto out_args;
+        goto out_ports;                 /* the port and the catalog go too */
     }
     hk = HotKey((STRPTR)popkey, x.cxport, EVT_POPKEY);
     if (hk) AttachCxObj(x.broker, hk);
@@ -1229,8 +1239,18 @@ int bc_cx_run(int argc, char **argv)
             strcpy(x.last_error, "the receiver shows a code: send PIN <code> over ARexx");
         }
         if (x.eng && bc_engine_state_of(x.eng) == BC_ENG_FAILED) {
+            x.pending_play[0] = 0;      /* not for some later connection */
             bc_engine_stop(x.eng);
             engine_down(&x);
+        } else if (x.eng && bc_engine_state_of(x.eng) == BC_ENG_IDLE) {
+            engine_down(&x);            /* the receiver ended it: no engine, no 20 ms polling */
+            gui_info(&x);
+        }
+        if (x.volume_save_at && bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx) >= x.volume_save_at) {
+            char v[8];
+            x.volume_save_at = 0;
+            sprintf(v, "%d", x.volume);
+            save_setting(&x, "volume", v);
         }
     }
     search_cancel(&x);

@@ -31,6 +31,8 @@ uint32_t bc_ring_read(bc_ring *r, uint32_t *dst, uint32_t count);
  * may be a little late without a gap each time. What a source leaves behind
  * when it stops short of the cushion still comes, a moment later. */
 uint32_t bc_ring_take(bc_ring *r, uint32_t *dst, uint32_t count);
+/* Consumer side: drop what is in the ring (up to count frames). */
+void bc_ring_skip(bc_ring *r, uint32_t count);
 void bc_ring_rest(bc_ring *r);   /* a new stream: the cushion counts again */
 /* 100 ms: more than an AHI pass plus the sender's 20 ms tick */
 #define BC_RING_CUSHION 4410UL

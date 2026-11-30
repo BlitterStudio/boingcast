@@ -74,10 +74,10 @@ void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n)
         c->jump -= (long)k;
         i = k;
     }
-    while (c->jump < 0) {                   /* earlier: skip (dst is scratch here) */
-        uint32_t k = (uint32_t)(-c->jump) < n ? (uint32_t)(-c->jump) : n;
-        k = bc_ring_read(&c->ring, dst, k);
-        if (!k) break;
+    if (c->jump < 0) {                      /* earlier: skip what is there, no copying */
+        uint32_t k = (uint32_t)(-c->jump), have0 = bc_ring_fill(&c->ring);
+        if (k > have0) k = have0;
+        bc_ring_skip(&c->ring, k);
         c->jump += (long)k;
     }
     if (i == n) return;

@@ -185,6 +185,7 @@ static void slave(void)
     struct timerequest *tr;
     struct EClockVal due;
     ULONG efreq, acc = 0;
+    int late = 0;                     /* passes in a row that ran behind */
     /* Start() hands the drv over in tc_UserData, set right after creation */
     while ((d = (drv *)FindTask(NULL)->tc_UserData) == NULL) Delay(1);
     tp = CreateMsgPort();
@@ -207,7 +208,6 @@ static void slave(void)
         struct AHIAudioCtrlDrv *ac = d->ac;
         ULONG samples, ticks, freq;
         struct EClockVal nowv;
-        uint64_t t, now;
 
         /* AHIsub_Disable: no pass until the matching Enable */
         while (d->disable_count > 0 && !d->quit) {
@@ -223,31 +223,46 @@ static void slave(void)
         if (ac->ahiac_BuffType == AHIST_S16S)        /* the only format we claim (no HiFi) */
             feed(d, samples);
 
-        /* next absolute deadline: samples / mix frequency later */
-        /* (the remainder is carried, so the driver does not run a little
-         * fast and slowly fill the ring; 32-bit maths for the usual sizes) */
+        /* next absolute deadline: samples / mix frequency later (the
+         * remainder is carried, so the driver does not run a little fast and
+         * slowly fill the ring; 32-bit maths for the usual sizes) */
         freq = ac->ahiac_MixFreq ? ac->ahiac_MixFreq : 44100;
         if (samples <= 4096 && efreq <= 1000000UL) {
             ULONG total = samples * efreq + acc;
             ticks = total / freq;
             acc = total % freq;
         } else {
-            uint64_t total = (uint64_t)samples * efreq + acc;
-            ticks = (ULONG)(total / freq);
-            acc = (ULONG)(total % freq);
+            ticks = (samples / freq) * efreq + ((samples % freq) * (efreq / 64) / freq) * 64;
+            acc = 0;
         }
-        t = ((uint64_t)due.ev_hi << 32 | due.ev_lo) + ticks;
-        /* after a stall the deadline lies in the past: start again from now
-         * instead of mixing the backlog in one burst */
-        ReadEClock(&nowv);
-        now = (uint64_t)nowv.ev_hi << 32 | nowv.ev_lo;
-        if (t + 2UL * ticks < now) { t = now; acc = 0; }
-        due.ev_hi = (ULONG)(t >> 32);
-        due.ev_lo = (ULONG)t;
+        if (!ticks) ticks = efreq / 50;
+        {   /* the E-clock is 64 bits in two longs: add and compare by hand */
+            ULONG lo = due.ev_lo + ticks, dh, dl;
+            if (lo < due.ev_lo) due.ev_hi++;
+            due.ev_lo = lo;
+            ReadEClock(&nowv);
+            dl = nowv.ev_lo - due.ev_lo;                    /* now - due */
+            dh = nowv.ev_hi - due.ev_hi - (nowv.ev_lo < due.ev_lo ? 1 : 0);
+            /* dh all ones: the deadline lies ahead, the usual case. Else it is
+             * past: up to two periods late the next pass follows at once and
+             * catches up; beyond that (a stall, or a machine that cannot mix
+             * in real time) start again one period from now. This process
+             * runs at priority 10, so it must never loop without sleeping. */
+            if (dh != 0xFFFFFFFFUL) {
+                if (dh || dl > 2 * ticks || ++late > 4) {
+                    due = nowv;
+                    lo = due.ev_lo + ticks;
+                    if (lo < due.ev_lo) due.ev_hi++;
+                    due.ev_lo = lo;
+                    acc = 0;
+                    late = 0;
+                }
+            } else late = 0;
+        }
         tr->tr_node.io_Command = TR_ADDREQUEST;
         tr->tr_time.tv_secs = due.ev_hi;            /* UNIT_WAITECLOCK: E-clock value */
         tr->tr_time.tv_micro = due.ev_lo;
-        DoIO((struct IORequest *)tr);
+        if (DoIO((struct IORequest *)tr)) Delay(1);     /* never a loop without a pause */
     }
     unclaim();
     CloseDevice((struct IORequest *)tr);
@@ -316,13 +331,11 @@ void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
     struct Process *p;
     BOOL wake = FALSE;
     if (!d) return;
-    Disable();
+    Disable();                        /* the slave cannot end between the look and the signal */
     if (d->disable_count > 0 && --d->disable_count == 0) wake = TRUE;
+    p = d->slave;
+    if (wake && p && d->enable_sig >= 0) Signal(&p->pr_Task, 1UL << d->enable_sig);
     Enable();
-    if (wake) {
-        p = d->slave;
-        if (p && d->enable_sig >= 0) Signal(&p->pr_Task, 1UL << d->enable_sig);
-    }
 }
 
 /* AHIsub_Start: playback only. Allocate the mix buffer, launch the slave
@@ -377,6 +390,10 @@ static void Stop(__reg("d0") ULONG flags, __reg("a2") struct AHIAudioCtrlDrv *ac
     (void)base;
     if (!d || !(flags & AHISF_PLAY) || !d->slave)
         return;
+    if (FindTask(NULL) == &d->slave->pr_Task) {     /* from a hook: it cannot wait for itself */
+        d->quit = TRUE;
+        return;
+    }
     d->master = FindTask(NULL);
     d->master_sig = AllocSignal(-1);
     d->quit = TRUE;

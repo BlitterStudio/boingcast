@@ -191,7 +191,8 @@ struct bc_gui {
     char unit_names[6][48];
     bc_bool has_amigus;         /* the settings offer "AmiGUS, direct" */
     const char *unit_labels[7], *timing_labels[3], *kind_labels[6];
-    char status[160], pin_for[64], pair_text[120], pin_hint[2][100];
+    char status[200], pin_for[64], pair_text[160], pin_hint[2][100];
+    int n_lines;                    /* lines on the About page shown */
     WORD pin_hw, pin_hh;
     int pair_pct, mute_from;
     bc_gui_action pending;
@@ -262,6 +263,10 @@ static struct Window *open_win(bc_gui *g, win *x, WORD left, WORD top, WORD iw, 
         TAG_DONE);
     if (x->w)
         GT_RefreshWindow(x->w, NULL);
+    else if (x->glist) {                /* no window: its gadgets go too */
+        FreeGadgets(x->glist);
+        x->glist = NULL;
+    }
     return x->w;
 }
 
@@ -457,7 +462,8 @@ static void name_text(const bc_mdns_receiver *r, char *out, size_t cap)
         static const char cast[] = " (Cast)";
         sprintf(tag, " (%s)", r->model);
         tl = strlen(tag);
-        if (l > tl && !strcmp(r->name + l - tl, tag)) l -= tl;
+        /* two receivers of one name: the tag is what tells them apart */
+        if (l > tl && !strcmp(r->name + l - tl, tag)) dev = NULL;
         else if (r->auth == BC_AUTH_CAST && l > sizeof cast - 1 && !strcmp(r->name + l - (sizeof cast - 1), cast))
             l -= sizeof cast - 1;
         else if (contains(r->name, dev)) dev = NULL;    /* the name says it already */
@@ -1022,7 +1028,7 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    char text[160], *nl, *q;
+    char text[200], *nl, *q;
     WORD w, top, tw, fw, bw, gw;
     int gh = 3 * g->fh;
     close_win(&g->pin);
@@ -1235,7 +1241,9 @@ static void unit_labels_fill(bc_gui *g)
     int u;
     for (u = 0; u < 4; u++) {
         char name[40];
-        sprintf(g->unit_names[u + 1], bc_str(MSG_SET_UNIT), (long)u);
+        sprintf(g->unit_names[u + 1], "%.16s", "");
+        sprintf(name, bc_str(MSG_SET_UNIT), (long)u);     /* at most 48 by the catalog */
+        strncat(g->unit_names[u + 1], name, 16);
         strcpy(name, ahi_names[u]);
         if (name[0]) {                      /* "AmiGUS: Fast 16 bit stereo" is enough */
             char *cut = strstr(name, " - ");
@@ -1651,6 +1659,7 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "  ABOUT [1-4], HELP [page], QUIT");
         break;
     }
+    g->n_lines = n;
 }
 
 /* Text to the clipboard (unit 0) as IFF FTXT: FORM header and a CHRS chunk,
@@ -1695,7 +1704,7 @@ static void copy_about(bc_gui *g)
     for (page = 0; page < 4; page++) {
         g->about_page = page;
         about_lines(g);
-        for (i = 0; i < ABOUT_LINES && g->line_nodes[i].ln_Succ; i++) {
+        for (i = 0; i < g->n_lines; i++) {
             size_t l = strlen(g->line_text[i]);
             if (n + l + 2 >= sizeof text) break;
             memcpy(text + n, g->line_text[i], l);
@@ -1819,7 +1828,7 @@ static void open_about(bc_gui *g)
         int j;
         g->about_page = page;
         about_lines(g);
-        for (j = 0; j < ABOUT_LINES && g->line_nodes[j].ln_Succ; j++) {
+        for (j = 0; j < g->n_lines; j++) {
             WORD lw = (WORD)(tlen(g, g->line_text[j]) + 40);
             if (lw > w) w = lw;
         }
@@ -2184,7 +2193,9 @@ void bc_gui_update(bc_gui *g, const bc_gui_info *info)
     for (i = 0; i < info->count && i < MAX_ITEMS; i++) {    /* names and addresses, cheaply */
         const char *c = info->list[i].name;
         hash = hash * 31 + info->list[i].ip;
+        hash = hash * 31 + (ULONG)info->list[i].auth * 2 + (info->list[i].airplay2 ? 1 : 0);
         while (*c) hash = hash * 31 + (UBYTE)*c++;
+        for (c = info->list[i].model; *c; c++) hash = hash * 31 + (UBYTE)*c;
     }
     list_changed = old.count != info->count || old.active != info->active || hash != g->list_hash ||
                    memcmp(old.paired, info->paired, sizeof old.paired) != 0 || old.state != info->state;

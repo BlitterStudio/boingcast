@@ -510,8 +510,7 @@ void bc_cast_stop(bc_cast *c)
 {
     if (c->state == C_IDLE) return;
     teardown(c);
-    logm(c, BC_LOG_INFO, "session stopped", NULL);
-    if (c->ev->closed) c->ev->closed(c->ev->ctx);
+    logm(c, BC_LOG_INFO, "session stopped", NULL);    /* no event: the owner asked for it */
 }
 
 void bc_cast_set_volume(bc_cast *c, int pct)

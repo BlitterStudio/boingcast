@@ -59,6 +59,10 @@ static void set_state(bc_engine *e, bc_engine_state st)
 static void ev_launched(void *c, bc_bool ok)
 {
     bc_engine *e = (bc_engine *)c;
+    /* what an AHI program played while we connected is old news: without
+     * this the whole session would run that much late, and a ring left full
+     * drops frames on every late pass */
+    if (ok) { bc_ring_skip(&e->ring, 0xFFFFFFFFUL); bc_ring_rest(&e->ring); }
     e->launched = ok;
     set_state(e, ok ? BC_ENG_STREAMING : BC_ENG_FAILED);
 }

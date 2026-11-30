@@ -366,30 +366,37 @@ static void env_free(void *c, void *p) { (void)c; if (p) FreeVec(p); }
 
 /* ---- host ---- */
 
-/* No /dev/urandom on a 68k box, so we scrape what there is: the last run's
- * stored seed, the DateStamp and the E-clock's jitter across tiny delays. */
+/* No /dev/urandom on a 68k box, so we scrape what there is into a pool and
+ * hash it: the last run's stored seed, the date, where this task and its
+ * stack live, how much memory is free, how often exec has switched tasks,
+ * and the E-clock read across task switches. */
 void bc_host_entropy(bc_host *h, uint8_t *out, size_t len)
 {
-    struct EClockVal ev;
-    struct DateStamp ds;
-    size_t i;
-    uint8_t mix[64];
-    long n;
-    (void)h;
-    n = env_store_get(h, "seed", mix, 32);   /* last run's seed, if any */
-    if (n < 0) n = 0;
-    DateStamp(&ds);
-    memcpy(mix + n, &ds, sizeof ds);
-    for (i = 0; i < len; i++) {
-        int j;
-        uint8_t acc = 0;
-        for (j = 0; j < 8; j++) {            /* E-clock jitter across tiny delays */
-            ReadEClock(&ev);
-            acc = (uint8_t)((acc << 1) ^ (ev.ev_lo & 0xFF) ^ (ev.ev_lo >> 8));
-            ReadEClock(&ev);
+    struct { uint8_t seed[32]; struct DateStamp ds; APTR task, sp; ULONG chip, fast, idle, disp;
+             struct EClockVal ev[24]; ULONG round; } pool;
+    uint8_t d[64];
+    size_t i, k;
+    memset(&pool, 0, sizeof pool);
+    env_store_get(h, "seed", pool.seed, sizeof pool.seed);   /* last run's seed, if any */
+    DateStamp(&pool.ds);
+    pool.task = FindTask(NULL);
+    pool.sp = &pool;
+    pool.chip = AvailMem(MEMF_CHIP);
+    pool.fast = AvailMem(MEMF_FAST);
+    for (i = 0; i < len; i += sizeof d) {
+        for (k = 0; k < 24; k++) {
+            ReadEClock(&pool.ev[k]);
+            if (k % 8 == 7) Delay(1);       /* other tasks run: their timing is not ours to know */
         }
-        out[i] = (uint8_t)(acc ^ mix[i % (n + sizeof ds)]);
+        pool.idle = SysBase->IdleCount;
+        pool.disp = SysBase->DispCount;
+        pool.round++;
+        bc_sha512((const uint8_t *)&pool, sizeof pool, d);
+        memcpy(out + i, d, len - i < sizeof d ? len - i : sizeof d);
+        memcpy(pool.seed, d + 32, 32);      /* the next round builds on this one */
     }
+    bc_wipe(&pool, sizeof pool);
+    bc_wipe(d, sizeof d);
 }
 
 /* Boot sequence: TCP queues, bsdsocket.library V4+, timer.device on the
@@ -628,6 +635,7 @@ int bc_host_poll(bc_host *h, long timeout_us)
         if ((LONG)h->search->fd > maxfd) maxfd = (LONG)h->search->fd;
     }
     if (timeout_us < 0) timeout_us = 100000;
+    if (maxfd < 0 && timeout_us < 1000) timeout_us = 1000;   /* our own timer: no spinning on tiny waits */
     tv.tv_secs = (ULONG)(timeout_us / 1000000);
     tv.tv_micro = (ULONG)(timeout_us % 1000000);
     if (maxfd < 0) {
