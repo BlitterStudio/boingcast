@@ -101,6 +101,7 @@ typedef struct cx {
     struct MsgPort *cxport, *rexx;
     CxObj *broker;
     bc_bool enabled, quit, want_pin;
+    bc_bool pin_shown, bar_shown;       /* the code requester / the progress bar was opened */
     char status[160], last_error[200];
     uint64_t searched;                  /* when the last search began (us) */
     bc_search *srch;                    /* a search in steps, or NULL */
@@ -138,13 +139,13 @@ static int error_msg(bc_error e)
 static void on_pin(void *c)
 {
     cx *x = (cx *)c;
-    if (x->gui) bc_gui_ask_pin(x->gui, x->connected);
+    if (x->gui) { bc_gui_ask_pin(x->gui, x->connected); x->pin_shown = BC_TRUE; }
     else x->want_pin = BC_TRUE;
 }
 static void on_progress(void *c, int pct)
 {
     cx *x = (cx *)c;
-    if (x->gui) bc_gui_pairing(x->gui, x->connected, pct);
+    if (x->gui) { bc_gui_pairing(x->gui, x->connected, pct); x->bar_shown = BC_TRUE; }
 }
 static void on_failed(void *c, bc_error e, const char *d)
 {
@@ -1192,8 +1193,19 @@ int bc_cx_run(int argc, char **argv)
         }
         search_poll(&x);
         if (bc_hippo_poll(bc_host_env(x.h)->now_us(bc_host_env(x.h)->ctx))) title_update(&x);
+        {   /* both close when their moment is over, whoever ended it: the
+             * code may come, or the session end, over ARexx */
+            bc_engine_state st = x.eng ? bc_engine_state_of(x.eng) : BC_ENG_IDLE;
+            if (x.pin_shown && st != BC_ENG_WAIT_PIN) {
+                x.pin_shown = BC_FALSE;
+                bc_gui_close_pin(x.gui);
+            }
+            if (x.bar_shown && (st == BC_ENG_IDLE || st == BC_ENG_STREAMING || st == BC_ENG_FAILED)) {
+                x.bar_shown = BC_FALSE;
+                bc_gui_pairing(x.gui, NULL, -1);
+            }
+        }
         if (x.gui && x.eng && bc_engine_state_of(x.eng) != x.shown) {
-            if (bc_engine_state_of(x.eng) == BC_ENG_STREAMING) bc_gui_pairing(x.gui, NULL, -1);
             x.paired_dirty = BC_TRUE;   /* a new pairing may have been stored */
             gui_info(&x);
         }

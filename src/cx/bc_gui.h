@@ -95,6 +95,7 @@ void bc_gui_set_button(bc_gui *g, bc_bool on);
  * file dropped on it plays (BC_ACT_PLAY). */
 void bc_gui_appicon(bc_gui *g, bc_bool on);
 void bc_gui_ask_pin(bc_gui *g, const char *receiver);
+void bc_gui_close_pin(bc_gui *g);
 void bc_gui_pairing(bc_gui *g, const char *receiver, int percent);   /* percent < 0 closes */
 void bc_gui_error(bc_gui *g, int msg_id, const char *detail);
 /* An error after which connecting again may help: Retry | OK. */

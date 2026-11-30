@@ -1046,6 +1046,8 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
     }
 }
 
+void bc_gui_close_pin(bc_gui *g) { close_win(&g->pin); }
+
 /* Four digits typed: the code is complete. */
 static bc_bool pin_complete(bc_gui *g)
 {
