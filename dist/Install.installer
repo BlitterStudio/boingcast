@@ -51,7 +51,7 @@
                    (help @askbool-help) (default (if (= #old "SYS:Tools/Commodities") 0 1)))
           "SYS:WBStartup" "SYS:Tools/Commodities"))
     ; one that runs ends before its file is replaced
-    (if (<> #old "") (run "Run >NIL: rx \"address BOINGCAST QUIT\""))
+    (if (<> #old "") (run "SYS:Rexxc/rx >NIL: \"address BOINGCAST QUIT\""))
     ; a copy in the other place would start the old version
     (if (= #dir "SYS:WBStartup") (set #other "SYS:Tools/Commodities") (set #other "SYS:WBStartup"))
     (if (exists (tackon #other "BoingCast"))
@@ -69,7 +69,8 @@
                (source "BoingCast") (dest #dir))
     (P_ICON "BoingCast" #dir)
     (copyfiles (source "BoingCast.guide") (dest "HELP:"))
-    (P_ICON "BoingCast.guide" "HELP:")
+    ; the manual's icon holds no settings: always the new one
+    (copyfiles (source "BoingCast.guide.info") (dest "HELP:") (nogauge))
     ; a guide next to the program is the one that opens first: an old copy
     ; there would hide the new one
     (if (exists (tackon #dir "BoingCast.guide"))
@@ -92,11 +93,16 @@
                (source "Catalogs") (dest "LOCALE:Catalogs") (all))
     (makedir "ENVARC:BoingCast")
     (set @default-dest #dir)
+    (if (<> #old "")
+        (message (cat "The new " #app " is in " #dir ".\n\nIf the old one is still running (the ball in the "
+                      "title bar), quit it now (menu Project, Quit) and stop programs that play through "
+                      "the BoingCast audio mode. Then restart the Amiga: only then the new sound driver "
+                      "and the new translations are in use.")))
     (exit (cat #app " is installed. Start it from " #dir ". "
                     "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\".") (quiet))
   )
   (
-    (run "Run >NIL: rx \"address BOINGCAST QUIT\"")
+    (run "SYS:Rexxc/rx >NIL: \"address BOINGCAST QUIT\"")
     (delete "SYS:WBStartup/BoingCast")
     (delete "SYS:WBStartup/BoingCast.info")
     (delete "SYS:Tools/Commodities/BoingCast")
