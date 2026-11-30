@@ -16,10 +16,8 @@ Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
   <img src="https://img.shields.io/badge/license-Apache--2.0-3da639" alt="Apache-2.0">
 </p>
 
-BoingCast is a commodity. It lives in the Workbench: a small ball sits in
-the screen's title bar and shows at a glance whether it is ready,
-connecting or streaming. Click it, pick a receiver, and whatever an AHI
-program plays comes out of that receiver.
+BoingCast is a commodity with a small ball in the Workbench title bar. Click
+it and pick a receiver: what an AHI program plays comes out of that receiver.
 
 <p align="center">
   <img src=".github/assets/shot-hippoplayer.png" width="749" alt="HippoPlayer plays a module through the BoingCast AHI mode; the BoingCast window next to it streams to an Apple TV">
@@ -28,12 +26,11 @@ program plays comes out of that receiver.
 
 ## What you can do with it
 
-- **Amiga music in the living room.** HippoPlayer, Eagleplayer, a tracker
-  or a demo plays through the hi-fi on the Apple TV or a HomePod, lossless.
+- **Amiga music in another room.** HippoPlayer, Eagleplayer, a tracker or
+  any other AHI program plays on an Apple TV, a HomePod or a Mac.
 - **Amiga sound in your AirPods.** Pair your AirPods with the Apple TV
-  (on the Apple TV: Settings, Remotes and Devices, Bluetooth). Then send
-  BoingCast to the Apple TV, and the Amiga plays in your ears while you sit
-  at the machine, without a cable and without waking anyone.
+  (on the Apple TV: Settings, Remotes and Devices, Bluetooth), then send
+  BoingCast to the Apple TV.
 
   <img src=".github/assets/usecase-airpods.png" width="800" alt="Amiga, BoingCast, AirPlay 2 to the Apple TV, Bluetooth to the AirPods">
 - **Amiga sound on the TV.** A Chromecast, or a Google TV / Android TV
@@ -62,14 +59,6 @@ program plays comes out of that receiver.
 - **Any AHI program, unchanged.** BoingCast adds the audio mode "BoingCast:
   44.1 kHz 16 bit stereo" (and a 22 kHz one for slow machines). Point a
   player, a tracker or AHI's music unit at it.
-- **A real Workbench window.** Resizable, with a two-column receiver list
-  (name and kind, paired or not), Connect, Disconnect, Search, Add, the
-  volume and a status line. Everything is also in the menus, with Amiga-key
-  shortcuts.
-- **Settings without tooltypes.** Connect to the last receiver at start,
-  the title-bar button, the Workbench icon, the hotkey, the sound card for
-  mirror mode (listed by name, or the AmiGUS directly), its timing and fine
-  tuning, Save / Use / Cancel.
 - **Finds receivers by itself** over mDNS: AirPlay and Google Cast. The
   window searches when it opens and once a minute while it is open and
   idle; *Search* looks at once. On TCP/IP
@@ -87,8 +76,7 @@ program plays comes out of that receiver.
   went to sleep, and offers to connect again.
 - **Lossless.** ALAC at 44.1 kHz, 16 bit, stereo, encrypted as AirPlay 2
   requires.
-- **Plain Workbench look.** GadTools with the screen's font and pens; no
-  MUI needed.
+- **No MUI.** GadTools only.
 - **Fifteen languages** (the translations are drafts, corrections are
   welcome): English, Deutsch, Polski, Français, Español,
   Italiano, Suomi, Svenska, Dansk, Čeština, Slovenčina, Magyar, Русский,
@@ -227,7 +215,7 @@ BoingCast "Living Room" Music:demo.wav
 
 ## How it works
 
-AirPlay 2 realtime audio follows a fixed recipe:
+AirPlay 2 realtime audio consists of:
 
 - HomeKit pairing (SRP-6a 3072 bit, X25519, Ed25519),
 - an encrypted RTSP control channel and an event channel that keeps the
@@ -235,11 +223,9 @@ AirPlay 2 realtime audio follows a fixed recipe:
 - ALAC packets of 352 frames, about 125 a second, each sealed with
   ChaCha20-Poly1305.
 
-BoingCast carries this recipe in C99 to the Amiga. It is a port of
-[airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp),
-the author's own AirPlay 2 sender, tested against real Apple TV 4K, HomePod
-and macOS receivers. The
-loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305,
+BoingCast is a C99 port of
+[airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp).
+The loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305,
 the field arithmetic of X25519 and Ed25519, and the big-number
 multiplication of SRP, with a separate path for the 68060, which has no 64-bit
 multiply. Every assembler routine has a C twin checked against the same test
@@ -247,7 +233,7 @@ vectors. On a PowerPC card under WarpOS, the same C code, built with a
 PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 `make test-ppc` runs that block under qemu-ppc against the C reference.
 
-Google Cast takes another road. BoingCast talks CASTV2 to the receiver over
+For Google Cast, BoingCast talks CASTV2 to the receiver over
 TLS, starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.

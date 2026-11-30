@@ -43,7 +43,7 @@ In every BoingCast window, the @{b}Help@{ub} key opens the page about that windo
 @endnode
 
 @node Intro "Introduction"
-BoingCast is a commodity. It puts a small button with a checkered ball into the Workbench screen's title bar. Click it, pick a receiver (Apple TV, HomePod, a Mac, an AirPlay 2 speaker, a Chromecast or a Google TV), and everything an AHI program plays to the audio mode "BoingCast: 44.1 kHz 16 bit stereo" comes out of that receiver.
+BoingCast is a commodity. It puts a small button with a checkered ball into the Workbench screen's title bar. Click it and pick a receiver (Apple TV, HomePod, a Mac, an AirPlay 2 speaker, a Chromecast or a Google TV): what an AHI program plays to the audio mode "BoingCast: 44.1 kHz 16 bit stereo" comes out of that receiver.
 
 The rings next to the ball show the state: one lit ring when ready, two while connecting or pairing, three while streaming, a cross after an error.
 
@@ -89,9 +89,7 @@ The slider sets the receiver's volume. "Disconnect" ends the stream.
 @node Window "Main window"
 Open it with the ball in the title bar, the hotkey (ctrl alt b), "BoingCast..." in the Workbench Tools menu, or a double-click on the Workbench icon.
 
-@{b}List:@{ub} the receivers found, with their kind to the right (Apple TV, HomePod, Mac, AirPlay 2, AirPlay 1, Google Cast, Chromecast; "paired" when a code is stored, "added by hand" for your own entries). Click to select, double-click to connect. Return connects to the selected one. The receiver in use is marked.
-
-@{b}Connect / Disconnect:@{ub} start and end the stream.
+@{b}List:@{ub} the receivers found, with the device in brackets behind the name. The right column shows the standard: AirPlay 2, AirPlay 1 or Google Cast ("paired" when a code is stored, "added by hand" for your own entries). Click to select, double-click to connect. Return connects to the selected one. The receiver in use is marked.
 
 @{b}Search:@{ub} looks for receivers again (two seconds). BoingCast also searches by itself when the window opens and then once a minute while it stays open, as long as nothing is playing.
 
@@ -102,8 +100,6 @@ Open it with the ball in the title bar, the hotkey (ctrl alt b), "BoingCast..." 
 @{b}Also play here:@{ub} @{"mirror mode" link Mirror}; only shown when a sound card is chosen in the @{"settings" link Settings}.
 
 @{b}Status line:@{ub} what is going on: Ready, Searching, Connecting, Pairing, Streaming to ..., or the last error.
-
-@{b}Size:@{ub} drag the size gadget to make the window larger; the list grows with it and long names end in "...". "Remember window" in the Settings menu keeps its place and size.
 
 @{b}Keys:@{ub} Esc closes the window (the stream goes on), Help opens this page, and the @{"menus" link Menus} have shortcuts.
 @endnode
@@ -214,7 +210,7 @@ BoingCast streams what a program plays through AHI to the BoingCast audio mode.
 @endnode
 
 @node Cast "Google Cast"
-Besides AirPlay, BoingCast plays to Google Cast receivers: a Chromecast, a Google TV or an Android TV with Chromecast built in. They appear in the list as "Google Cast" or "Chromecast". When a device offers both AirPlay and Google Cast under one name, the Cast entry gets "(Cast)" after the name.
+Besides AirPlay, BoingCast plays to Google Cast receivers: a Chromecast, a Google TV or an Android TV with Chromecast built in. They appear in the list as "Google Cast". When a device offers both AirPlay and Google Cast under one name, the ARexx command LIST adds "(Cast)" to the Cast entry, so that CONNECT can tell them apart.
 
 There is nothing to pair. Double-click the receiver; it starts Google's media player, which shows the BoingCast picture and "Amiga is playing" while the sound runs.
 

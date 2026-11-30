@@ -435,25 +435,51 @@ static int contains(const char *s, const char *p)
     return 0;
 }
 
-/* what kind of device: from the model mDNS reports, else the protocol;
- * ", paired" appended when a pairing is stored */
+/* the device behind a receiver, from the model mDNS reports; NULL when it
+ * says nothing worth showing */
+static const char *device_text(const bc_mdns_receiver *r)
+{
+    if (!strcmp(r->model, "manual") || !strcmp(r->model, "address")) return NULL;
+    if (contains(r->model, "AppleTV")) return bc_str(MSG_KIND_APPLETV);
+    if (contains(r->model, "AudioAccessory") || contains(r->model, "HomePod")) return bc_str(MSG_KIND_HOMEPOD);
+    if (lower_starts(r->model, "mac") || lower_starts(r->model, "imac")) return bc_str(MSG_KIND_MAC);
+    return r->model[0] ? r->model : NULL;
+}
+
+/* the left column: the name and, in brackets, the device. A tag that only
+ * keeps two receivers of one name apart gives way to the device. */
+static void name_text(const bc_mdns_receiver *r, char *out, size_t cap)
+{
+    const char *dev = device_text(r);
+    char tag[BC_MDNS_LABEL_MAX + 4];
+    size_t l = strlen(r->name), tl;
+    if (dev) {
+        static const char cast[] = " (Cast)";
+        sprintf(tag, " (%s)", r->model);
+        tl = strlen(tag);
+        if (l > tl && !strcmp(r->name + l - tl, tag)) l -= tl;
+        else if (r->auth == BC_AUTH_CAST && l > sizeof cast - 1 && !strcmp(r->name + l - (sizeof cast - 1), cast))
+            l -= sizeof cast - 1;
+        else if (contains(r->name, dev)) dev = NULL;    /* the name says it already */
+    }
+    if (dev) sprintf(out, "%.*s (%.*s)", (int)(l < cap / 2 ? l : cap / 2), r->name, (int)(cap / 2 - 5), dev);
+    else {
+        strncpy(out, r->name, cap - 1);
+        out[cap - 1] = 0;
+    }
+}
+
+/* the right column: the standard, then what is special about the entry */
 static void kind_text(bc_gui *g, int i, char *out)
 {
     const bc_mdns_receiver *r = &g->info.list[i];
-    const char *k;
-    if (!strcmp(r->model, "manual") || !strcmp(r->model, "address")) k = bc_str(MSG_KIND_FIXED);
-    else if (r->auth == BC_AUTH_CAST)   /* "Google TV Streamer", "Chromecast", an Android TV's model */
-        k = contains(r->model, "Chromecast") ? "Chromecast" : "Google Cast";
-    else if (contains(r->model, "AppleTV")) k = bc_str(MSG_KIND_APPLETV);
-    else if (contains(r->model, "AudioAccessory") || contains(r->model, "HomePod")) k = bc_str(MSG_KIND_HOMEPOD);
-    else if (lower_starts(r->model, "mac") || lower_starts(r->model, "imac")) k = bc_str(MSG_KIND_MAC);
-    else if (r->auth == BC_AUTH_PASSWORD) k = bc_str(MSG_KIND_PASSWORD);
-    else if (r->auth == BC_AUTH_LEGACY) k = bc_str(MSG_KIND_UNSUPPORTED);
-    else k = r->airplay2 ? bc_str(MSG_KIND_AP2) : bc_str(MSG_KIND_AP1);
-    if (i < MAX_ITEMS && g->info.paired[i])
-        sprintf(out, "%.30s, %.20s", k, bc_str(MSG_KIND_PAIRED));
-    else
-        sprintf(out, "%.40s", k);
+    const char *k = r->auth == BC_AUTH_CAST ? "Google Cast" : r->auth == BC_AUTH_LEGACY ? bc_str(MSG_KIND_UNSUPPORTED) :
+                    r->airplay2 && r->auth != BC_AUTH_PASSWORD ? bc_str(MSG_KIND_AP2) : bc_str(MSG_KIND_AP1);
+    const char *e = i < MAX_ITEMS && g->info.paired[i] ? bc_str(MSG_KIND_PAIRED) :
+                    !strcmp(r->model, "manual") || !strcmp(r->model, "address") ? bc_str(MSG_KIND_FIXED) :
+                    r->auth == BC_AUTH_PASSWORD ? bc_str(MSG_KIND_PASSWORD) : NULL;
+    if (e) sprintf(out, "%.30s, %.20s", k, e);
+    else sprintf(out, "%.40s", k);
 }
 
 /* the list's nodes from the info, the selection found again by name; with
@@ -465,12 +491,11 @@ static void build_items(bc_gui *g)
     g->n_items = 0;                     /* the hook draws nothing while this is rebuilt */
     g->sel = -1;
     for (i = 0; i < n; i++) {
-        strncpy(g->labels[i], g->info.list[i].name, sizeof g->labels[i] - 1);
-        g->labels[i][sizeof g->labels[i] - 1] = 0;
+        name_text(&g->info.list[i], g->labels[i], sizeof g->labels[i]);
         kind_text(g, i, g->kinds[i]);
         g->nodes[i].ln_Name = g->labels[i];
         AddTail(&g->items, &g->nodes[i]);
-        if (g->sel_name[0] && !strcmp(g->labels[i], g->sel_name)) g->sel = i;
+        if (g->sel_name[0] && !strcmp(g->info.list[i].name, g->sel_name)) g->sel = i;
     }
     g->active_item = g->info.active;
     g->n_items = n;
@@ -2329,7 +2354,7 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
                     got = 1;
                 } else if ((int)code != g->sel) {
                     g->sel = code;
-                    strcpy(g->sel_name, g->labels[code]);
+                    strncpy(g->sel_name, g->info.list[code].name, sizeof g->sel_name - 1);
                     update_buttons(g);
                     update_menus(g);
                 }
