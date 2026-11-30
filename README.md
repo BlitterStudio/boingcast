@@ -10,9 +10,9 @@ Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.0.0-ff6600" alt="version 1.0.0">
   <img src="https://img.shields.io/badge/AmigaOS-3.0%2B-ff6600" alt="AmigaOS 3.0+">
-  <img src="https://img.shields.io/badge/CPU-68020%2B-555555" alt="68020+">
+  <img src="https://img.shields.io/badge/CPU-68020%2B-ff6600" alt="68020+">
   <img src="https://img.shields.io/badge/audio-AHI-3366aa" alt="AHI">
-  <img src="https://img.shields.io/badge/codec-ALAC%20lossless-8a2be2" alt="ALAC lossless">
+  <img src="https://img.shields.io/badge/streams%20to-AirPlay%202%20%7C%20Google%20Cast-3366aa" alt="streams to AirPlay 2 and Google Cast">
   <img src="https://img.shields.io/badge/license-Apache--2.0-3da639" alt="Apache-2.0">
 </p>
 
@@ -88,7 +88,7 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
 | | |
 |---|---|
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
-| CPU | 68020 or better; AirPlay 2 needs a fast one, because every packet is encrypted and HomePod and Mac need a large calculation at each connection. An Apple TV needs that once, when it pairs. On an A1200 with PiStorm32 Lite (Emu68), BoingCast took about 4 % of the CPU while it played a WAV file to an Apple TV, and the driver of the Pi's WiFi about 28 %. A 14 MHz 68020 is too slow for an AirPlay 2 stream. There are no measurements on a real 68030, 68040 or 68060 |
+| CPU | 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm. Recommended for Google Cast and AirPlay 1: 68030 at 25 MHz or faster |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
@@ -105,11 +105,18 @@ Google TV.
 
 ### Slower Amigas
 
-AirPlay 1 receivers (for example shairport-sync on a small Linux box, or
-older AirPlay speakers) need no pairing calculation, and Google Cast needs
-no pairing: one X25519 key exchange for its TLS control channel, and the
-sound itself goes out unencrypted over HTTP, without ALAC packing. On a
-68020 or 68030, use Google Cast or AirPlay 1. BoingCast recognises the kind of each receiver by itself.
+AirPlay 2 encrypts every packet, and HomePod and Mac need a large
+calculation at each connection (an Apple TV only when it pairs). On a 68030,
+use Google Cast or AirPlay 1: neither encrypts the sound. Google Cast needs
+one key exchange per connection, AirPlay 1 none.
+
+AirPlay 1 works with shairport-sync (for example on a Raspberry Pi), the
+Apple TV 3 and older AirPlay speakers. Current Apple devices, such as Apple
+TV 4K, HomePod and Mac, need AirPlay 2.
+
+On an A1200 with PiStorm32 Lite (Emu68), BoingCast took about 4 % of the
+CPU while it played a WAV file to an Apple TV, and the driver of the Pi's
+WiFi about 28 %.
 
 ### PowerPC cards (WarpOS)
 
@@ -241,8 +248,7 @@ WAV stream, paced to the Amiga's clock, together with the cover picture.
 ## Donate
 
 BoingCast is free. If you like it, you can support its author:
-[paypal.me/akustikrausch](https://paypal.me/akustikrausch). The same link is
-in the program under *Project > Donate...*.
+[paypal.me/akustikrausch](https://paypal.me/akustikrausch)
 
 ## License
 

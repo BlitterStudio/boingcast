@@ -55,7 +55,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @node Requirements "Requirements"
 @{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
 
-@{b}CPU:@{ub} a 68020 or better; AirPlay 2 needs a fast one, because every packet is encrypted. On a PiStorm, BoingCast took about 4 % of the CPU while it played a WAV file to an Apple TV, and the driver of the Pi's WiFi about 28 %; a 14 MHz 68020 is too slow for it. Pairing with a HomePod or a Mac does a large calculation at every connection; an Apple TV pairs once and then connects quickly. There are no measurements on a real 68030, 68040 or 68060. On slow machines, use @{"Google Cast" link Cast} or AirPlay 1: neither encrypts the sound. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
+@{b}CPU:@{ub} a 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm, because every packet is encrypted. Recommended for @{"Google Cast" link Cast} and AirPlay 1, which do not encrypt the sound: 68030 at 25 MHz or faster. HomePod and Mac need a large calculation at every connection, an Apple TV only when it pairs. AirPlay 1 works with shairport-sync, the Apple TV 3 and older AirPlay speakers; current Apple devices need AirPlay 2. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
 
 @{b}Network:@{ub} Ethernet, WiFi or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
 
