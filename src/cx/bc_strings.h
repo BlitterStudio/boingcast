@@ -129,7 +129,11 @@
 #define MSG_AE_AMIGUS 125
 #define MSG_ERR_SESSION_REFUSED 126
 #define MSG_AE_GOOGLE 127
-#define BC_MSG_COUNT 128
+#define MSG_MENU_DONATE 128
+#define MSG_DONATE_TEXT 129
+#define MSG_DONATE_BUTTONS 130
+#define MSG_DONATE_COPIED 131
+#define BC_MSG_COUNT 132
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -261,6 +265,10 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "AmiGUS output: after ProTracker 4.1, by Andreas Wendorf (Akustikrausch)",
     "The receiver turned down the session. On a Mac, click Accept in the AirPlay message.",
     "Google Cast and Chromecast are trademarks of Google LLC.",
+    "Donate...",
+    "BoingCast is free. If you like it, you can support its author:",
+    "Open in browser|Copy link|Close",
+    "No browser could be started. The link is in the clipboard.",
 };
 #endif
 

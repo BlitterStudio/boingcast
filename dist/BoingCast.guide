@@ -35,6 +35,7 @@
   @{" ARexx              " link ARexx}  the port BOINGCAST
   @{" Shell              " link Shell}  BoingCast from the command line
   @{" Problems           " link Problems}  when something does not work
+  @{" Donate             " link Donate}  support the author
   @{" Legal              " link Legal}  license and trademarks
   @{" Index              " link Index}  where to find what
 
@@ -113,6 +114,7 @@ With the main window active, the right mouse button shows:
 @{b}Project@{ub}
   About BoingCast...    Amiga ?   the @{"About window" link About}
   Manual...                       this manual
+  Donate...                       @{"support the author" link Donate}
   Close window          Amiga W   BoingCast keeps running
   Quit                  Amiga Q   ends BoingCast and the stream
 
@@ -385,6 +387,14 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @{b}No Tools menu entry:@{ub} with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
 @endnode
 
+@node Donate "Donate"
+BoingCast is free. If you like it, you can support its author:
+
+  https://paypal.me/akustikrausch
+
+"Donate..." in the Project menu shows this address. It opens it in a browser when openurl.library is installed, or copies it to the clipboard. BoingCast itself sends nothing there.
+@endnode
+
 @node Legal "Legal"
 BoingCast (c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
 
@@ -400,6 +410,7 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google
   @{" ARexx               " link ARexx}
   @{" Button, title bar   " link Intro}
   @{" Delay               " link Intro}
+  @{" Donate              " link Donate}
   @{" Errors              " link Problems}
   @{" Files, WAV          " link Players}
   @{" Forget pairing      " link Pairing}

@@ -29,10 +29,10 @@ shutil.copy(os.path.join(build, "boingcast.audio"), os.path.join(stage, "Devs", 
 shutil.copy(os.path.join(build, "BOINGCAST"), os.path.join(stage, "Devs", "AudioModes"))
 shutil.copytree(os.path.join(build, "catalogs"), os.path.join(stage, "Catalogs"))
 shutil.copy(os.path.join(root, "dist", "Install.installer"), os.path.join(stage, "Install"))
-icon("project", os.path.join(stage, "Install.info"), "Installer", "APPNAME=BoingCast",   # by path: 3.1 has it in SYS:Utilities, 3.2 in SYS:System
+icon("project:install", os.path.join(stage, "Install.info"), "Installer", "APPNAME=BoingCast",   # by path: 3.1 has it in SYS:Utilities, 3.2 in SYS:System
      "MINUSER=AVERAGE")
 shutil.copy(os.path.join(root, "dist", "BoingCast.guide"), stage)
-icon("project", os.path.join(stage, "BoingCast.guide.info"), "SYS:Utilities/MultiView")
+icon("project:guide", os.path.join(stage, "BoingCast.guide.info"), "SYS:Utilities/MultiView")
 for f in ("LICENSE", "NOTICE"):
     shutil.copy(os.path.join(root, f), stage)
 shutil.copy(os.path.join(root, "licenses", "THIRD-PARTY-NOTICES.txt"), stage)

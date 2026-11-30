@@ -252,6 +252,12 @@ TLS, starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.
 
+## Donate
+
+BoingCast is free. If you like it, you can support its author:
+[paypal.me/akustikrausch](https://paypal.me/akustikrausch). The same link is
+in the program under *Project > Donate...*.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf (Akustikrausch).

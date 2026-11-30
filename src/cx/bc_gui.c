@@ -118,7 +118,7 @@ enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD,
        G_S_SAVE, G_S_USE, G_S_CANCEL };
 
 /* menu ids (nm_UserData) */
-enum { M_ABOUT = 1, M_GUIDE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
+enum { M_ABOUT = 1, M_GUIDE, M_DONATE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
        M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SNAPSHOT };
 
 /* a window and its GadTools gadget list, opened and closed as a pair */
@@ -165,6 +165,7 @@ struct bc_gui {
     bc_bool narrow;                 /* two buttons only */
     UWORD menu_sig;                 /* the menu states last set */
     struct Window *ask_w;           /* "forget all pairings?" (not modal) */
+    struct Window *don_w;           /* Donate (not modal) */
     struct Hook lv_hook;
     int sel;                        /* selected entry, -1 */
     ULONG click_s, click_m;         /* the last click on the list, for double-clicks */
@@ -579,6 +580,7 @@ static struct NewMenu main_menu[] = {
     { NM_TITLE, NULL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, (STRPTR)"?", 0, 0, (APTR)M_ABOUT },
     {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_GUIDE },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_DONATE },
     {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, (STRPTR)"W", 0, 0, (APTR)M_CLOSE },
     {  NM_ITEM, NULL, (STRPTR)"Q", 0, 0, (APTR)M_QUIT },
@@ -611,7 +613,7 @@ static struct NewMenu main_menu[] = {
 static void make_menus(bc_gui *g)
 {
     static const int text[] = {
-        MSG_MENU_PROJECT, MSG_MENU_ABOUT, MSG_MENU_GUIDE, -1, MSG_MENU_CLOSE, MSG_MENU_QUIT,
+        MSG_MENU_PROJECT, MSG_MENU_ABOUT, MSG_MENU_GUIDE, MSG_MENU_DONATE, -1, MSG_MENU_CLOSE, MSG_MENU_QUIT,
         MSG_MENU_RECEIVERS, MSG_MENU_CONNECT, MSG_MENU_DISCONNECT, -1, MSG_MENU_SEARCH, MSG_MENU_ADD,
         MSG_MENU_REMOVE, -1, MSG_MENU_FORGET,
         MSG_MENU_PLAYBACK, MSG_MENU_PLAYFILE, MSG_MENU_STOP, -1, MSG_MENU_VOLUME, MSG_MENU_LOUDER,
@@ -1512,6 +1514,7 @@ static void about_lines(bc_gui *g)
     case 0:
         add_line(g, &n, "(c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
+        add_line(g, &n, "Donations: paypal.me/akustikrausch");
         add_line(g, &n, "");
         {                               /* "AirPlay engine:" and, on its own line, the project */
             const char *e = bc_str(MSG_AE_ENGINE), *p = strstr(e, "airplay2-sender-cpp");
@@ -1625,32 +1628,13 @@ static void about_lines(bc_gui *g)
     }
 }
 
-/* All four pages to the clipboard (unit 0) as IFF FTXT: FORM header and a
- * CHRS chunk, padded to an even length. */
-static void copy_about(bc_gui *g)
+/* Text to the clipboard (unit 0) as IFF FTXT: FORM header and a CHRS chunk,
+ * padded to an even length (the text buffer holds one byte more). */
+static void copy_text(const char *text, size_t n)
 {
     struct MsgPort *mp = CreateMsgPort();
     struct IOClipReq *io = mp ? (struct IOClipReq *)CreateIORequest(mp, sizeof *io) : NULL;
-    static char text[3200];
-    size_t n = 0;
-    int page, i, old = g->about_page;
     if (!io || OpenDevice((STRPTR)"clipboard.device", 0, (struct IORequest *)io, 0)) goto out;
-    n = (size_t)sprintf(text, "BoingCast %s (%s, %s)\n%s\n\n", BC_VERSION, BC_DATE, BC_COMMIT, bc_str(MSG_AE_TAGLINE));
-    for (page = 0; page < 4; page++) {
-        g->about_page = page;
-        about_lines(g);
-        for (i = 0; i < ABOUT_LINES && g->line_nodes[i].ln_Succ; i++) {
-            size_t l = strlen(g->line_text[i]);
-            if (n + l + 2 >= sizeof text) break;
-            memcpy(text + n, g->line_text[i], l);
-            n += l;
-            text[n++] = '\n';
-        }
-        if (n + 1 < sizeof text)        /* the blank line between pages, if it still fits */
-            text[n++] = '\n';
-    }
-    g->about_page = old;
-    about_lines(g);
     {
         ULONG hdr[5];
         ULONG len = (ULONG)n, pad = len & 1;
@@ -1674,6 +1658,82 @@ static void copy_about(bc_gui *g)
 out:
     if (io) DeleteIORequest((struct IORequest *)io);
     if (mp) DeleteMsgPort(mp);
+}
+
+/* The About window's four pages to the clipboard. */
+static void copy_about(bc_gui *g)
+{
+    static char text[3200];
+    size_t n = 0;
+    int page, i, old = g->about_page;
+    n = (size_t)sprintf(text, "BoingCast %s (%s, %s)\n%s\n\n", BC_VERSION, BC_DATE, BC_COMMIT, bc_str(MSG_AE_TAGLINE));
+    for (page = 0; page < 4; page++) {
+        g->about_page = page;
+        about_lines(g);
+        for (i = 0; i < ABOUT_LINES && g->line_nodes[i].ln_Succ; i++) {
+            size_t l = strlen(g->line_text[i]);
+            if (n + l + 2 >= sizeof text) break;
+            memcpy(text + n, g->line_text[i], l);
+            n += l;
+            text[n++] = '\n';
+        }
+        if (n + 1 < sizeof text)        /* the blank line between pages, if it still fits */
+            text[n++] = '\n';
+    }
+    g->about_page = old;
+    about_lines(g);
+    copy_text(text, n);
+}
+
+/* ------------------------------------------------------------ donate */
+
+#define DONATE_URL "https://paypal.me/akustikrausch"
+
+/* openurl.library, if there is one: URL_OpenA(url, tags) */
+static ULONG url_open(__reg("a6") struct Library *b, __reg("a0") const char *url, __reg("a1") APTR tags) = "\tjsr\t-30(a6)";
+
+/* in a helper process: a browser that starts may take its time */
+static bc_gui *don_gui;                 /* who asked; NULL once that is gone */
+static volatile bc_bool don_ok, don_busy;
+static void donate_work(void *unused)
+{
+    struct Library *b = OpenLibrary((STRPTR)"openurl.library", 0);
+    (void)unused;
+    don_ok = BC_FALSE;
+    if (b) {
+        don_ok = url_open(b, DONATE_URL, NULL) != 0;
+        CloseLibrary(b);
+    }
+}
+static void donate_done(void *unused)
+{
+    (void)unused;
+    don_busy = BC_FALSE;
+    if (don_ok || !don_gui) return;
+    copy_text(DONATE_URL, sizeof DONATE_URL - 1);
+    bc_gui_error(don_gui, MSG_DONATE_COPIED, DONATE_URL);
+}
+static void donate_browse(bc_gui *g)
+{
+    if (don_busy) return;
+    don_gui = g;
+    don_busy = BC_TRUE;
+    don_ok = BC_FALSE;
+    if (!bc_offload_run(donate_work, donate_done, NULL)) donate_done(NULL);
+}
+
+/* the link, and what to do with it; not modal */
+static void open_donate(bc_gui *g)
+{
+    struct EasyStruct es;
+    if (g->don_w) { WindowToFront(g->don_w); return; }
+    es.es_StructSize = sizeof es;
+    es.es_Flags = 0;
+    es.es_Title = (STRPTR)bc_str(MSG_POPUP_TITLE);
+    es.es_TextFormat = (STRPTR)"%s\n\n%s";
+    es.es_GadgetFormat = (STRPTR)bc_str(MSG_DONATE_BUTTONS);
+    g->don_w = BuildEasyRequest(g->main.w, &es, 0, (ULONG)bc_str(MSG_DONATE_TEXT), (ULONG)DONATE_URL);
+    if (g->don_w == (struct Window *)1) g->don_w = NULL;
 }
 
 /* the About header: the ball, the name and version in bold, the tagline */
@@ -2023,6 +2083,7 @@ void bc_gui_close_windows(bc_gui *g)
     close_win(&g->set);
     close_error(g);
     if (g->ask_w) { FreeSysRequest(g->ask_w); g->ask_w = NULL; }
+    if (g->don_w) { FreeSysRequest(g->don_w); g->don_w = NULL; }
     draw_button(g, BC_FALSE);
 }
 
@@ -2032,6 +2093,7 @@ void bc_gui_close(bc_gui *g)
 {
     if (!g) return;
     bc_gui_close_windows(g);
+    don_gui = NULL;                 /* a browser helper may still be out */
     help_close(g);
     if (g->menus) FreeMenus(g->menus);
     if (g->asl_busy) {                  /* the file requester must be answered first */
@@ -2076,6 +2138,7 @@ ULONG bc_gui_signals(bc_gui *g)
     if (g->asl_port) m |= 1UL << g->asl_port->mp_SigBit;
     if (g->err_w) m |= 1UL << g->err_w->UserPort->mp_SigBit;
     if (g->ask_w) m |= 1UL << g->ask_w->UserPort->mp_SigBit;
+    if (g->don_w) m |= 1UL << g->don_w->UserPort->mp_SigBit;
     if (g->help) m |= AmigaGuideSignal(g->help);
     return m;
 }
@@ -2124,6 +2187,7 @@ static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
     switch (id) {
     case M_ABOUT: open_about(g); return 0;
     case M_GUIDE: bc_gui_help(g, "Main"); return 0;
+    case M_DONATE: open_donate(g); return 0;
     case M_CLOSE: close_main(g); return 0;
     case M_QUIT: a->act = BC_ACT_QUIT; return 1;
     case M_CONNECT:
@@ -2441,6 +2505,15 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
             FreeSysRequest(g->ask_w);
             g->ask_w = NULL;
             if (r == 1) { a->act = BC_ACT_FORGET_ALL; return 1; }
+        }
+    }
+    if (g->don_w) {
+        LONG r = SysReqHandler(g->don_w, NULL, FALSE);
+        if (r != -2) {
+            FreeSysRequest(g->don_w);
+            g->don_w = NULL;
+            if (r == 1) donate_browse(g);
+            else if (r == 2) copy_text(DONATE_URL, sizeof DONATE_URL - 1);
         }
     }
     if (g->err_w) {

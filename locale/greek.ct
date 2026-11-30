@@ -511,3 +511,19 @@ MSG_AE_GOOGLE
 Τα Google Cast και Chromecast είναι εμπορικά σήματα της Google LLC.
 ; Google Cast and Chromecast are trademarks of Google LLC.
 ;
+MSG_MENU_DONATE
+Δωρεά...
+; Donate...
+;
+MSG_DONATE_TEXT
+Το BoingCast είναι δωρεάν. Αν σας αρέσει, στηρίξτε τον δημιουργό:
+; BoingCast is free. If you like it, you can support its author:
+;
+MSG_DONATE_BUTTONS
+Άνοιγμα σε περιηγητή|Αντιγραφή|Κλείσιμο
+; Open in browser|Copy link|Close
+;
+MSG_DONATE_COPIED
+Δεν ξεκίνησε περιηγητής. Ο σύνδεσμος είναι στο πρόχειρο.
+; No browser could be started. The link is in the clipboard.
+;

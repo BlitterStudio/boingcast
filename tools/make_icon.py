@@ -3,54 +3,32 @@
 
 Write a Workbench icon (.info) with the BoingCast artwork (icon_art.py):
 an OS 3.5+ colour icon (GlowIcon: FORM ICON with FACE and two IMAG chunks,
-normal and selected) and, for older systems, the same picture as a planar
-image in the 4-colour Workbench palette.
-  make_icon.py tool|project <out.info> [default_tool|-] [tooltype ...]"""
+normal and selected) and, for older systems, a planar image of its own in
+the 4-colour Workbench palette (icon_wb4.py).
+  make_icon.py tool|project|drawer[:art] <out.info> [default_tool|-] [tooltype ...]"""
 import os, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from icon_art import render, N  # noqa: E402
+import icon_wb4  # noqa: E402
 
-WB4 = [(170, 170, 170), (0, 0, 0), (255, 255, 255), (102, 136, 187)]
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
 # ---------------------------------------------------------------- planar
 
-def wb4_colour(r, g, b, t):
-    """grey 0, black 1, white 2, blue 3: by hue and lightness, with the
-    orange rings kept white so they still read on 4 colours"""
-    lum = (r * 3 + g * 6 + b) / 10
-    if lum < 45:
-        return 1
-    if r > b + 60:                                     # orange
-        return 2 if lum > 110 else 1
-    if b > r + 40:                                     # blue
-        if lum > 205:
-            return 2
-        return 3 if lum > 70 + 40 * t else 1
-    if lum > 200:                                      # white and greys
-        return 2
-    return 2 if lum > 150 + 50 * t else 0
-
-def planar(img):
-    """the picture in the 4 Workbench colours, transparent -> colour 0"""
-    pix = [[0] * N for _ in range(N)]
-    for y in range(N):
-        for x in range(N):
-            r, g, b, a = img.getpixel((x, y))
-            if a < 128:
-                continue
-            pix[y][x] = wb4_colour(r, g, b, BAYER[y & 3][x & 3] / 16)
-    words = (N + 15) // 16
+def planar(art, selected):
+    """the 4-colour picture (icon_wb4.py); nothing there is colour 0"""
+    pix = [[c or 0 for c in row] for row in icon_wb4.ALL[art](selected).p]
+    w, h = icon_wb4.W, icon_wb4.H
+    words = (w + 15) // 16
     planes = b""
     for plane in range(2):
-        for y in range(N):
+        for y in range(h):
             row = 0
             for x in range(words * 16):
-                row = (row << 1) | (((pix[y][x] >> plane) & 1) if x < N else 0)
+                row = (row << 1) | (((pix[y][x] >> plane) & 1) if x < w else 0)
             planes += row.to_bytes(words * 2, "big")
-    return struct.pack(">hhhhhIBBI", 0, 0, N, N, 2, 1, 3, 0, 0) + planes
+    return struct.pack(">hhhhhIBBI", 0, 0, w, h, 2, 1, 3, 0, 0) + planes
 
 
 # ---------------------------------------------------------------- GlowIcon
@@ -140,12 +118,14 @@ def string(s):
 # DiskObject (magic 0xE310, version 1) with its Gadget, the two planar images,
 # default tool, tool types, and the GlowIcon chunk glued to the end
 def main():
-    kind, out = sys.argv[1], sys.argv[2]
+    kind, _, art = sys.argv[1].partition(":")
+    art = art or ("drawer" if kind == "drawer" else "ball")
+    out = sys.argv[2]
     default_tool = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "-" else None
     tooltypes = sys.argv[4:]
-    normal, selected = render("ball"), render("ball", True)
+    normal, selected = render(art), render(art, True)
     do_type = {"drawer": 2, "tool": 3}.get(kind, 4)                  # WBDRAWER / WBTOOL / WBPROJECT
-    gadget = struct.pack(">IhhhhHHHIIIIIHI", 0, 0, 0, N, N + 1, 0x0004 | 0x0002, 0x0003, 0x0001,
+    gadget = struct.pack(">IhhhhHHHIIIIIHI", 0, 0, 0, icon_wb4.W, icon_wb4.H + 1, 0x0004 | 0x0002, 0x0003, 0x0001,
                          1, 1, 0, 0, 0, 0, 1)                         # GADGIMAGE|GADGHIMAGE, user data 1 = OS2
     dobj = struct.pack(">HH", 0xE310, 1) + gadget
     dobj += struct.pack(">BBIIiiIIi", do_type, 0, 1 if default_tool else 0, 1 if tooltypes else 0,
@@ -153,7 +133,7 @@ def main():
     if kind == "drawer":                       # DrawerData: the window (a NewWindow), then its scroll position
         dobj += struct.pack(">hhhhBBIIIIIIIhhHHH", 40, 30, 480, 220, 255, 255, 0, 0x0240027F,
                             0, 0, 0, 0, 0, 94, 65, 0xFFFF, 0xFFFF, 1) + struct.pack(">ii", 0, 0)
-    data = dobj + planar(normal) + planar(selected)
+    data = dobj + planar("program" if art == "ball" else art, False) + planar("program" if art == "ball" else art, True)
     if default_tool:
         data += string(default_tool)
     if tooltypes:

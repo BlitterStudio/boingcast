@@ -382,3 +382,15 @@ The receiver turned down the session. On a Mac, click Accept in the AirPlay mess
 ;
 MSG_AE_GOOGLE (127//80)
 Google Cast and Chromecast are trademarks of Google LLC.
+;
+MSG_MENU_DONATE (128//32)
+Donate...
+;
+MSG_DONATE_TEXT (129//100)
+BoingCast is free. If you like it, you can support its author:
+;
+MSG_DONATE_BUTTONS (130//70)
+Open in browser|Copy link|Close
+;
+MSG_DONATE_COPIED (131//100)
+No browser could be started. The link is in the clipboard.

@@ -5,6 +5,7 @@ at 48x48, with fixed palette ramps, a one-pixel outline and ordered dithering
   ball   a checkered ball sending rings to the upper right
   mast   a broadcast mast with a ball on top and rings
   desk   an Amiga-style computer whose screen sends rings out
+  drawer, guide, install   the ball in a drawer, on a manual, on a disk
   icon_art.py <variant> <out.png>"""
 import math, sys
 from PIL import Image
@@ -233,11 +234,99 @@ def v_desk():
     rings(p, 26, 12, [8, 13, 18], -60, 20)
     return p.image()
 
+# ---------------------------------------------------------------- the family
+# the drawer, the manual and the installer: the ball in three other places
+
+PAPER = [(150, 140, 120), (196, 186, 164), (226, 218, 200), (244, 240, 228), (255, 253, 246)]
+NAVY = [(18, 26, 70), (28, 46, 112), (44, 74, 160), (74, 116, 206), (130, 170, 236)]
+
+
+def fill(p, pts, m, f):
+    for (x, y) in pts:
+        p.set(x, y, f(x, y))
+        m.add((x, y))
+
+
+def rect(x0, y0, x1, y1):
+    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
+
+def inked_ball(p, *a, **k):
+    """the ball with its outline also where it lies on something"""
+    for (x, y) in (m := ball(p, *a, **k)):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if (x + dx, y + dy) not in m:
+                p.set(x + dx, y + dy, OUT)
+
+
+def v_drawer(selected=False):
+    """beige desk drawer pulled out, the ball lying in it"""
+    p = Pix(); shadow(p, 24, 45, 21, 2.2)
+    m = set()
+    # back panel and the dark inside
+    fill(p, rect(6, 17, 41, 33), m, lambda x, y: shade(BEIGE, 0.5, x, y) if y < 19 or x in (6, 41) else shade([OUT, BEIGE[0], BEIGE[0], BEIGE[1], BEIGE[1]], 0.15 + 0.4 * (y - 19) / 14, x, y))
+    p.outline(m)
+    if selected: rings(p, 25, 18, [14, 19], -70, -14, ramp=ORANGE)
+    inked_ball(p, 24, 21, 10.5, squares=8, rot=0.3 + (0.78 if selected else 0), tilt=0.42)
+    # front panel over the ball
+    f = set(); y0 = 27 + (2 if selected else 0)
+    box(p, 2, y0, 45, y0 + 16, BEIGE, f)
+    for x in range(4, 44): p.set(x, y0 + 2, BEIGE[2])
+    # label frame and grip
+    fill(p, rect(9, y0 + 4, 24, y0 + 9), f, lambda x, y: PAPER[4] if 10 <= x <= 23 and y0 + 5 <= y <= y0 + 8 else GREY[1])
+    for x in range(11, 22, 1):
+        if x % 5 != 0: p.set(x, y0 + 6, BLUE[1])
+        if x < 18 and x % 4: p.set(x, y0 + 7, BLUE[2])
+    fill(p, rect(29, y0 + 6, 41, y0 + 10), f, lambda x, y: GREY[4] if y == y0 + 6 else (GREY[0] if y == y0 + 10 else shade(GREY, 0.75 - 0.15 * (y - y0 - 6), x, y)))
+    for x in range(29, 42): p.set(x, y0 + 11, BEIGE[0])
+    p.outline(f)
+    return p.image()
+
+
+def v_guide(selected=False):
+    """a bound manual in three quarter view, the ball on the cover"""
+    p = Pix(); shadow(p, 25, 45, 18, 2.2); m = set()
+    # pages at the right and bottom
+    for k in range(5):
+        fill(p, [(38 + k, y) for y in range(6 + k, 42 + (1 if k < 4 else 0))], m, lambda x, y: PAPER[4] if (y + x) % 3 else PAPER[1])
+    for k in range(4):
+        fill(p, [(x, 40 + k) for x in range(10, 42)], m, lambda x, y: PAPER[3] if y % 2 else PAPER[1])
+    c = set()
+    box(p, 8, 4, 37, 39, NAVY, c)
+    fill(p, rect(8, 4, 11, 39), c, lambda x, y: shade(NAVY, 0.15 + 0.12 * (x - 8), x, y))
+    for y in (7, 8, 35, 36):
+        for x in range(8, 12): p.set(x, y, ORANGE[3] if y in (7, 35) else ORANGE[1])
+    # title rule
+    for x in range(15, 35): p.set(x, 32, ORANGE[3]); p.set(x, 33, ORANGE[1])
+    for x in list(range(17, 24)) + list(range(25, 33)): p.set(x, 35, WHITE[2])
+    p.outline(m | c)
+    if selected: rings(p, 25, 18, [11, 15], -64, -10)
+    inked_ball(p, 24.5, 19, 9, squares=8, rot=0.3 + (0.78 if selected else 0), tilt=0.42)
+    return p.image()
+
+
+def v_install(selected=False):
+    """3.5 inch disk with the ball on its label"""
+    p = Pix(); shadow(p, 24, 45, 19, 2.2); m = set()
+    body = [(x, y) for (x, y) in rect(5, 4, 42, 43) if not (x > 38 and y < 8 and (x - 38) > (y - 4))]
+    fill(p, body, m, lambda x, y: NAVY[4] if (x == 5 or y == 4) else (NAVY[0] if (x == 42 or y == 43) else shade(NAVY, 0.6 - 0.25 * (y - 4) / 40, x, y)))
+    sx = 4 if selected else 0
+    fill(p, rect(13, 4, 34, 16), m, lambda x, y: NAVY[0])
+    fill(p, rect(14 + sx, 4, 33 + sx, 15), m, lambda x, y: GREY[4] if x == 14 + sx else (GREY[1] if x == 33 + sx or y == 15 else shade(GREY, 0.9 - 0.3 * (x - 14) / 20, x, y)))
+    fill(p, rect(25 + sx, 6, 29 + sx, 13), m, lambda x, y: OUT if x < 29 + sx else GREY[0])
+    fill(p, rect(9, 20, 38, 43), m, lambda x, y: shade(PAPER, 0.97 - 0.2 * (y - 20) / 23, x, y) if y > 22 else ORANGE[3 - (y - 20) // 2])
+    for x in range(11, 37):
+        if x % 6: p.set(x, 41, GREY[2])
+    p.set(7, 41, OUT); p.set(8, 41, OUT); p.set(7, 40, OUT); p.set(8, 40, OUT)
+    p.outline(m)
+    inked_ball(p, 24, 32, 7.8, squares=8, rot=0.3 + (0.78 if selected else 0), tilt=0.42)
+    return p.image()
+
 
 def render(variant, selected=False):
-    if variant == "ball":
-        return v_ball(selected)
-    return {"mast": v_mast, "desk": v_desk}[variant]()
+    if variant in ("mast", "desk"):
+        return {"mast": v_mast, "desk": v_desk}[variant]()
+    return {"ball": v_ball, "drawer": v_drawer, "guide": v_guide, "install": v_install}[variant](selected)
 
 
 if __name__ == "__main__":

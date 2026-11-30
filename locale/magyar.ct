@@ -511,3 +511,19 @@ MSG_AE_GOOGLE
 A Google Cast és a Chromecast a Google LLC védjegyei.
 ; Google Cast and Chromecast are trademarks of Google LLC.
 ;
+MSG_MENU_DONATE
+Támogatás...
+; Donate...
+;
+MSG_DONATE_TEXT
+A BoingCast ingyenes. Ha tetszik, támogathatja a szerzőt:
+; BoingCast is free. If you like it, you can support its author:
+;
+MSG_DONATE_BUTTONS
+Megnyitás böngészőben|Link másolása|Bezárás
+; Open in browser|Copy link|Close
+;
+MSG_DONATE_COPIED
+Nem indítható böngésző. A link a vágólapon van.
+; No browser could be started. The link is in the clipboard.
+;

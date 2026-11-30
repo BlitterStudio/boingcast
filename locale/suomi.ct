@@ -511,3 +511,19 @@ MSG_AE_GOOGLE
 Google Cast ja Chromecast ovat Google LLC:n tavaramerkkejä.
 ; Google Cast and Chromecast are trademarks of Google LLC.
 ;
+MSG_MENU_DONATE
+Lahjoita...
+; Donate...
+;
+MSG_DONATE_TEXT
+BoingCast on ilmainen. Jos pidät siitä, voit tukea tekijää:
+; BoingCast is free. If you like it, you can support its author:
+;
+MSG_DONATE_BUTTONS
+Avaa selaimessa|Kopioi linkki|Sulje
+; Open in browser|Copy link|Close
+;
+MSG_DONATE_COPIED
+Selainta ei voitu käynnistää. Linkki on leikepöydällä.
+; No browser could be started. The link is in the clipboard.
+;

@@ -511,3 +511,19 @@ MSG_AE_GOOGLE
 Google Cast i Chromecast są znakami towarowymi Google LLC.
 ; Google Cast and Chromecast are trademarks of Google LLC.
 ;
+MSG_MENU_DONATE
+Wesprzyj...
+; Donate...
+;
+MSG_DONATE_TEXT
+BoingCast jest darmowy. Jeśli się podoba, można wesprzeć autora:
+; BoingCast is free. If you like it, you can support its author:
+;
+MSG_DONATE_BUTTONS
+Otwórz w przeglądarce|Kopiuj link|Zamknij
+; Open in browser|Copy link|Close
+;
+MSG_DONATE_COPIED
+Nie można uruchomić przeglądarki. Link jest w schowku.
+; No browser could be started. The link is in the clipboard.
+;

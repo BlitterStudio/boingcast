@@ -11,10 +11,23 @@
               #app " sends the Amiga's sound to AirPlay 2 and Google Cast receivers. "
               "It needs AmigaOS 3.0 or newer, a running TCP/IP stack and AHI."))
 
+; an earlier installation?
+(set #old "")
+(if (exists "SYS:Tools/Commodities/BoingCast") (set #old "SYS:Tools/Commodities"))
+(if (exists "SYS:WBStartup/BoingCast") (set #old "SYS:WBStartup"))
+(set #what "Install BoingCast")
+(set #ask "What would you like to do?")
+(if (<> #old "")
+  (
+    (set #what "Update BoingCast")
+    (set #ask (cat "BoingCast is already installed in " #old ". An update keeps your settings, "
+                   "pairings, receivers and the tooltypes in its icon.\n\nWhat would you like to do?"))
+  ))
+
 (set #mode
   (askchoice
-    (prompt "What would you like to do?")
-    (choices "Install BoingCast" "Remove BoingCast")
+    (prompt #ask)
+    (choices #what "Remove BoingCast")
     (default 0)
     (help @askchoice-help)))
 
@@ -35,8 +48,22 @@
     (set #dir
       (if (askbool (prompt "Start BoingCast with every boot (SYS:WBStartup)? "
                            "Otherwise it goes to SYS:Tools/Commodities.")
-                   (help @askbool-help) (default 1))
+                   (help @askbool-help) (default (if (= #old "SYS:Tools/Commodities") 0 1)))
           "SYS:WBStartup" "SYS:Tools/Commodities"))
+    ; one that runs ends before its file is replaced
+    (if (<> #old "") (run "Run >NIL: rx \"address BOINGCAST QUIT\""))
+    ; a copy in the other place would start the old version
+    (if (= #dir "SYS:WBStartup") (set #other "SYS:Tools/Commodities") (set #other "SYS:WBStartup"))
+    (if (exists (tackon #other "BoingCast"))
+        (if (askbool (prompt "There is another BoingCast in " #other ". Remove that one?")
+                     (help @askbool-help) (default 1))
+            (
+              (delete (tackon #other "BoingCast"))
+              (delete (tackon #other "BoingCast.info"))
+              (delete (tackon #other "BoingCast.ppc"))
+              (delete (tackon #other "BoingCast.guide"))
+              (delete (tackon #other "BoingCast.guide.info"))
+            )))
     (P_KEEP (tackon #dir "BoingCast"))
     (copyfiles (prompt "Copying the commodity") (help @copyfiles-help)
                (source "BoingCast") (dest #dir))
@@ -65,7 +92,7 @@
                (source "Catalogs") (dest "LOCALE:Catalogs") (all))
     (makedir "ENVARC:BoingCast")
     (set @default-dest #dir)
-    (exit (cat #app " is installed. Start it now from " #dir ". "
+    (exit (cat #app " is installed. Start it from " #dir ". "
                     "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\".") (quiet))
   )
   (
