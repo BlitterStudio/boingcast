@@ -37,8 +37,9 @@ for f in ("LICENSE", "NOTICE"):
     shutil.copy(os.path.join(root, f), stage)
 shutil.copy(os.path.join(root, "licenses", "THIRD-PARTY-NOTICES.txt"), stage)
 shutil.copy(os.path.join(root, "dist", "BoingCast.readme"), out)
+icon("drawer", os.path.join(out, "BoingCast.info"))         # the drawer's own icon, beside it
 arc = os.path.join(out, "BoingCast.lha")
 if os.path.exists(arc):
     os.remove(arc)
-subprocess.check_call([sys.executable, "-I", os.path.join(here, "lha_store.py"), arc, out, "BoingCast"])
+subprocess.check_call([sys.executable, "-I", os.path.join(here, "lha_store.py"), arc, out, "BoingCast", "BoingCast.info"])
 print("staged", stage, "and", arc)

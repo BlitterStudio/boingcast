@@ -144,12 +144,15 @@ def main():
     default_tool = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "-" else None
     tooltypes = sys.argv[4:]
     normal, selected = render("ball"), render("ball", True)
-    do_type = 3 if kind == "tool" else 4                              # WBTOOL / WBPROJECT
+    do_type = {"drawer": 2, "tool": 3}.get(kind, 4)                  # WBDRAWER / WBTOOL / WBPROJECT
     gadget = struct.pack(">IhhhhHHHIIIIIHI", 0, 0, 0, N, N + 1, 0x0004 | 0x0002, 0x0003, 0x0001,
                          1, 1, 0, 0, 0, 0, 1)                         # GADGIMAGE|GADGHIMAGE, user data 1 = OS2
     dobj = struct.pack(">HH", 0xE310, 1) + gadget
     dobj += struct.pack(">BBIIiiIIi", do_type, 0, 1 if default_tool else 0, 1 if tooltypes else 0,
-                        -2147483648, -2147483648, 0, 0, 16384)
+                        -2147483648, -2147483648, 1 if kind == "drawer" else 0, 0, 16384)
+    if kind == "drawer":                       # DrawerData: the window (a NewWindow), then its scroll position
+        dobj += struct.pack(">hhhhBBIIIIIIIhhHHH", 40, 30, 480, 220, 255, 255, 0, 0x0240027F,
+                            0, 0, 0, 0, 0, 94, 65, 0xFFFF, 0xFFFF, 1) + struct.pack(">ii", 0, 0)
     data = dobj + planar(normal) + planar(selected)
     if default_tool:
         data += string(default_tool)
@@ -157,6 +160,8 @@ def main():
         data += struct.pack(">I", (len(tooltypes) + 1) * 4)
         for t in tooltypes:
             data += string(t)
+    if kind == "drawer":
+        data += struct.pack(">IH", 1, 1)      # OS2: show icons, view by icon
     data += glowicon(normal, selected)
     open(out, "wb").write(data)
 

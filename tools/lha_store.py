@@ -2,7 +2,7 @@
 """lha_store.py - the scene's favourite wrapper, written by hand.
 
 Write an LHA archive with stored (-lh0-) members, level-1 headers.
-  lha_store.py <archive.lha> <base dir> <folder>
+  lha_store.py <archive.lha> <base dir> <folder> [more files in <base dir>]
 Every file below <base dir>/<folder> goes in with its path (Amiga style /).
 Stored, not compressed: every LhA reads it, and it needs no foreign tool."""
 import os, struct, sys, time
@@ -41,6 +41,9 @@ def member(name, data, mtime):
 def main():
     arc, base, folder = sys.argv[1:4]
     out = b""
+    for f in sys.argv[4:]:
+        p = os.path.join(base, f)
+        out += member(f, open(p, "rb").read(), os.path.getmtime(p))
     for dirpath, dirs, files in os.walk(os.path.join(base, folder)):
         dirs.sort()
         for f in sorted(files):
