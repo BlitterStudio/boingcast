@@ -52,7 +52,7 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
 ## Features
 
 <p align="center">
-  <img src=".github/assets/shot-settings.png" width="481" alt="The BoingCast settings window">
+  <img src=".github/assets/shot-settings.png" width="408" alt="The BoingCast settings window">
   <img src=".github/assets/shot-about.png" width="480" alt="The BoingCast About window">
 </p>
 
