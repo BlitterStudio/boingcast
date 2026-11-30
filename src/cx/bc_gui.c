@@ -1616,7 +1616,9 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "ARexx port BOINGCAST:");
         add_line(g, &n, "  LIST, CONNECT name|address, PLAY file.wav,");
         add_line(g, &n, "  PIN code, VOLUME [0..100], STOP, STATUS,");
-        add_line(g, &n, "  SHOW, ABOUT [1-4], QUIT");
+        add_line(g, &n, "  TITLE [text], MIRROR [ON|OFF|DELAY ms],");
+        add_line(g, &n, "  INFO, VERSION, SHOW, SETTINGS,");
+        add_line(g, &n, "  ABOUT [1-4], HELP [page], QUIT");
         break;
     }
 }

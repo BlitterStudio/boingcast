@@ -75,9 +75,14 @@ program plays comes out of that receiver.
   idle; *Search* looks at once. On TCP/IP
   stacks without multicast, you add them by address.
 - **Pairs once.** An Apple TV shows a code; you type it once and BoingCast
-  remembers it. HomePod and Mac connect without a code (a Mac may
-  ask on its screen to accept the connection), Google Cast receivers too.
+  remembers it. A HomePod connects without a code, and so does a Mac
+  whose AirPlay Receiver allows anyone on the same network (it may ask on
+  its screen to accept the connection; set to "Current User" or with a
+  password, it asks for a code). Google Cast receivers need no pairing.
   *Forget pairing* in the menu starts over.
+- **Song title on the TV.** Over Google Cast, the TV shows the name of the
+  WAV file, a text set over ARexx or, if you switch it on, HippoPlayer's
+  module name. It is set when the connection starts.
 - **Notices when the receiver goes away**, for example an Apple TV that
   went to sleep, and offers to connect again.
 - **Lossless.** ALAC at 44.1 kHz, 16 bit, stereo, encrypted as AirPlay 2
@@ -126,9 +131,9 @@ pairing of HomePod and Mac, X25519 and Ed25519 of every connection, and the
 ChaCha20-Poly1305 of the stream when the PowerPC is faster at it than the
 68k, the trip there and back included (measured at start). BoingCast stays a
 68k program; the PowerPC code is the file `BoingCast.ppc` next to it. Each
-PowerPC calculation must give known results before it is used. In WinUAE's
-emulation of a BlizzardPPC (68040 and 603e) the HomePod pairing took about
-1 s instead of 24 s; real cards have not been measured yet.
+PowerPC calculation must give known results before it is used. It has
+run in WinUAE's emulation of a BlizzardPPC only; real cards have not been
+measured yet.
 `SetEnv BoingCast/NoPPC 1` switches it off.
 
 ## Installation
@@ -234,8 +239,9 @@ BoingCast carries this recipe in C99 to the Amiga. It is a port of
 [airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp),
 the author's own AirPlay 2 sender, tested against real Apple TV 4K, HomePod
 and macOS receivers. The
-loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305
-and ALAC packing, with a separate path for the 68060, which has no 64-bit
+loops where the time goes are hand-written 68k assembler: ChaCha20, Poly1305,
+the field arithmetic of X25519 and Ed25519, and the big-number
+multiplication of SRP, with a separate path for the 68060, which has no 64-bit
 multiply. Every assembler routine has a C twin checked against the same test
 vectors. On a PowerPC card under WarpOS, the same C code, built with a
 PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);

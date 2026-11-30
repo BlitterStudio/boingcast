@@ -1,6 +1,6 @@
 @database BoingCast.guide
 @author "Andreas Wendorf (Akustikrausch)"
-@$VER: BoingCast.guide 1.0.0 (28.11.2026)
+@$VER: BoingCast.guide 1.0.0 (30.11.2026)
 @index Index
 @wordwrap
 
@@ -164,7 +164,7 @@ BoingCast keeps the pairing in ENVARC:BoingCast/, so the next connection needs n
 
 @{"Google Cast" link Cast} receivers need no pairing at all.
 
-A HomePod and a Mac need no code, but calculate at every connection; a bar shows the progress. "Cancel" stops it.
+A HomePod needs no code, nor does a Mac whose AirPlay Receiver allows "Anyone on the same network"; both calculate at every connection, and a bar shows the progress. "Cancel" stops it.
 
 A Mac may also ask on its own screen to accept the connection; BoingCast waits 30 seconds for that. A Mac asks for a code when its AirPlay Receiver is set to "Current User" or uses a password: see @{"Problems" link Problems}.
 @endnode
@@ -192,7 +192,7 @@ Four pages, chosen with the buttons on the left (or the keys 1 to 4, Tab for the
 
 @{b}Keys and ARexx:@{ub} the hotkey and the @{"ARexx" link ARexx} port.
 
-"Copy" puts the page into the clipboard, for a bug report.
+"Copy" puts all four pages into the clipboard, for a bug report.
 @endnode
 
 @node Players "Players"
@@ -252,7 +252,7 @@ BoingCast itself stays a 68k program. The PowerPC code is in the file @{b}BoingC
 
 Before the PowerPC is used, each of its calculations must give known results; if one does not, BoingCast stays with the 68k. The @{"About window" link About} (This Amiga) shows what runs where.
 
-In WinUAE's emulation of a BlizzardPPC (68040 and 603e), the pairing with a HomePod took about 1 second instead of 24, the keys and signatures about 0.1 instead of 2.7. Real cards have not been measured yet.
+This has run in WinUAE's emulation of a BlizzardPPC only. Real cards have not been measured yet.
 
 @{b}PowerUp:@{ub} BoingCast uses WarpOS only. If the PowerUp system (ppc.library) is running, BoingCast leaves the PowerPC alone, unless the variable powerpc/Terminator is set (then WarpOS takes over, as its documentation describes).
 
