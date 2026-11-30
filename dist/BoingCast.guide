@@ -234,7 +234,7 @@ BoingCast's AHI driver is the gateway: everything a program plays to the BoingCa
 
 Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu).
 
-@{b}Timing:@{ub} "In step with the receiver" delays the local sound by the receiver's delay (about 1.5 seconds), so both rooms hear the same moment. "At once" plays it as soon as the output allows, for headphones while the stream goes to another room.
+@{b}Timing:@{ub} "In step with the receiver" delays the local sound by the receiver's delay (about 1.6 seconds), so both rooms hear the same moment. "At once" plays it as soon as the output allows, for headphones while the stream goes to another room.
 
 @{b}Fine tuning:@{ub} receivers and loudspeakers add their own delay (a TV behind an Apple TV often more than a HomePod), and so do sound cards. The slider in the settings moves the local sound from 500 ms earlier to 1000 ms later, in steps of 10 ms. It is heard at once while you move it, so you can tune by ear: play something with a clear beat and move the slider until the two rooms sound as one. Use or Save keeps it; Cancel goes back. From ARexx: MIRROR DELAY 120.
 

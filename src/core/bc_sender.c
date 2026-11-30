@@ -1602,10 +1602,10 @@ static void fill_frames(bc_sender *s, int16_t *dst)
     if (endian.b[0] == 0) {
         /* big-endian: a ring frame (left in the high word) already is the
          * two samples in order, so read straight into the frame buffer */
-        got = s->ring ? bc_ring_read(s->ring, (uint32_t *)(void *)dst, FRAMES) : 0;
+        got = s->ring ? bc_ring_take(s->ring, (uint32_t *)(void *)dst, FRAMES) : 0;
         i = got;
     } else {
-        got = s->ring ? bc_ring_read(s->ring, tmp, FRAMES) : 0;
+        got = s->ring ? bc_ring_take(s->ring, tmp, FRAMES) : 0;
         for (i = 0; i < got; i++) {
             dst[2 * i] = (int16_t)(tmp[i] >> 16);
             dst[2 * i + 1] = (int16_t)(tmp[i] & 0xFFFF);

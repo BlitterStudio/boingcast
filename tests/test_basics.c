@@ -60,6 +60,54 @@ static void test_errors(void)
 }
 
 /* fill to the brim, drain, wrap the storage, then wrap the 32-bit counters */
+/* a live source, fed in passes and read in packets, the passes now and then
+ * late: with the cushion the late ones make no gap */
+static void test_cushion(void)
+{
+    static uint32_t store[32768], buf[4410], out[352];
+    static const int late[] = { 0, 15, 3, 18, 0, 7, 19, 1 };
+    bc_ring r;
+    int mode;
+    uint32_t i;
+    for (i = 0; i < 4410; i++) buf[i] = 1;
+    for (mode = 0; mode < 2; mode++) {
+        long ms, next = 0, pass = 0, owed = 0;
+        unsigned long gaps = 0, full = 0;
+        bc_bool fed = BC_FALSE;
+        bc_ring_init(&r, store, 32768);
+        r.cushion = mode ? BC_RING_CUSHION : 0;
+        for (ms = 0; ms < 20000; ms++) {
+            if (ms >= next) {                       /* 882 frames each 20 ms, late by 0..19 */
+                bc_ring_write(&r, buf, 882);
+                pass++;
+                next = pass * 20 + late[pass % 8];
+            }
+            owed += 441;                            /* tenths of frames; packets every 20 ms */
+            if (ms % 20 == 0)
+                while (owed >= 3520) {
+                    uint32_t got = bc_ring_take(&r, out, 352);
+                    if (got < 352 && fed) gaps++;
+                    if (got == 352) full++;
+                    fed = got == 352;
+                    owed -= 3520;
+                }
+        }
+        if (mode) BC_CHECK(gaps == 0 && full > 2450);
+        else BC_CHECK(gaps > 0);
+    }
+    /* the rest of a short sound comes too, when nothing follows it */
+    bc_ring_init(&r, store, 32768);
+    r.cushion = BC_RING_CUSHION;
+    bc_ring_write(&r, buf, 500);
+    for (i = 0; i < 100 && bc_ring_fill(&r); i++) bc_ring_take(&r, out, 352);
+    BC_CHECK(bc_ring_fill(&r) == 0 && i > 30 && i < 40);
+    /* dry: the cushion counts again */
+    bc_ring_write(&r, buf, 1000);
+    BC_CHECK(bc_ring_take(&r, out, 352) == 0);
+    bc_ring_write(&r, buf, 4000);
+    BC_CHECK(bc_ring_take(&r, out, 352) == 352);
+}
+
 static void test_ring(void)
 {
     static uint32_t store[8], in[10], out[10];
@@ -219,6 +267,7 @@ int main(void)
     test_bytes();
     test_errors();
     test_ring();
+    test_cushion();
     test_alac();
     return bc_test_done();
 }

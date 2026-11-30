@@ -122,6 +122,7 @@ bc_engine *bc_engine_open(bc_host *h, const bc_engine_events *ev)
     se.credentials = ev_creds;
     e->s = bc_sender_init(e->smem, bc_host_io(h), env, &se, bc_host_kernels(h));
     bc_ring_init(&e->ring, e->ring_store, RING_FRAMES);
+    e->ring.cushion = BC_RING_CUSHION;
     bc_sender_attach_ring(e->s, &e->ring);
     bc_host_publish_ring(h, &e->ring);      /* the AHI driver may feed it */
 #ifdef BC_AMIGA
@@ -187,6 +188,7 @@ int bc_engine_connect(bc_engine *e, const bc_receiver *r0)
     e->fail_base = bc_host_udp_failed(e->h);
     e->watch_at = 0;
     e->lag_n = 0;
+    bc_ring_rest(&e->ring);
     e->used_creds = cl > 0;
     push_title(e);
     set_state(e, BC_ENG_CONNECTING);

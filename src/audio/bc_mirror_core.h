@@ -9,7 +9,8 @@
 #include "bc_ring.h"
 
 #define BC_MC_RATE        44100L
-#define BC_MC_SYNC_DELAY  66150L    /* the sender's latency: 22050 + 44100 frames */
+/* the sender's latency, 22050 + 44100 frames, and the stream's cushion */
+#define BC_MC_SYNC_DELAY  (66150L + (long)BC_RING_CUSHION)
 #define BC_MC_WINDOW      2205UL    /* drift window around the target (50 ms) */
 
 typedef struct bc_mirror_core {

@@ -13,6 +13,8 @@ void bc_ring_init(bc_ring *r, uint32_t *storage, uint32_t capacity_pow2)
     r->mask = capacity_pow2 - 1;
     r->head = 0;
     r->tail = 0;
+    r->cushion = 0;
+    bc_ring_rest(r);
 }
 
 uint32_t bc_ring_fill(const bc_ring *r)
@@ -56,4 +58,28 @@ uint32_t bc_ring_read(bc_ring *r, uint32_t *dst, uint32_t count)
     if (count > first) memcpy(dst + first, r->frames, (size_t)(count - first) * 4);
     r->tail = tail + count;
     return count;
+}
+
+void bc_ring_rest(bc_ring *r)
+{
+    r->primed = BC_FALSE;
+    r->last = 0;
+    r->same = 0;
+}
+
+#define STALE 32                /* tries with the same fill: the source stopped */
+
+uint32_t bc_ring_take(bc_ring *r, uint32_t *dst, uint32_t count)
+{
+    uint32_t got;
+    if (r->cushion && !r->primed) {
+        uint32_t fill = bc_ring_fill(r);
+        r->same = fill && fill == r->last ? (uint16_t)(r->same + 1) : 0;
+        r->last = fill;
+        if (fill < r->cushion && r->same < STALE) return 0;
+        r->primed = BC_TRUE;
+    }
+    got = bc_ring_read(r, dst, count);
+    if (got < count) bc_ring_rest(r);
+    return got;
 }

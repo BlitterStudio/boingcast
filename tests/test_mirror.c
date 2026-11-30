@@ -35,7 +35,7 @@ static uint32_t run_until_sound(bc_mirror_core *c, uint32_t block)
     return fed_at_start;
 }
 
-/* the targets at start: 66150 frames = 1.5 s at 44.1 kHz, less the output's buffer */
+/* the targets at start: the sender's 66150 frames and the cushion at 44.1 kHz, less the output's buffer */
 static void test_delays(void)
 {
     bc_mirror_core c;
@@ -43,7 +43,7 @@ static void test_delays(void)
     /* in step, no fine tuning: the ring waits for 1.5 s less the output's own buffer */
     next_in = 0;
     bc_mirror_core_init(&c, store, CAP, BC_TRUE, 0, 3307, 2205);
-    BC_CHECK(c.target == 66150UL - 3307);
+    BC_CHECK(c.target == (unsigned long)BC_MC_SYNC_DELAY - 3307);
     run_until_sound(&c, 1024);
     /* the first sound taken is frame 1 (nothing skipped), continuous after */
     for (i = 0; i < 1024 && out[i] == 0; i++) ;
@@ -63,7 +63,7 @@ static void test_delays(void)
     BC_CHECK(c.target == 8820UL - 1536);
     /* in step with -500 ms */
     bc_mirror_core_init(&c, store, CAP, BC_TRUE, -500, 3307, 2205);
-    BC_CHECK(c.target == 66150UL - 22050 - 3307);
+    BC_CHECK(c.target == (unsigned long)BC_MC_SYNC_DELAY - 22050 - 3307);
 }
 
 /* offset changes while playing: +100 ms inserts silence, back to 0 skips */
@@ -90,7 +90,7 @@ static void test_fine_tuning(void)
         if (zeros >= 4410) break;
     }
     BC_CHECK(zeros == 4410);
-    BC_CHECK(c.target == 66150UL + 4410 - 3307);
+    BC_CHECK(c.target == (unsigned long)BC_MC_SYNC_DELAY + 4410 - 3307);
     /* -100 ms: 4410 frames skipped */
     feed(&c, 2048); bc_mirror_core_take(&c, out, 2048);
     before = out[2047];
@@ -98,7 +98,7 @@ static void test_fine_tuning(void)
     feed(&c, 2048); bc_mirror_core_take(&c, out, 2048);
     after = out[0];
     BC_CHECK(after == before + 1 + 4410);
-    BC_CHECK(c.target == 66150UL - 3307);
+    BC_CHECK(c.target == (unsigned long)BC_MC_SYNC_DELAY - 3307);
 }
 
 /* 1000 ppm clock drift both ways: the fill must stay in its window */

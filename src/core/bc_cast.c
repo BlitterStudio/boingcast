@@ -430,7 +430,7 @@ static void stream_tick(bc_cast *c)
         uint32_t want = c->owed < BC_CAST_CHUNK ? c->owed : BC_CAST_CHUNK, got = 0, i;
         uint8_t *o = c->out;
         if (c->io->tcp_queued(c->io->ctx, ch) + want * 4 > QUEUE_MAX) break;   /* the receiver is full */
-        if (c->ring) got = bc_ring_read(c->ring, c->frames, want);
+        if (c->ring) got = bc_ring_take(c->ring, c->frames, want);
         if (got < want) {
             if (c->last_full && c->ring) c->underruns++;
             memset(c->frames + got, 0, (want - got) * 4);
