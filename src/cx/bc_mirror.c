@@ -14,8 +14,7 @@
  *     FIFO fill is known to the frame, so the delay is too, and nothing of
  *     AHI's own buffering comes in between. The library calls and the
  *     interrupt feeding follow ProTracker 4.1 (src/sys/amigus41.asm);
- * the PCM register layout is the one the
- *     AmiGUS AHI driver uses.
+ *     the PCM register layout is the one the AmiGUS AHI driver uses.
  *
  * The delay: in step, the local sound waits as long as the receiver
  * buffers (the sender's 1.5 s); at once, as little as the output needs.
