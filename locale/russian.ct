@@ -552,16 +552,16 @@ MSG_WARM
 ; Warm
 ;
 MSG_SET_WHEN
-Когда
-; When
+Без приёмника
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Всегда
-; Always
+Всё равно играть здесь
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Только при трансляции
-; Only while streaming
+Тишина
+; Stay silent
 ;
 MSG_SONG_TITLE
 Название

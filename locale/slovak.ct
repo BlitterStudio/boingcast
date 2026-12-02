@@ -552,16 +552,16 @@ Teplý
 ; Warm
 ;
 MSG_SET_WHEN
-Kedy
-; When
+Bez prijímača
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Vždy
-; Always
+Aj tak hrať tu
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Len pri streamovaní
-; Only while streaming
+Ticho
+; Stay silent
 ;
 MSG_SONG_TITLE
 Názov skladby

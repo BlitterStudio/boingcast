@@ -552,16 +552,16 @@ Varm
 ; Warm
 ;
 MSG_SET_WHEN
-När
-; When
+Utan mottagare
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Alltid
-; Always
+Spela här ändå
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Bara vid strömning
-; Only while streaming
+Tyst
+; Stay silent
 ;
 MSG_SONG_TITLE
 Låttitel

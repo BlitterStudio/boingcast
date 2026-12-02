@@ -414,13 +414,13 @@ MSG_WARM (137//16)
 Warm
 ;
 MSG_SET_WHEN (139//24)
-When
+Without receiver
 ;
 MSG_WHEN_ALWAYS (140//40)
-Always
+Play here anyway
 ;
 MSG_WHEN_STREAM (141//40)
-Only while streaming
+Stay silent
 ;
 MSG_SONG_TITLE (142//24)
 Song title

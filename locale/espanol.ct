@@ -552,16 +552,16 @@ Cálido
 ; Warm
 ;
 MSG_SET_WHEN
-Cuándo
-; When
+Sin receptor
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Siempre
-; Always
+Sonar aquí igualmente
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Solo al transmitir
-; Only while streaming
+Silencio
+; Stay silent
 ;
 MSG_SONG_TITLE
 Título

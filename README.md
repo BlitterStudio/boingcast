@@ -43,8 +43,8 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, picked by name, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
-  it) matches the two rooms by ear. Set to *Always*, it plays there without
-  a receiver too, so programs can stay on the BoingCast audio mode.
+  it) matches the two rooms by ear. With *Play here anyway*, it plays there
+  without a receiver too, so programs can stay on the BoingCast audio mode.
 
   <img src=".github/assets/usecase-mirror.png" width="800" alt="BoingCast sends one mix to an AirPlay 2 receiver in another room and, delayed to match, to the Amiga's own output">
 - **A file from the Workbench.** Drop a WAV file on the BoingCast icon, or

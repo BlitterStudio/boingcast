@@ -552,16 +552,16 @@ Sıcak
 ; Warm
 ;
 MSG_SET_WHEN
-Ne zaman
-; When
+Alıcı yokken
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Her zaman
-; Always
+Yine de burada çal
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Sadece yayında
-; Only while streaming
+Sessiz kal
+; Stay silent
 ;
 MSG_SONG_TITLE
 Şarkı adı

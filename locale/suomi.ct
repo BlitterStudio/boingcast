@@ -552,16 +552,16 @@ Lämmin
 ; Warm
 ;
 MSG_SET_WHEN
-Milloin
-; When
+Ilman vastaanotinta
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Aina
-; Always
+Soita silti täällä
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Vain suoratoiston aikana
-; Only while streaming
+Hiljaa
+; Stay silent
 ;
 MSG_SONG_TITLE
 Kappaleen nimi

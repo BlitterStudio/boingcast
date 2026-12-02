@@ -552,16 +552,16 @@ MSG_WARM
 ; Warm
 ;
 MSG_SET_WHEN
-Πότε
-; When
+Χωρίς δέκτη
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Πάντα
-; Always
+Αναπαραγωγή εδώ
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Μόνο κατά τη ροή
-; Only while streaming
+Σιωπή
+; Stay silent
 ;
 MSG_SONG_TITLE
 Τίτλος

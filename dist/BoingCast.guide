@@ -149,7 +149,7 @@ With the main window active, the right mouse button shows:
 
 @{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, or Off. The list comes from the mode files in DEVS:AudioModes; no driver is loaded for it.
 
-@{b}When:@{ub} "Always" plays there whenever a program plays to the BoingCast audio mode, with or without a receiver: BoingCast then works as a sound card of its own that passes the sound on. "Only while streaming" plays there only while a receiver is connected.
+@{b}Without receiver:@{ub} "Play here anyway" plays there whenever a program plays to the BoingCast audio mode, also with no receiver connected: BoingCast then works as a sound card of its own that passes the sound on. "Stay silent" plays there only while a receiver is connected.
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound so both play the same moment; "At once" is for headphones.
 
@@ -241,7 +241,7 @@ The TV shows a title: the name of the WAV file BoingCast plays, else the text se
 @endnode
 
 @node Mirror "Mirror mode"
-With mirror mode the sound plays on the Amiga's own sound card too: at the same time as on the receiver, or, set to "Always", also when no receiver is connected. Then you can leave every program on the BoingCast audio mode and only connect when you want the sound in another room.
+With mirror mode the sound plays on the Amiga's own sound card too: at the same time as on the receiver, or, set to "Play here anyway", also when no receiver is connected. Then you can leave every program on the BoingCast audio mode and only connect when you want the sound in another room.
 
 BoingCast's AHI driver is the gateway: everything a program plays to the BoingCast audio mode goes to the receiver, and a copy goes on to the Amiga's own output. You choose that output in the @{"settings" link Settings} under "Sound card":
 
@@ -249,7 +249,7 @@ BoingCast's AHI driver is the gateway: everything a program plays to the BoingCa
 
 @{b}AmiGUS, direct:@{ub} with an AmiGUS card and amigus.library, BoingCast plays to the card itself, without AHI in between. The delay is then known to the millisecond, and there is less of it. The card's PCM part must be free: if the AmiGUS AHI driver is playing at the same moment, the main window says "AmiGUS in use"; choose an AmiGUS mode from the list then, or stop the other program. The volume stays as set in the AmiGUS mixer.
 
-Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu). "When" in the settings decides whether it plays always or only while streaming; without a receiver it plays at once, with one in step.
+Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu). "Without receiver" in the settings decides whether it also plays when no receiver is connected; without a receiver it plays at once, with one in step.
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound by the receiver's delay (about 1.6 seconds), so both rooms hear the same moment. "At once" plays it as soon as the output allows, for headphones while the stream goes to another room.
 

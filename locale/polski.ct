@@ -552,16 +552,16 @@ Ciepły
 ; Warm
 ;
 MSG_SET_WHEN
-Kiedy
-; When
+Bez odbiornika
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Zawsze
-; Always
+Graj tutaj mimo to
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Tylko podczas strumienia
-; Only while streaming
+Cisza
+; Stay silent
 ;
 MSG_SONG_TITLE
 Tytuł utworu

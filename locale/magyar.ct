@@ -552,16 +552,16 @@ Meleg
 ; Warm
 ;
 MSG_SET_WHEN
-Mikor
-; When
+Vevő nélkül
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Mindig
-; Always
+Itt mégis szóljon
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Csak streameléskor
-; Only while streaming
+Csend
+; Stay silent
 ;
 MSG_SONG_TITLE
 Dalcím

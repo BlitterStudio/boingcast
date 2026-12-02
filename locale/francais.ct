@@ -552,16 +552,16 @@ Chaud
 ; Warm
 ;
 MSG_SET_WHEN
-Quand
-; When
+Sans récepteur
+; Without receiver
 ;
 MSG_WHEN_ALWAYS
-Toujours
-; Always
+Jouer ici quand même
+; Play here anyway
 ;
 MSG_WHEN_STREAM
-Seulement en diffusion
-; Only while streaming
+Rester muet
+; Stay silent
 ;
 MSG_SONG_TITLE
 Titre
