@@ -53,8 +53,10 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
 ## Features
 
 <p align="center">
-  <img src=".github/assets/shot-settings.png" width="408" alt="The BoingCast settings window">
-  <img src=".github/assets/shot-about.png" width="480" alt="The BoingCast About window">
+  <img src=".github/assets/shot-settings.png" width="518" alt="The BoingCast settings window: what plays at start and how it plays on this Amiga">
+  <img src=".github/assets/shot-sound.png" width="340" alt="The BoingCast sound window: bass up 6 dB, treble down 3 dB, with the curve">
+  <br>
+  <img src=".github/assets/shot-about.png" width="763" alt="The BoingCast About window">
 </p>
 
 - **Any AHI program, unchanged.** BoingCast adds the audio mode "BoingCast:
