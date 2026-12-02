@@ -18,7 +18,8 @@ Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
 
 Pick a receiver, and whatever an AHI program plays (a module player, a demo,
 a game) comes out of it. The programs need no change: BoingCast brings its
-own AHI audio mode.
+own AHI audio mode. It speaks AirPlay 2 with HomeKit pairing and an encrypted,
+lossless stream, as Apple devices do, and also AirPlay 1 and Google Cast.
 
 <p align="center">
   <img src=".github/assets/shot-hippoplayer.png" width="749" alt="HippoPlayer plays a module through the BoingCast AHI mode; the BoingCast window next to it streams to an Apple TV">
