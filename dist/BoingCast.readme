@@ -11,13 +11,16 @@ Google Cast receivers: Apple TV (4th generation and later), HomePod, a Mac
 (macOS AirPlay Receiver), AirPlay 2 speakers, AirPlay 1 receivers,
 Chromecast, Google TV and Android TV with Chromecast built in.
 
-It is a commodity. A small button with a checkered ball in the Workbench
-title bar opens a window with the receivers found on the network. Pick one,
-and every program that plays to the AHI audio mode
-"BoingCast: 44.1 kHz 16 bit stereo" plays there. The window is also
-reached through the Tools menu, the hotkey (ctrl alt b) and the ARexx port
-BOINGCAST. From the Shell: BoingCast <receiver> <file.wav>, or
-BoingCast LIST.
+Pick a receiver, and whatever an AHI program plays (a module player, a
+demo, a game) comes out of it. The programs need no change: BoingCast
+brings its own AHI audio mode, "BoingCast: 44.1 kHz 16 bit stereo". It
+speaks AirPlay 2 with HomeKit pairing and an encrypted, lossless stream,
+as Apple devices do, and also AirPlay 1 and Google Cast.
+
+BoingCast is a commodity: its window lists the receivers found on the
+network and opens from the title-bar button, the hotkey (ctrl alt b), the
+Tools menu or the ARexx port BOINGCAST. From the Shell:
+BoingCast <receiver> <file.wav>, or BoingCast LIST.
 
 
 What it does
@@ -92,6 +95,13 @@ your player uses. Run Install again and choose "Remove" to uninstall.
 
 The manual (BoingCast.guide) covers the window, settings, tooltypes, ARexx,
 the Shell and common problems.
+
+
+Donate
+------
+
+BoingCast is free. If you like it, you can support its author:
+https://paypal.me/akustikrausch
 
 
 License

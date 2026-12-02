@@ -261,7 +261,8 @@ WAV stream, paced to the Amiga's clock, together with the cover picture.
 ## Donate
 
 BoingCast is free. If you like it, you can support its author:
-[paypal.me/akustikrausch](https://paypal.me/akustikrausch)
+
+<a href="https://paypal.me/akustikrausch"><img src="https://img.shields.io/badge/PayPal-paypal.me%2Fakustikrausch-00457C?logo=paypal&logoColor=white" alt="Donate with PayPal: paypal.me/akustikrausch"></a>
 
 ## License
 
