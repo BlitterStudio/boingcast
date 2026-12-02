@@ -75,6 +75,7 @@ extern struct Library *IconBase;     /* opened by bc_cx.c for the tooltypes */
 /* ahi.device's AHI_GetAudioAttrsA (LVO -108), for the unit names */
 ULONG bc_ahi_attrs(__reg("a6") struct Library *, __reg("d0") ULONG, __reg("a2") APTR,
                    __reg("a1") struct TagItem *) = "\tjsr\t-108(a6)";
+static ULONG bc_ahi_next(__reg("a6") struct Library *b, __reg("d0") ULONG last) = "\tjsr\t-102(a6)";
 
 /* ------------------------------------------------------------ locale */
 
@@ -129,6 +130,8 @@ typedef struct win {
 } win;
 
 #define MAX_ITEMS BC_GUI_MAX
+#define MAX_OUT 40                  /* entries of the sound card list */
+#define MAX_MODES 36
 #define ABOUT_LINES 40
 #define ASL_PATH 256
 
@@ -191,9 +194,12 @@ struct bc_gui {
     struct DiskObject *icon;
     bc_gui_info info;
     bc_settings set_edit;           /* what the settings window shows */
-    char unit_names[6][48];
+    char unit_names[MAX_OUT][48];
+    int out_unit[MAX_OUT];          /* what each entry of the sound card list means */
+    ULONG out_mode[MAX_OUT];
+    int n_out;
     bc_bool has_amigus;         /* the settings offer "AmiGUS, direct" */
-    const char *unit_labels[7], *timing_labels[3], *kind_labels[6];
+    const char *unit_labels[MAX_OUT + 1], *timing_labels[3], *kind_labels[6];
     char status[200], pin_for[64], pair_text[160], pin_hint[2][100];
     int n_lines;                    /* lines on the About page shown */
     WORD pin_hw, pin_hh;
@@ -1217,25 +1223,36 @@ void bc_gui_error_retry(bc_gui *g, int msg_id, const char *detail) { error_req(g
  * requester right there ("AmiGUS.audio: Error 257" while ProTracker holds
  * the card). On the main task that would stop the stream until someone
  * clicks. Until the answer is in, the cycle shows plain "Unit n". */
-static struct { ULONG mode[4]; char name[4][40]; } ahi_q;  /* the helper's in and out */
-static char ahi_names[4][40];           /* the last answer */
+static struct { int n; ULONG mode[MAX_MODES]; char name[MAX_MODES][40]; } ahi_q;   /* the helper's answer */
+static int ahi_n;                       /* the last answer, copied over */
+static ULONG ahi_mode[MAX_MODES];
+static char ahi_name[MAX_MODES][40];
 static bc_bool ahi_asking, ahi_known;
 static bc_gui *ahi_gui;
 
+/* Every stereo mode AHI knows, but our own: asked through ahi.device's
+ * library interface in a helper, as a driver may put up a requester. */
 static void ahi_names_work(void *unused)
 {
     struct MsgPort *mp = CreateMsgPort();
     struct AHIRequest *io = mp ? (struct AHIRequest *)CreateIORequest(mp, sizeof *io) : NULL;
-    int u;
     (void)unused;
+    ahi_q.n = 0;
     if (io && OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)io, 0) == 0) {
         struct Library *ahi = (struct Library *)io->ahir_Std.io_Device;
-        for (u = 0; u < 4; u++) {
-            struct TagItem t[3];
-            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)ahi_q.name[u];
-            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof ahi_q.name[u];
-            t[2].ti_Tag = TAG_DONE;
-            if (ahi_q.mode[u]) bc_ahi_attrs(ahi, ahi_q.mode[u], NULL, t);
+        ULONG id = AHI_INVALID_ID;
+        while ((id = bc_ahi_next(ahi, id)) != AHI_INVALID_ID && ahi_q.n < MAX_MODES) {
+            struct TagItem t[5];
+            ULONG stereo = 0, pan = 0;
+            if ((id & 0xFFFF0000UL) == 0x0B0C0000UL) continue;     /* BoingCast's own: round and round */
+            ahi_q.name[ahi_q.n][0] = 0;
+            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)ahi_q.name[ahi_q.n];
+            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof ahi_q.name[0];
+            t[2].ti_Tag = AHIDB_Stereo; t[2].ti_Data = (ULONG)&stereo;
+            t[3].ti_Tag = AHIDB_Panning; t[3].ti_Data = (ULONG)&pan;
+            t[4].ti_Tag = TAG_DONE;
+            if (!bc_ahi_attrs(ahi, id, NULL, t) || !ahi_q.name[ahi_q.n][0] || !(stereo || pan)) continue;
+            ahi_q.mode[ahi_q.n++] = id;
         }
         CloseDevice((struct IORequest *)io);
     }
@@ -1243,95 +1260,90 @@ static void ahi_names_work(void *unused)
     if (mp) DeleteMsgPort(mp);
 }
 
-/* "Unit 1: AmiGUS: Fast 16 bit stereo" from the last answer */
+/* the list: Off, every mode, the AmiGUS directly, and an old unit setting */
 static void unit_labels_fill(bc_gui *g)
 {
-    int u;
-    for (u = 0; u < 4; u++) {
-        char name[40];
-        sprintf(g->unit_names[u + 1], "%.16s", "");
-        sprintf(name, bc_str(MSG_SET_UNIT), (long)u);     /* at most 48 by the catalog */
-        strncat(g->unit_names[u + 1], name, 16);
-        strcpy(name, ahi_names[u]);
-        if (name[0]) {                      /* "AmiGUS: Fast 16 bit stereo" is enough */
-            char *cut = strstr(name, " - ");
-            if (cut) *cut = 0;
-            strcat(g->unit_names[u + 1], ": ");
-            strncat(g->unit_names[u + 1], name, 28);
-        }
+    const bc_settings *st = &g->set_edit;
+    int n = 0, i;
+    bc_bool have = BC_FALSE;
+    strcpy(g->unit_names[n], bc_str(MSG_SET_OFF));
+    g->out_unit[n] = -1; g->out_mode[n++] = 0;
+    for (i = 0; i < ahi_n && n < MAX_OUT - 3; i++) {
+        strncpy(g->unit_names[n], ahi_name[i], 47);
+        g->unit_names[n][47] = 0;
+        g->out_unit[n] = BC_MIRROR_MODE; g->out_mode[n++] = ahi_mode[i];
+        if (st->local_unit == BC_MIRROR_MODE && st->local_mode == ahi_mode[i]) have = BC_TRUE;
     }
+    if (st->local_unit == BC_MIRROR_MODE && !have) {    /* chosen before, not (yet) asked */
+        if (st->local_mode_name[0]) strcpy(g->unit_names[n], st->local_mode_name);
+        else sprintf(g->unit_names[n], "AHI 0x%08lx", (unsigned long)st->local_mode);
+        g->out_unit[n] = BC_MIRROR_MODE; g->out_mode[n++] = st->local_mode;
+    }
+    if (g->has_amigus) {
+        strcpy(g->unit_names[n], bc_str(MSG_SET_AMIGUS));
+        g->out_unit[n] = BC_MIRROR_AMIGUS; g->out_mode[n++] = 0;
+    }
+    if (st->local_unit >= 0 && st->local_unit <= 3) {   /* from settings before 1.0 */
+        sprintf(g->unit_names[n], "AHI unit %d", st->local_unit);
+        g->out_unit[n] = st->local_unit; g->out_mode[n++] = 0;
+    }
+    for (i = 0; i < n; i++) g->unit_labels[i] = g->unit_names[i];
+    g->unit_labels[n] = NULL;
+    g->n_out = n;
 }
 
-/* back on the main task: keep the answer, and show it if the settings are open */
+/* the entry that matches a setting (Off when none does) */
+static int out_index(bc_gui *g, int unit, ULONG mode)
+{
+    int i;
+    for (i = 0; i < g->n_out; i++)
+        if (g->out_unit[i] == unit && (unit != BC_MIRROR_MODE || g->out_mode[i] == mode)) return i;
+    return 0;
+}
+
 static void ahi_names_done(void *unused)
 {
     bc_gui *g = ahi_gui;
     (void)unused;
-    memcpy(ahi_names, ahi_q.name, sizeof ahi_names);
+    ahi_n = ahi_q.n;
+    memcpy(ahi_mode, ahi_q.mode, sizeof ahi_mode);
+    memcpy(ahi_name, ahi_q.name, sizeof ahi_name);
     ahi_asking = BC_FALSE;
     ahi_known = BC_TRUE;
-    if (g && g->set.w && g->g_s[4]) {
+    if (g && g->set.w && g->g_s[4]) {           /* the list changes under the cursor: keep what it shows */
         ULONG v = 0;
+        int u;
+        ULONG md;
         GT_GetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
+        u = v < (ULONG)g->n_out ? g->out_unit[v] : -1;
+        md = v < (ULONG)g->n_out ? g->out_mode[v] : 0;
+        GT_SetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Labels, ~0UL, TAG_DONE);
         unit_labels_fill(g);
         GT_SetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Labels, (ULONG)g->unit_labels,
-                          GTCY_Active, v, TAG_DONE);
+                          GTCY_Active, out_index(g, u, md), TAG_DONE);
     }
 }
 
-/* AHI units 0..3 with the mode each is set to (ENV:Sys/ahi.prefs, names
- * from ahi.device), so nobody has to guess unit numbers. The prefs file is
- * walked as IFF by hand: FORM header, then chunks, AHIU holding the unit
- * number at +8 and its mode id at +12. Plus "AmiGUS, direct" when a card
- * is there (or already chosen). */
+/* The sound card list, once per session from AHI (in the background; until
+ * the answer is in, the list holds what is chosen), and "AmiGUS, direct"
+ * when that card is there (or already chosen). */
 static void unit_names(bc_gui *g)
 {
-    ULONG mode[4] = { 0, 0, 0, 0 };
-    BPTR f;
-    int u;
-    static UBYTE buf[1024];
-    LONG n = 0;
-    f = Open((STRPTR)"ENV:Sys/ahi.prefs", MODE_OLDFILE);
-    if (f) { n = Read(f, buf, sizeof buf); Close(f); }
-    if (n > 12 && !memcmp(buf, "FORM", 4)) {
-        LONG p = 12;
-        while (p + 8 <= n) {
-            ULONG len = ((ULONG)buf[p + 4] << 24) | ((ULONG)buf[p + 5] << 16) | ((ULONG)buf[p + 6] << 8) | buf[p + 7];
-            if (len > (ULONG)(n - p - 8)) break;            /* a chunk past the end: a broken file */
-            if (!memcmp(buf + p, "AHIU", 4) && len >= 8) {
-                UBYTE unit = buf[p + 8];
-                if (unit < 4)
-                    mode[unit] = ((ULONG)buf[p + 12] << 24) | ((ULONG)buf[p + 13] << 16) |
-                                 ((ULONG)buf[p + 14] << 8) | buf[p + 15];
-            }
-            p += 8 + (LONG)((len + 1) & ~1UL);
-        }
-    }
-    /* asking AHI loads each unit's driver; the AmiGUS AHI driver then wants
+    /* asking AHI loads each mode's driver; the AmiGUS AHI driver then wants
      * the card's PCM part, which our own "AmiGUS, direct" mirror holds while
      * it plays (that clash put up "AmiGUS.audio: Error 257"): not then */
-    if (!ahi_asking && (memcmp(mode, ahi_q.mode, sizeof mode) || !ahi_known) &&
+    if (!ahi_asking && !ahi_known &&
         !(g->info.state != BC_ENG_IDLE && g->info.mirror == 1 && g->set_edit.local_unit == BC_MIRROR_AMIGUS)) {
-        memcpy(ahi_q.mode, mode, sizeof mode);  /* ask in the background: see ahi_names_work */
-        memset(ahi_q.name, 0, sizeof ahi_q.name);
         ahi_gui = g;
         if (bc_offload_run(ahi_names_work, ahi_names_done, NULL)) ahi_asking = BC_TRUE;
     }
-    unit_labels_fill(g);
-    strcpy(g->unit_names[0], bc_str(MSG_SET_OFF));
-    for (u = 0; u < 5; u++) g->unit_labels[u] = g->unit_names[u];
-    g->unit_labels[5] = NULL;
     {   /* an AmiGUS card, played directly (or already chosen) */
         struct Library *ag = OpenLibrary((STRPTR)"amigus.library", 1);
         bc_bool card = ag && ag_FindCard(ag, NULL) != NULL;
         if (ag) CloseLibrary(ag);
         g->has_amigus = card || g->set_edit.local_unit == BC_MIRROR_AMIGUS;
-        if (g->has_amigus) {
-            strcpy(g->unit_names[5], bc_str(MSG_SET_AMIGUS));
-            g->unit_labels[5] = g->unit_names[5];
-            g->unit_labels[6] = NULL;
-        }
     }
+    unit_labels_fill(g);
     g->timing_labels[0] = bc_str(MSG_SET_SYNC);
     g->timing_labels[1] = bc_str(MSG_SET_DIRECT);
     g->timing_labels[2] = NULL;
@@ -1396,7 +1408,7 @@ void bc_gui_settings(bc_gui *g)
     lw = (WORD)(maxlen(g, lab, 4) + 24);
     levw = (WORD)(tlen(g, "+1000 ms") + 8);
     {
-        WORD need = (WORD)(lw + maxlen(g, g->unit_labels, g->has_amigus ? 6 : 5) + 60);
+        WORD need = (WORD)(lw + maxlen(g, g->unit_labels, g->n_out) + 60);
         if (lw + maxlen(g, g->timing_labels, 2) + 60 > need) need = (WORD)(lw + maxlen(g, g->timing_labels, 2) + 60);
         if (need > w) w = need;
         need = (WORD)(tlen(g, bc_str(MSG_SET_APPICON)) + 60);
@@ -1423,7 +1435,7 @@ void bc_gui_settings(bc_gui *g)
     set_frames[1].t = (WORD)(y - pad); set_frames[1].cap = MSG_SET_LOCAL;
     ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[1], G_S_UNIT, PLACETEXT_LEFT);
     g->g_s[4] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->unit_labels,
-                                   GTCY_Active, g->set_edit.local_unit + 1, TAG_DONE);
+                                   GTCY_Active, out_index(g, g->set_edit.local_unit, g->set_edit.local_mode), TAG_DONE);
     y = (WORD)(y + row);
     ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[2], G_S_TIMING, PLACETEXT_LEFT);
     g->g_s[5] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->timing_labels,
@@ -1469,7 +1481,14 @@ static void read_settings(bc_gui *g, bc_settings *s)
     strncpy(s->hotkey, gadget_text(g->g_s[3]), sizeof s->hotkey - 1);
     s->hotkey[sizeof s->hotkey - 1] = 0;
     GT_GetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
-    s->local_unit = (int)v - 1;
+    if (v < (ULONG)g->n_out) {
+        s->local_unit = g->out_unit[v];
+        if (s->local_unit == BC_MIRROR_MODE) {
+            s->local_mode = g->out_mode[v];
+            strncpy(s->local_mode_name, g->unit_names[v], sizeof s->local_mode_name - 1);
+            s->local_mode_name[sizeof s->local_mode_name - 1] = 0;
+        }
+    }
     v = 0;
     GT_GetGadgetAttrs(g->g_s[5], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
     s->local_sync = v == 0;

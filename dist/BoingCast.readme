@@ -43,7 +43,7 @@ What it does
 - Bass (up to +12 dB) and treble (-12 to +6 dB) for the receiver. Off, the
   sound goes out bit for bit.
 - Mirror mode: plays on the receiver and on the Amiga's own output at the
-  same time, in step: through any AHI unit, or directly on an AmiGUS card.
+  same time, in step: through any AHI card, picked by name, or directly on an AmiGUS card.
   A slider (-500..+1000 ms) matches the two by ear.
 - AirPods: pair them with an Apple TV (Settings, Remotes and Devices,
   Bluetooth), then stream BoingCast to that Apple TV, and the Amiga plays

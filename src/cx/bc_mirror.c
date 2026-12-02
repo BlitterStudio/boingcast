@@ -28,6 +28,7 @@
  * file is just the metal. */
 #include <exec/types.h>
 #include <exec/memory.h>
+#include <utility/hooks.h>
 #include <devices/ahi.h>
 #include <proto/exec.h>
 #include <string.h>
@@ -85,6 +86,20 @@ static ULONG ag_InstallInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR
 static void ag_RemoveInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
                                __reg("d1") APTR owner) = "\tjsr\t-54(a6)";
 
+/* ahi.device as a library (its device base is the library base) */
+static struct AHIAudioCtrl *ll_AllocAudio(__reg("a6") struct Library *b, __reg("a1") struct TagItem *t) = "\tjsr\t-42(a6)";
+static void ll_FreeAudio(__reg("a6") struct Library *b, __reg("a2") struct AHIAudioCtrl *c) = "\tjsr\t-48(a6)";
+static ULONG ll_ControlAudio(__reg("a6") struct Library *b, __reg("a2") struct AHIAudioCtrl *c,
+                             __reg("a1") struct TagItem *t) = "\tjsr\t-60(a6)";
+static void ll_SetVol(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") LONG vol, __reg("d2") LONG pan,
+                      __reg("a2") struct AHIAudioCtrl *c, __reg("d3") ULONG fl) = "\tjsr\t-66(a6)";
+static void ll_SetFreq(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") ULONG f,
+                       __reg("a2") struct AHIAudioCtrl *c, __reg("d2") ULONG fl) = "\tjsr\t-72(a6)";
+static void ll_SetSound(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") ULONG snd, __reg("d2") ULONG off,
+                        __reg("d3") LONG len, __reg("a2") struct AHIAudioCtrl *c, __reg("d4") ULONG fl) = "\tjsr\t-78(a6)";
+static ULONG ll_LoadSound(__reg("a6") struct Library *b, __reg("d0") ULONG snd, __reg("d1") ULONG type,
+                          __reg("a0") APTR info, __reg("a2") struct AHIAudioCtrl *c) = "\tjsr\t-90(a6)";
+
 struct bc_mirror {
     int kind;                       /* BC_MIRROR_AMIGUS, or an AHI unit (0-3) */
     bc_mirror_core c;               /* ring, delay, drift (src/audio/bc_mirror_core.c) */
@@ -95,6 +110,15 @@ struct bc_mirror {
     struct AHIRequest *link;
     bc_bool busy[2], device_open;
     int unit;
+    /* an AHI mode through ahi.device's own interface: two sounds of CHUNK
+     * frames, the one that is not playing refilled when the other starts */
+    ULONG mode;
+    struct Library *ahib;
+    struct AHIAudioCtrl *actrl;
+    struct Hook hook;
+    struct AHISampleInfo si[2];
+    volatile int next;              /* the sound the hook sees starting next */
+    bc_bool playing_ll;
     LONG open_rc;                   /* OpenDevice's answer, from the helper */
     bc_bool opening, closing, failed;   /* opening: the helper is still in OpenDevice */
     WORD *buf[2];
@@ -147,7 +171,69 @@ static void ahi_send(bc_mirror *m, int i)
 static void ahi_open_work(void *arg)
 {
     bc_mirror *m = (bc_mirror *)arg;
-    m->open_rc = OpenDevice((STRPTR)AHINAME, (ULONG)m->unit, (struct IORequest *)m->req[0], 0);
+    if (m->kind != BC_MIRROR_MODE) {
+        m->open_rc = OpenDevice((STRPTR)AHINAME, (ULONG)m->unit, (struct IORequest *)m->req[0], 0);
+        return;
+    }
+    /* the mode: ahi.device without a unit, then an audio control of our own
+     * (this loads the mode's driver, which may put up a requester: here,
+     * in the helper, that stops nothing else) */
+    m->open_rc = OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)m->req[0], 0);
+    if (m->open_rc) return;
+    m->ahib = (struct Library *)m->req[0]->ahir_Std.io_Device;
+    {
+        struct TagItem t[7];
+        t[0].ti_Tag = AHIA_AudioID; t[0].ti_Data = m->mode;
+        t[1].ti_Tag = AHIA_MixFreq; t[1].ti_Data = RATE;
+        t[2].ti_Tag = AHIA_Channels; t[2].ti_Data = 1;
+        t[3].ti_Tag = AHIA_Sounds; t[3].ti_Data = 2;
+        t[4].ti_Tag = AHIA_SoundFunc; t[4].ti_Data = (ULONG)&m->hook;
+        t[5].ti_Tag = AHIA_UserData; t[5].ti_Data = (ULONG)m;
+        t[6].ti_Tag = TAG_DONE;
+        m->actrl = ll_AllocAudio(m->ahib, t);
+    }
+    if (!m->actrl) { m->open_rc = -1; return; }
+    {
+        int i;
+        for (i = 0; i < 2; i++) {
+            m->si[i].ahisi_Type = AHIST_S16S;
+            m->si[i].ahisi_Address = m->buf[i];
+            m->si[i].ahisi_Length = CHUNK;
+            if (ll_LoadSound(m->ahib, (ULONG)i, AHIST_DYNAMICSAMPLE, &m->si[i], m->actrl)) { m->open_rc = -2; return; }
+        }
+    }
+}
+
+/* AHI calls this as each sound starts: the other one is refilled from the
+ * core (a block of CHUNK frames, in the ring's layout, which on a big-endian
+ * CPU is the interleaved 16-bit stereo AHI wants) and queued behind it.
+ * It may run in an interrupt: the core takes no locks, the buffers are ours. */
+static ULONG ll_sound(__reg("a0") struct Hook *h, __reg("a2") struct AHIAudioCtrl *ac,
+                      __reg("a1") struct AHISoundMessage *sm)
+{
+    bc_mirror *m = (bc_mirror *)h->h_Data;
+    int o = 1 - m->next;
+    (void)sm;
+    bc_mirror_core_take(&m->c, (uint32_t *)(void *)m->buf[o], CHUNK);
+    ll_SetSound(m->ahib, 0, (ULONG)o, 0, 0, ac, 0);
+    m->next = o;
+    return 0;
+}
+
+/* silence in both, then play: the hook keeps it going from here */
+static void ll_start(bc_mirror *m)
+{
+    struct TagItem t[2];
+    memset(m->buf[0], 0, CHUNK * 4);
+    memset(m->buf[1], 0, CHUNK * 4);
+    m->next = 0;
+    ll_SetFreq(m->ahib, 0, RATE, m->actrl, AHISF_IMM);
+    ll_SetVol(m->ahib, 0, 0x10000L, 0x8000L, m->actrl, AHISF_IMM);
+    ll_SetSound(m->ahib, 0, 0, 0, 0, m->actrl, AHISF_IMM);
+    t[0].ti_Tag = AHIC_Play; t[0].ti_Data = TRUE;
+    t[1].ti_Tag = TAG_DONE;
+    ll_ControlAudio(m->ahib, m->actrl, t);
+    m->playing_ll = BC_TRUE;
 }
 
 static void ahi_free(bc_mirror *m);
@@ -158,6 +244,20 @@ static void ahi_open_done(void *arg)
 {
     bc_mirror *m = (bc_mirror *)arg;
     m->opening = BC_FALSE;
+    if (m->kind == BC_MIRROR_MODE) {
+        if (m->open_rc == 0) {
+            m->device_open = BC_TRUE;
+            ll_start(m);
+        }
+        else {
+            strcpy(mirror_err, m->open_rc == -1 ? "AHI mode not available" : m->open_rc == -2 ?
+                   "AHI mode: out of memory" : "ahi.device not available");
+            if (m->open_rc < 0) m->device_open = BC_TRUE;   /* opened: closed again in ahi_close */
+            m->failed = BC_TRUE;
+        }
+        if (m->closing) ahi_free(m);
+        return;
+    }
     if (m->open_rc == 0) {
         m->device_open = BC_TRUE;
         m->req[1] = (struct AHIRequest *)AllocVec(sizeof(struct AHIRequest), MEMF_PUBLIC);
@@ -182,6 +282,8 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
     if (!m->req[0]) return BC_FALSE;
     m->req[0]->ahir_Version = 4;
     m->unit = unit;
+    m->hook.h_Entry = (HOOKFUNC)ll_sound;
+    m->hook.h_Data = m;
     m->opening = BC_TRUE;
     if (bc_offload_run(ahi_open_work, ahi_open_done, m)) return BC_TRUE;
     m->opening = BC_FALSE;                      /* no helper: open it here after all */
@@ -195,6 +297,7 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
 static void ahi_poll(bc_mirror *m)
 {
     int i;
+    if (m->kind == BC_MIRROR_MODE) return;      /* AHI drives it through the hook */
     if (!m->device_open || !m->req[1]) return;  /* still opening, or it failed */
     if (!m->busy[0] && !m->busy[1]) {
         m->link = NULL;
@@ -216,6 +319,14 @@ static void ahi_poll(bc_mirror *m)
 static void ahi_close(bc_mirror *m)
 {
     int i;
+    if (m->actrl) {                             /* stop first: no hook after this */
+        struct TagItem t[2];
+        t[0].ti_Tag = AHIC_Play; t[0].ti_Data = FALSE;
+        t[1].ti_Tag = TAG_DONE;
+        if (m->playing_ll) ll_ControlAudio(m->ahib, m->actrl, t);
+        ll_FreeAudio(m->ahib, m->actrl);
+        m->actrl = NULL;
+    }
     for (i = 0; i < 2; i++)
         if (m->req[i] && m->busy[i]) {
             AbortIO((struct IORequest *)m->req[i]);
@@ -334,7 +445,7 @@ static void ag_close(bc_mirror *m)
 
 /* allocate the ring (about 6 s), set the core up with what the chosen
  * output buffers downstream, then bring the hardware up */
-bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms)
+bc_mirror *bc_mirror_open(int output, ULONG mode, bc_bool sync, int offset_ms)
 {
     bc_mirror *m = (bc_mirror *)AllocVec(sizeof *m, MEMF_PUBLIC | MEMF_CLEAR);
     bc_bool ok;
@@ -342,10 +453,13 @@ bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms)
     if (!m) { strcpy(mirror_err, "out of memory"); return NULL; }
     m->store = (uint32_t *)AllocVec(RING * 4, MEMF_PUBLIC | MEMF_CLEAR);
     if (!m->store) { strcpy(mirror_err, "out of memory"); FreeVec(m); return NULL; }
-    m->kind = output == BC_MIRROR_AMIGUS ? BC_MIRROR_AMIGUS : output;
+    m->kind = output;
+    m->mode = mode;
     if (m->kind == BC_MIRROR_AMIGUS)   /* the FIFO holds between the watermark and full */
         bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms,
                             (AG_FIFO_FRAMES + AG_WTMK_WORDS / 2) / 2, 512);
+    else if (m->kind == BC_MIRROR_MODE)  /* one sound playing, one queued, and AHI's mixing buffer */
+        bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms, CHUNK * 2, CHUNK);
     else                               /* one request playing, one queued */
         bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms, CHUNK * 3 / 2, CHUNK);
     ok = m->kind == BC_MIRROR_AMIGUS ? ag_open(m) : ahi_open(m, output);
@@ -360,16 +474,16 @@ bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms)
 void bc_mirror_set_offset(bc_mirror *m, int offset_ms)
 {
     if (!m) return;
-    if (m->kind == BC_MIRROR_AMIGUS) Disable();     /* the interrupt takes from the same core */
+    if (m->kind >= BC_MIRROR_AMIGUS) Disable();     /* an interrupt or AHI's hook takes from the same core */
     bc_mirror_core_set_offset(&m->c, offset_ms);
-    if (m->kind == BC_MIRROR_AMIGUS) Enable();
+    if (m->kind >= BC_MIRROR_AMIGUS) Enable();
 }
 
 bc_ring *bc_mirror_ring(bc_mirror *m) { return &m->c.ring; }
 
 ULONG bc_mirror_signal(bc_mirror *m)
 {
-    return m && m->kind != BC_MIRROR_AMIGUS ? 1UL << m->port->mp_SigBit : 0;
+    return m && m->kind < BC_MIRROR_AMIGUS ? 1UL << m->port->mp_SigBit : 0;
 }
 
 void bc_mirror_poll(bc_mirror *m)

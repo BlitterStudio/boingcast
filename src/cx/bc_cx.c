@@ -92,7 +92,8 @@ typedef struct cx {
     bc_engine_state shown;
     int volume;
     unsigned long last_update;
-    int local_unit;             /* settings: AHI unit for mirror mode, -1 = none */
+    int local_unit;             /* settings: mirror output (BC_MIRROR_...), -1 = none */
+    ULONG local_mode;           /* with BC_MIRROR_MODE: the AHI audio mode */
     bc_bool local_sync, mirror_on;
     bc_bool mirror_failed;      /* the output would not open: not again until something changes */
     bc_settings set;            /* the settings window's values */
@@ -360,7 +361,7 @@ static void mirror_check(cx *x)
         x->mirror_failed = BC_TRUE;
     }
     if (want && !x->mirror && !x->mirror_failed) {
-        x->mirror = bc_mirror_open(x->local_unit, x->local_sync, x->set.local_offset);
+        x->mirror = bc_mirror_open(x->local_unit, x->local_mode, x->local_sync, x->set.local_offset);
         if (x->mirror) bc_host_publish_mirror(x->h, bc_mirror_ring(x->mirror));
         else x->mirror_failed = BC_TRUE;
     } else if (!want && x->mirror) {
@@ -702,7 +703,7 @@ static int command(cx *x, char *line)
                 x->set.local_offset = ms;
                 bc_mirror_set_offset(x->mirror, ms);
                 {
-                    char text[240];
+                    char text[320];
                     settings_text(&x->set, text);
                     save_setting(x, "settings", text);
                 }
@@ -844,9 +845,10 @@ static void gui_info(cx *x)
 /* settings: "key=value" lines in ENVARC:BoingCast/settings */
 static void settings_text(const bc_settings *st, char *out)
 {
-    sprintf(out, "autoconnect=%d\nbutton=%d\nappicon=%d\nhotkey=%s\nlocalunit=%d\nlocalsync=%d\nlocaloffset=%d\n",
+    sprintf(out, "autoconnect=%d\nbutton=%d\nappicon=%d\nhotkey=%s\nlocalunit=%d\nlocalsync=%d\nlocaloffset=%d\n"
+            "localmode=%lu\nlocalname=%.39s\n",
             st->autoconnect ? 1 : 0, st->button ? 1 : 0, st->appicon ? 1 : 0, st->hotkey, st->local_unit,
-            st->local_sync ? 1 : 0, st->local_offset);
+            st->local_sync ? 1 : 0, st->local_offset, (unsigned long)st->local_mode, st->local_mode_name);
 }
 
 /* Keep the mirror delay inside BC_MIRROR_OFFSET_MIN..MAX. */
@@ -870,7 +872,9 @@ static void settings_parse(bc_settings *st, char *text)
         else if (!strcmp(line, "button")) st->button = atoi(eq) != 0;
         else if (!strcmp(line, "appicon")) st->appicon = atoi(eq) != 0;
         else if (!strcmp(line, "hotkey") && *eq) { strncpy(st->hotkey, eq, sizeof st->hotkey - 1); st->hotkey[sizeof st->hotkey - 1] = 0; }
-        else if (!strcmp(line, "localunit")) st->local_unit = atoi(eq) >= 0 && atoi(eq) <= BC_MIRROR_AMIGUS ? atoi(eq) : -1;
+        else if (!strcmp(line, "localunit")) st->local_unit = atoi(eq) >= 0 && atoi(eq) <= BC_MIRROR_MODE ? atoi(eq) : -1;
+        else if (!strcmp(line, "localmode")) st->local_mode = (ULONG)strtoul(eq, NULL, 10);
+        else if (!strcmp(line, "localname")) { strncpy(st->local_mode_name, eq, sizeof st->local_mode_name - 1); st->local_mode_name[sizeof st->local_mode_name - 1] = 0; }
         else if (!strcmp(line, "localoffset")) st->local_offset = clamp_offset(atoi(eq));
         else if (!strcmp(line, "localsync")) st->local_sync = atoi(eq) != 0;
     }
@@ -903,9 +907,10 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
     }
     if (strcmp(st->hotkey, x->hotkey)) set_hotkey(x, st->hotkey);
     strcpy(x->set.hotkey, x->hotkey);
-    if (st->local_unit != x->local_unit || st->local_sync != x->local_sync) {
+    if (st->local_unit != x->local_unit || st->local_sync != x->local_sync || st->local_mode != x->local_mode) {
         mirror_down(x);
         x->local_unit = st->local_unit;
+        x->local_mode = st->local_mode;
         x->local_sync = st->local_sync;
         x->mirror_failed = BC_FALSE;
         mirror_check(x);
@@ -913,7 +918,7 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
         bc_mirror_set_offset(x->mirror, st->local_offset);
     }
     if (save) {
-        char text[240];
+        char text[320];
         settings_text(&x->set, text);
         save_setting(x, "settings", text);
     }
@@ -1185,11 +1190,15 @@ int bc_cx_run(int argc, char **argv)
         const char *ai = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"APPICON", (STRPTR)"NO");
         const char *rcv0 = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"RECEIVER", (STRPTR)"");
         const char *ti = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"TITLE", (STRPTR)"YES");
-        char text[240];
+        char text[320];
         const char *off = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALOFFSET", (STRPTR)"0");
         x.no_titles = ti[0] == 'N' || ti[0] == 'n';
         x.ask_hippo = ieq(ti, "HIPPO");   /* off by default: see bc_hippo.c */
-        x.set.local_unit = (u[0] >= '0' && u[0] <= '3') ? u[0] - '0' : ieq(u, "AMIGUS") ? BC_MIRROR_AMIGUS : -1;
+        x.set.local_unit = (u[0] >= '0' && u[0] <= '3' && !u[1]) ? u[0] - '0' : ieq(u, "AMIGUS") ? BC_MIRROR_AMIGUS : -1;
+        if ((u[0] == '0' && (u[1] == 'x' || u[1] == 'X')) || u[0] == '$') {    /* an AHI mode id, hex */
+            x.set.local_mode = (ULONG)strtoul(u + (u[0] == '$' ? 1 : 2), NULL, 16);
+            x.set.local_unit = x.set.local_mode ? BC_MIRROR_MODE : -1;
+        }
         x.set.local_offset = clamp_offset(atoi(off));
         x.set.local_sync = !(d[0] == 'D' || d[0] == 'd');
         x.set.button = !(b[0] == 'N' || b[0] == 'n');
@@ -1199,6 +1208,7 @@ int bc_cx_run(int argc, char **argv)
         if (load_setting(&x, "settings", text, sizeof text) == 0) settings_parse(&x.set, text);
         load_setting(&x, "window", x.window, sizeof x.window);
         x.local_unit = x.set.local_unit;
+        x.local_mode = x.set.local_mode;
         x.local_sync = x.set.local_sync;
         if (strcmp(x.set.hotkey, x.hotkey)) set_hotkey(&x, x.set.hotkey);
         strcpy(x.set.hotkey, x.hotkey);

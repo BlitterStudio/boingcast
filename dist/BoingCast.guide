@@ -1,6 +1,6 @@
 @database BoingCast.guide
 @author "Andreas Wendorf (Akustikrausch)"
-@$VER: BoingCast.guide 1.0.0 (30.11.2026)
+@$VER: BoingCast.guide 1.0.0 (2.12.2026)
 @index Index
 @wordwrap
 
@@ -144,7 +144,7 @@ With the main window active, the right mouse button shows:
 
 @{b}Hotkey:@{ub} opens the main window, as a commodities description, for example "ctrl alt b" or "lcommand f10". If another program already uses the key, type a different one here. A description that cannot be read is not accepted: the screen flashes and the field stays active.
 
-@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: an AHI unit (listed with its card), "AmiGUS, direct" when an AmiGUS card is there, or Off.
+@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, or Off. BoingCast asks AHI for the list the first time the settings open; that takes a moment.
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound so both play the same moment; "At once" is for headphones.
 
@@ -240,9 +240,9 @@ With mirror mode the sound plays on the receiver and on the Amiga's own sound at
 
 BoingCast's AHI driver is the gateway: everything a program plays to the BoingCast audio mode goes to the receiver, and a copy goes on to the Amiga's own output. You choose that output in the @{"settings" link Settings} under "Sound card":
 
-@{b}An AHI unit:@{ub} any card AHI drives (Paula, Prelude, Toccata, AmiGUS, ...). In the AHI preferences, set one unit (for example unit 1) to that card. It must not be the unit that plays to BoingCast.
+@{b}An AHI mode:@{ub} any card AHI drives (Paula, Prelude, Toccata, AmiGUS, ...), picked by name from the list. BoingCast plays to it directly, so the AHI preferences stay as they are. BoingCast's own modes are not in the list.
 
-@{b}AmiGUS, direct:@{ub} with an AmiGUS card and amigus.library, BoingCast plays to the card itself, without AHI in between. The delay is then known to the millisecond, and there is less of it. The card's PCM part must be free: if the AmiGUS AHI driver is playing at the same moment, the main window says "AmiGUS in use"; play through an AHI unit then, or stop the other program. The volume stays as set in the AmiGUS mixer.
+@{b}AmiGUS, direct:@{ub} with an AmiGUS card and amigus.library, BoingCast plays to the card itself, without AHI in between. The delay is then known to the millisecond, and there is less of it. The card's PCM part must be free: if the AmiGUS AHI driver is playing at the same moment, the main window says "AmiGUS in use"; choose an AmiGUS mode from the list then, or stop the other program. The volume stays as set in the AmiGUS mixer.
 
 Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu).
 
@@ -279,7 +279,8 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}BUTTON=NO@{ub}              no title-bar button
   @{b}APPICON=YES@{ub}            an icon on the Workbench
   @{b}RECEIVER=name@{ub}          connect at start (RECEIVER=LAST: the last one)
-  @{b}LOCALUNIT=1@{ub}            AHI unit for @{"mirror mode" link Mirror}, or AMIGUS
+  @{b}LOCALUNIT=AMIGUS@{ub}       output for @{"mirror mode" link Mirror}: AMIGUS, or an AHI
+                         mode id in hex (0x00020004); 0-3 an AHI unit
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
   @{b}TITLE=NO@{ub}               no song titles to Google Cast receivers
@@ -396,7 +397,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}A "WarpOS Warning Message" about ppc.library appears:@{ub} both PowerPC systems are installed and PowerUp was running. See @{"PowerPC" link PowerPC}; with SetEnv BoingCast/NoPPC 1 BoingCast does not touch the PowerPC.
 
-@{b}"AmiGUS in use" next to "Also play here":@{ub} the AmiGUS AHI driver (or another program) has the card's PCM part. Choose the AHI unit of the AmiGUS instead of "AmiGUS, direct", or end the other program and switch mirror mode off and on.
+@{b}"AmiGUS in use" next to "Also play here":@{ub} the AmiGUS AHI driver (or another program) has the card's PCM part. Choose an AmiGUS mode from the list instead of "AmiGUS, direct", or end the other program and switch mirror mode off and on.
 
 @{b}The two rooms are not quite together:@{ub} move the fine tuning in the @{"settings" link Settings} while something plays; see @{"Mirror mode" link Mirror}.
 

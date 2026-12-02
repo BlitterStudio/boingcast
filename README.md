@@ -41,7 +41,7 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
   <img src=".github/assets/googlecast-tv-illustration.png" width="560" alt="Illustration: a TV shows Google's Default Media Receiver with the BoingCast picture and 'Amiga is playing'">
   <br><sub>Casting to a Google TV (TV: illustration).</sub>
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
-  the Amiga's own sound at once, in step: through any AHI card, or directly
+  the Amiga's own sound at once, in step: through any AHI card, picked by name, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
   it) matches the two rooms by ear.
 
@@ -186,7 +186,7 @@ All of these but `TITLE` are also in the settings window; tooltypes give the def
 | `CX_PRIORITY` | `0` | commodity priority |
 | `BUTTON` | `YES` | `NO` hides the title-bar button |
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
-| `LOCALUNIT` | | AHI unit for mirror mode, or `AMIGUS` for the AmiGUS directly |
+| `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, or an AHI mode id in hex (`0x00020004`) |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
 | `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers; `HIPPO` also asks HippoPlayer for its module name (off by default: an ARexx command can cost HippoPlayer its font setting) |

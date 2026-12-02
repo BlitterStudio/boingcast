@@ -9,8 +9,12 @@
 
 typedef struct bc_mirror bc_mirror;
 
-/* output: an ahi.device unit (0-3) set to the local card, or BC_MIRROR_AMIGUS */
+/* output: an ahi.device unit (0-3) set to the local card (the way before
+ * 1.0: still read from old settings), BC_MIRROR_AMIGUS, or BC_MIRROR_MODE
+ * with an AHI audio mode of the user's choice, played through AHI's own
+ * interface (no unit, no AHI preferences in between) */
 #define BC_MIRROR_AMIGUS 4
+#define BC_MIRROR_MODE   5
 /* the fine tuning range, in ms */
 #define BC_MIRROR_OFFSET_MIN (-500)
 #define BC_MIRROR_OFFSET_MAX 1000
@@ -18,7 +22,7 @@ typedef struct bc_mirror bc_mirror;
 /* sync: delay by the AirPlay latency so both rooms hear the same moment;
  * offset_ms is added (later when positive). NULL on failure, then
  * bc_mirror_error() says why. */
-bc_mirror *bc_mirror_open(int output, bc_bool sync, int offset_ms);
+bc_mirror *bc_mirror_open(int output, ULONG mode, bc_bool sync, int offset_ms);
 void bc_mirror_close(bc_mirror *m);
 /* An AHI unit opens in the background; TRUE once that failed (then
  * bc_mirror_error() says why). */
