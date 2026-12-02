@@ -139,8 +139,7 @@
 #define MSG_TREBLE 135
 #define MSG_FLAT 136
 #define MSG_WARM 137
-#define MSG_SET_LOOKING 138
-#define BC_MSG_COUNT 139
+#define BC_MSG_COUNT 138
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -282,7 +281,6 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Treble",
     "Flat",
     "Warm",
-    "Looking for sound cards...",
 };
 #endif
 

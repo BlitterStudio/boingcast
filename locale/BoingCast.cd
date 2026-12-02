@@ -412,6 +412,3 @@ Flat
 ;
 MSG_WARM (137//16)
 Warm
-;
-MSG_SET_LOOKING (138//40)
-Looking for sound cards...
