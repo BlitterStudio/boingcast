@@ -1157,28 +1157,46 @@ static void handle_cx(cx *x)
  * slices while the engine runs, 500 ms while idle) until QUIT, Kill or
  * Ctrl-C, and tidy up in reverse. */
 /* Send one ARexx command to a running BoingCast and wait for the answer,
- * up to five seconds; the result (if any) into out. FALSE when none runs or
- * none answered. One that hangs (a requester of its own, say) may still
- * answer later: then the message and its port are left behind, set to
- * ignore, so that the late reply touches nothing of ours. */
+ * up to ten seconds; the result (if any) into out. TRUE only when it ran
+ * there (rc 0).
+ *
+ * Not sent to BOINGCAST directly: a host checks with IsRexxMsg(), and on
+ * AmigaOS 3.2 that only passes for messages from an ARexx program (a plain
+ * RexxMsg from us is answered with rc 20 and not run). So the command goes
+ * as a one-line program to ARexx itself (the REXX port of RexxMast), which
+ * runs it the way rx does. No RexxMast: no answer, and the new start just
+ * shows the running one's window.
+ *
+ * One that hangs (a requester of its own, say) may still answer later: then
+ * the message and its port are left behind, set to ignore, so that the late
+ * reply touches nothing of ours. */
 static bc_bool ask_running(const char *cmd, char *out, size_t cap)
 {
-    struct MsgPort *reply = CreateMsgPort(), *p;
-    struct RexxMsg *m = reply ? CreateRexxMsg(reply, NULL, NULL) : NULL;
-    bc_bool sent = BC_FALSE;
+    struct MsgPort *reply, *p;
+    struct RexxMsg *m;
+    bc_bool ok = BC_FALSE, sent = BC_FALSE;
+    char prog[160];
     if (out && cap) out[0] = 0;
+    Forbid();
+    p = FindPort((STRPTR)PORT_NAME);
+    Permit();
+    if (!p) return BC_FALSE;                    /* none runs: nothing to ask */
+    sprintf(prog, "options results; address %s '%s'; if rc ~= 0 then exit rc;"
+                  " if symbol('RESULT') = 'VAR' then return result; return ''", PORT_NAME, cmd);
+    reply = CreateMsgPort();
+    m = reply ? CreateRexxMsg(reply, NULL, NULL) : NULL;
     if (m) {
-        m->rm_Args[0] = (STRPTR)CreateArgstring((STRPTR)cmd, (ULONG)strlen(cmd));
-        m->rm_Action = RXCOMM | RXFF_RESULT;
+        m->rm_Args[0] = (STRPTR)CreateArgstring((STRPTR)prog, (ULONG)strlen(prog));
+        m->rm_Action = RXCOMM | RXFF_STRING | RXFF_RESULT;
         if (m->rm_Args[0]) {
             Forbid();
-            p = FindPort((STRPTR)PORT_NAME);
+            p = FindPort((STRPTR)"REXX");
             if (p) { PutMsg(p, (struct Message *)m); sent = BC_TRUE; }
             Permit();
             if (sent) {
                 int t;
-                for (t = 0; t < 250 && !GetMsg(reply); t++) Delay(1);
-                if (t == 250) {                 /* no answer: abandon, do not free */
+                for (t = 0; t < 500 && !GetMsg(reply); t++) Delay(1);
+                if (t == 500) {                 /* no answer: abandon, do not free */
                     Forbid();
                     if (!GetMsg(reply)) {
                         reply->mp_Flags = PA_IGNORE;
@@ -1187,7 +1205,8 @@ static bc_bool ask_running(const char *cmd, char *out, size_t cap)
                     }
                     Permit();
                 }
-                if (m->rm_Result1 == 0 && m->rm_Result2) {
+                ok = m->rm_Result1 == 0;
+                if (ok && m->rm_Result2) {
                     if (out && cap) { strncpy(out, (const char *)m->rm_Result2, cap - 1); out[cap - 1] = 0; }
                     DeleteArgstring((UBYTE *)m->rm_Result2);
                 }
@@ -1197,7 +1216,7 @@ static bc_bool ask_running(const char *cmd, char *out, size_t cap)
         DeleteRexxMsg(m);
     }
     if (reply) DeleteMsgPort(reply);
-    return sent;
+    return ok;
 }
 
 /* Started while another BoingCast runs: the same build only shows its

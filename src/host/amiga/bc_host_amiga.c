@@ -364,7 +364,16 @@ static int put_file(const char *dir, const char *name, const uint8_t *d, size_t 
     if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); DeleteFile(q); return -1; }
     Close(f);
     DeleteFile(p);
-    return Rename(q, p) ? 0 : -1;
+    if (Rename(q, p)) return 0;
+    /* the file system would not delete or rename (seen on the A1200 with
+     * AmiKit, cause unknown): write it in place after all, as before 1.0,
+     * so that nothing older than what we just wrote is read back later */
+    f = Open(p, MODE_NEWFILE);
+    if (!f) return -1;
+    if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); return -1; }
+    Close(f);
+    DeleteFile(q);
+    return 0;
 }
 
 /* Both ENV: (for now) and ENVARC: (for after the next reboot); the
