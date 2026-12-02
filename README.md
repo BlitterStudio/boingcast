@@ -210,7 +210,7 @@ MIRROR ON            mirror mode on or off
 MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
 STATUS               idle, connecting, streaming or error, and the receiver
 INFO                 everything at once, one key=value per line
-VERSION              the version number
+VERSION              version, build date and build, e.g. 1.0.0 (2.12.2026, 22dcdff)
 SHOW                 open the window
 SETTINGS             open the settings
 SOUND                open the sound window

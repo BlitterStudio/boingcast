@@ -1246,12 +1246,14 @@ static void ahi_names_work(void *unused)
             ULONG stereo = 0, pan = 0;
             if ((id & 0xFFFF0000UL) == 0x0B0C0000UL) continue;     /* BoingCast's own: round and round */
             ahi_q.name[ahi_q.n][0] = 0;
-            t[0].ti_Tag = AHIDB_Name; t[0].ti_Data = (ULONG)ahi_q.name[ahi_q.n];
-            t[1].ti_Tag = AHIDB_BufferLen; t[1].ti_Data = sizeof ahi_q.name[0];
+            /* the buffer length first: AHI may read the tags in order */
+            t[0].ti_Tag = AHIDB_BufferLen; t[0].ti_Data = sizeof ahi_q.name[0];
+            t[1].ti_Tag = AHIDB_Name; t[1].ti_Data = (ULONG)ahi_q.name[ahi_q.n];
             t[2].ti_Tag = AHIDB_Stereo; t[2].ti_Data = (ULONG)&stereo;
             t[3].ti_Tag = AHIDB_Panning; t[3].ti_Data = (ULONG)&pan;
             t[4].ti_Tag = TAG_DONE;
-            if (!bc_ahi_attrs(ahi, id, NULL, t) || !ahi_q.name[ahi_q.n][0] || !(stereo || pan)) continue;
+            if (!bc_ahi_attrs(ahi, id, NULL, t) || !(stereo || pan)) continue;
+            if (!ahi_q.name[ahi_q.n][0]) sprintf(ahi_q.name[ahi_q.n], "AHI 0x%08lx", (unsigned long)id);
             ahi_q.mode[ahi_q.n++] = id;
         }
         CloseDevice((struct IORequest *)io);
@@ -1287,6 +1289,10 @@ static void unit_labels_fill(bc_gui *g)
         sprintf(g->unit_names[n], "AHI unit %d", st->local_unit);
         g->out_unit[n] = st->local_unit; g->out_mode[n++] = 0;
     }
+    if (ahi_asking && n < MAX_OUT) {                    /* until AHI has answered */
+        strcpy(g->unit_names[n], bc_str(MSG_SET_LOOKING));
+        g->out_unit[n] = MAX_OUT; g->out_mode[n++] = 0;     /* chosen: keeps what is set */
+    }
     for (i = 0; i < n; i++) g->unit_labels[i] = g->unit_names[i];
     g->unit_labels[n] = NULL;
     g->n_out = n;
@@ -1310,6 +1316,7 @@ static void ahi_names_done(void *unused)
     memcpy(ahi_name, ahi_q.name, sizeof ahi_name);
     ahi_asking = BC_FALSE;
     ahi_known = BC_TRUE;
+    if (g && g->set.w) SetWindowPointer(g->set.w, WA_Pointer, 0, TAG_DONE);
     if (g && g->set.w && g->g_s[4]) {           /* the list changes under the cursor: keep what it shows */
         ULONG v = 0;
         int u;
@@ -1467,6 +1474,8 @@ void bc_gui_settings(bc_gui *g)
     open_win(g, &g->set, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(w + 8),
              (WORD)(y + g->fh + 10), bc_str(MSG_SET_TITLE),
              CHECKBOXIDCMP | STRINGIDCMP | CYCLEIDCMP | BUTTONIDCMP | SLIDERIDCMP);
+    if (g->set.w && ahi_asking)                 /* AHI is asked: shown, but the window works */
+        SetWindowPointer(g->set.w, WA_BusyPointer, TRUE, WA_PointerDelay, TRUE, TAG_DONE);
     draw_set_frames(g);
 }
 
@@ -1481,7 +1490,7 @@ static void read_settings(bc_gui *g, bc_settings *s)
     strncpy(s->hotkey, gadget_text(g->g_s[3]), sizeof s->hotkey - 1);
     s->hotkey[sizeof s->hotkey - 1] = 0;
     GT_GetGadgetAttrs(g->g_s[4], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
-    if (v < (ULONG)g->n_out) {
+    if (v < (ULONG)g->n_out && g->out_unit[v] != MAX_OUT) {
         s->local_unit = g->out_unit[v];
         if (s->local_unit == BC_MIRROR_MODE) {
             s->local_mode = g->out_mode[v];

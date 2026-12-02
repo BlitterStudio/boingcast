@@ -687,7 +687,10 @@ static int command(cx *x, char *line)
         }
         return 0;
     }
-    if (ieq(line, "VERSION")) { strcpy(x->result, BC_VERSION); return 0; }
+    if (ieq(line, "VERSION")) {         /* "1.0.0 (2.12.2026, 22dcdff)": which build runs */
+        sprintf(x->result, "%s (%s, %s)", BC_VERSION, BC_DATE, BC_COMMIT);
+        return 0;
+    }
     if (ieq(line, "HELP")) {            /* HELP [node]: the manual */
         if (!x->gui) return 10;
         bc_gui_help(x->gui, arg);
@@ -1098,6 +1101,59 @@ static void handle_cx(cx *x)
  * settings, open the GUI, maybe autoconnect, then the main loop (20 ms
  * slices while the engine runs, 500 ms while idle) until QUIT, Kill or
  * Ctrl-C, and tidy up in reverse. */
+/* Send one ARexx command to a running BoingCast and wait for the answer;
+ * the result (if any) into out. FALSE when none runs. The wait has no limit
+ * on purpose: the answer is written into our port, which must live until
+ * then, and a BoingCast that runs answers every command. */
+static bc_bool ask_running(const char *cmd, char *out, size_t cap)
+{
+    struct MsgPort *reply = CreateMsgPort(), *p;
+    struct RexxMsg *m = reply ? CreateRexxMsg(reply, NULL, NULL) : NULL;
+    bc_bool sent = BC_FALSE;
+    if (out && cap) out[0] = 0;
+    if (m) {
+        m->rm_Args[0] = (STRPTR)CreateArgstring((STRPTR)cmd, (ULONG)strlen(cmd));
+        m->rm_Action = RXCOMM | RXFF_RESULT;
+        if (m->rm_Args[0]) {
+            Forbid();
+            p = FindPort((STRPTR)PORT_NAME);
+            if (p) { PutMsg(p, (struct Message *)m); sent = BC_TRUE; }
+            Permit();
+            if (sent) {
+                WaitPort(reply);
+                GetMsg(reply);
+                if (m->rm_Result1 == 0 && m->rm_Result2) {
+                    if (out && cap) { strncpy(out, (const char *)m->rm_Result2, cap - 1); out[cap - 1] = 0; }
+                    DeleteArgstring((UBYTE *)m->rm_Result2);
+                }
+            }
+            DeleteArgstring((UBYTE *)m->rm_Args[0]);
+        }
+        DeleteRexxMsg(m);
+    }
+    if (reply) DeleteMsgPort(reply);
+    return sent;
+}
+
+/* Started while another BoingCast runs: the same build only shows its
+ * window (the commodity's own way, below). A different build, as after an
+ * update, takes over: the old one is told to quit, and we wait until it is
+ * gone, up to ten seconds. */
+static void replace_older(void)
+{
+    char v[96], mine[96];
+    int i;
+    sprintf(mine, "%s (%s, %s)", BC_VERSION, BC_DATE, BC_COMMIT);
+    if (!ask_running("VERSION", v, sizeof v) || !strcmp(v, mine)) return;
+    ask_running("QUIT", NULL, 0);
+    for (i = 0; i < 200; i++) {                 /* its port goes last thing before it ends */
+        Delay(3);
+        Forbid();
+        if (!FindPort((STRPTR)PORT_NAME)) { Permit(); Delay(25); return; }
+        Permit();
+    }
+}
+
 int bc_cx_run(int argc, char **argv)
 {
     static cx x;
@@ -1124,6 +1180,7 @@ int bc_cx_run(int argc, char **argv)
     strncpy(x.hotkey, popkey, sizeof x.hotkey - 1);
     x.volume = -1;
     bc_locale_open();
+    replace_older();
 
     x.cxport = CreateMsgPort();
     if (!x.cxport) { rc = 20; goto out_ports; }

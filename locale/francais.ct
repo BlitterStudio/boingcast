@@ -551,3 +551,7 @@ MSG_WARM
 Chaud
 ; Warm
 ;
+MSG_SET_LOOKING
+Recherche des cartes son...
+; Looking for sound cards...
+;

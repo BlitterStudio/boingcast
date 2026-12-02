@@ -551,3 +551,7 @@ MSG_WARM
 Teplý
 ; Warm
 ;
+MSG_SET_LOOKING
+Hledám zvukové karty...
+; Looking for sound cards...
+;

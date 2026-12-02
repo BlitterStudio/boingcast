@@ -551,3 +551,7 @@ MSG_WARM
 Lämmin
 ; Warm
 ;
+MSG_SET_LOOKING
+Etsitään äänikortteja...
+; Looking for sound cards...
+;

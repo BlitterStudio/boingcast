@@ -311,7 +311,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
 @{b}State@{ub}
   STATUS            one line: idle, connecting to ..., streaming to ...
   INFO              everything, one key=value per line (see below)
-  VERSION           the version number
+  VERSION           version, build date and build: 1.0.0 (2.12.2026, 22dcdff)
 
 @{b}Windows@{ub}
   SHOW              open the main window
