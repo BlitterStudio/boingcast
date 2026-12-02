@@ -30,7 +30,9 @@
 #include <exec/memory.h>
 #include <utility/hooks.h>
 #include <devices/ahi.h>
+#include <dos/dos.h>
 #include <proto/exec.h>
+#include <proto/dos.h>
 #include <string.h>
 
 #include "bc_mirror.h"
@@ -119,6 +121,13 @@ struct bc_mirror {
     struct AHISampleInfo si[2];
     volatile int next;              /* the sound the hook sees starting next */
     bc_bool playing_ll;
+    /* AHI drivers note the task that allocates the audio and signal it from
+     * Start and Stop (the pattern of AHI's own example drivers), so one
+     * helper does all of it and lives as long as the mode plays */
+    struct Task *lltask;
+    bc_bool helper;                 /* a helper owns the mode */
+    bc_bool ll_done;                /* main task: its done call has run */
+    volatile bc_bool ll_gone;       /* helper: everything is closed again */
     LONG open_rc;                   /* OpenDevice's answer, from the helper */
     bc_bool opening, closing, failed;   /* opening: the helper is still in OpenDevice */
     WORD *buf[2];
@@ -171,15 +180,17 @@ static void ahi_send(bc_mirror *m, int i)
 static void ahi_open_work(void *arg)
 {
     bc_mirror *m = (bc_mirror *)arg;
-    if (m->kind != BC_MIRROR_MODE) {
-        m->open_rc = OpenDevice((STRPTR)AHINAME, (ULONG)m->unit, (struct IORequest *)m->req[0], 0);
-        return;
-    }
-    /* the mode: ahi.device without a unit, then an audio control of our own
-     * (this loads the mode's driver, which may put up a requester: here,
-     * in the helper, that stops nothing else) */
+    m->open_rc = OpenDevice((STRPTR)AHINAME, (ULONG)m->unit, (struct IORequest *)m->req[0], 0);
+}
+
+/* The mode: ahi.device without a unit, then an audio control of our own
+ * (this loads the mode's driver, which may put up a requester: in the
+ * helper that stops nothing else). */
+static void ll_setup(bc_mirror *m)
+{
     m->open_rc = OpenDevice((STRPTR)AHINAME, AHI_NO_UNIT, (struct IORequest *)m->req[0], 0);
     if (m->open_rc) return;
+    m->device_open = BC_TRUE;
     m->ahib = (struct Library *)m->req[0]->ahir_Std.io_Device;
     {
         struct TagItem t[7];
@@ -236,6 +247,43 @@ static void ll_start(bc_mirror *m)
     m->playing_ll = BC_TRUE;
 }
 
+/* stop (no hook after this), free the audio, close the device: by the task
+ * that set it up */
+static void ll_stop(bc_mirror *m)
+{
+    if (m->actrl) {
+        struct TagItem t[2];
+        t[0].ti_Tag = AHIC_Play; t[0].ti_Data = FALSE;
+        t[1].ti_Tag = TAG_DONE;
+        if (m->playing_ll) ll_ControlAudio(m->ahib, m->actrl, t);
+        ll_FreeAudio(m->ahib, m->actrl);
+        m->actrl = NULL;
+        m->playing_ll = BC_FALSE;
+    }
+    if (m->device_open) {
+        CloseDevice((struct IORequest *)m->req[0]);
+        m->device_open = BC_FALSE;
+    }
+}
+
+/* the helper for a mode: set up, play until the mirror is closed (Ctrl-C
+ * from bc_mirror_close, which sets closing first), take it all down */
+static void ll_task(void *arg)
+{
+    bc_mirror *m = (bc_mirror *)arg;
+    Forbid();
+    m->lltask = FindTask(NULL);
+    Permit();
+    if (!m->closing) ll_setup(m);
+    if (m->open_rc == 0 && m->actrl && !m->closing) {
+        ll_start(m);
+        m->opening = BC_FALSE;              /* from here a close waits for us */
+        while (!m->closing) Wait(SIGBREAKF_CTRL_C);
+    }
+    ll_stop(m);
+    m->ll_gone = BC_TRUE;
+}
+
 static void ahi_free(bc_mirror *m);
 
 /* back on the main task: clone request 1, or note why it failed; a mirror
@@ -244,15 +292,11 @@ static void ahi_open_done(void *arg)
 {
     bc_mirror *m = (bc_mirror *)arg;
     m->opening = BC_FALSE;
-    if (m->kind == BC_MIRROR_MODE) {
-        if (m->open_rc == 0) {
-            m->device_open = BC_TRUE;
-            ll_start(m);
-        }
-        else {
+    if (m->kind == BC_MIRROR_MODE) {            /* the helper has ended, or (no helper) set it up here */
+        m->ll_done = BC_TRUE;
+        if (m->open_rc != 0) {
             strcpy(mirror_err, m->open_rc == -1 ? "AHI mode not available" : m->open_rc == -2 ?
                    "AHI mode: out of memory" : "ahi.device not available");
-            if (m->open_rc < 0) m->device_open = BC_TRUE;   /* opened: closed again in ahi_close */
             m->failed = BC_TRUE;
         }
         if (m->closing) ahi_free(m);
@@ -285,6 +329,16 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
     m->hook.h_Entry = (HOOKFUNC)ll_sound;
     m->hook.h_Data = m;
     m->opening = BC_TRUE;
+    if (m->kind == BC_MIRROR_MODE) {
+        m->helper = BC_TRUE;
+        if (bc_offload_run(ll_task, ahi_open_done, m)) return BC_TRUE;
+        m->helper = BC_FALSE;                   /* no helper: all of it on this task */
+        m->opening = BC_FALSE;
+        ll_setup(m);
+        if (m->open_rc == 0) ll_start(m);
+        ahi_open_done(m);
+        return !m->failed;
+    }
     if (bc_offload_run(ahi_open_work, ahi_open_done, m)) return BC_TRUE;
     m->opening = BC_FALSE;                      /* no helper: open it here after all */
     ahi_open_work(m);
@@ -319,14 +373,7 @@ static void ahi_poll(bc_mirror *m)
 static void ahi_close(bc_mirror *m)
 {
     int i;
-    if (m->actrl) {                             /* stop first: no hook after this */
-        struct TagItem t[2];
-        t[0].ti_Tag = AHIC_Play; t[0].ti_Data = FALSE;
-        t[1].ti_Tag = TAG_DONE;
-        if (m->playing_ll) ll_ControlAudio(m->ahib, m->actrl, t);
-        ll_FreeAudio(m->ahib, m->actrl);
-        m->actrl = NULL;
-    }
+    if (m->kind == BC_MIRROR_MODE) ll_stop(m);  /* without a helper; with one it is done already */
     for (i = 0; i < 2; i++)
         if (m->req[i] && m->busy[i]) {
             AbortIO((struct IORequest *)m->req[i]);
@@ -511,6 +558,20 @@ bc_bool bc_mirror_failed(const bc_mirror *m) { return m && m->failed; }
 void bc_mirror_close(bc_mirror *m)
 {
     if (!m) return;
+    if (m->kind == BC_MIRROR_MODE && m->helper && !m->ll_done) {
+        /* the helper takes it down and its done call frees it. Once it
+         * plays we wait for that (a moment), so that the mode is free
+         * again for whoever opens it next; while it still sets up (a
+         * driver's requester may be open) we do not. */
+        bc_bool wait;
+        Forbid();
+        m->closing = BC_TRUE;
+        wait = !m->opening;
+        if (!m->ll_gone && m->lltask) Signal(m->lltask, SIGBREAKF_CTRL_C);
+        Permit();
+        if (wait) while (!m->ll_gone) Delay(1);
+        return;
+    }
     if (m->kind != BC_MIRROR_AMIGUS) {
         if (m->opening) m->closing = BC_TRUE;   /* the helper is still in OpenDevice: freed when it is back */
         else ahi_free(m);
