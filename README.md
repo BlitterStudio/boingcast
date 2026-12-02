@@ -264,6 +264,15 @@ BoingCast is free. If you like it, you can support its author:
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). (c) 2026 Andreas Wendorf (Akustikrausch).
+
+Built on the author's own projects:
+[airplay2-sender-cpp](https://github.com/akustikrausch/airplay2-sender-cpp)
+(the AirPlay engine), FXChainPlayer
+([releases](https://github.com/akustikrausch/FXChainPlayer-Releases); the
+Google Cast sender), and
+[ProTracker 4.1](https://github.com/akustikrausch/protracker4) (the AmiGUS
+output), all by Andreas Wendorf (Akustikrausch).
+
 Third-party parts, with their licences in [NOTICE](NOTICE): pyatv (MIT),
 pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain).
 
