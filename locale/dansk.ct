@@ -376,8 +376,8 @@ Genvejstast
 ; Hotkey
 ;
 MSG_SET_LOCAL
-Afspil også på denne Amiga
-; Also play on this Amiga
+Afspil på denne Amiga
+; Play on this Amiga
 ;
 MSG_SET_CARD
 Lydkort (AHI)
@@ -550,4 +550,28 @@ Neutral
 MSG_WARM
 Varm
 ; Warm
+;
+MSG_SET_WHEN
+Hvornår
+; When
+;
+MSG_WHEN_ALWAYS
+Altid
+; Always
+;
+MSG_WHEN_STREAM
+Kun under streaming
+; Only while streaming
+;
+MSG_SONG_TITLE
+Sangtitel
+; Song title
+;
+MSG_TITLE_FILE
+Filnavn og ARexx
+; File name and ARexx
+;
+MSG_TITLE_HIPPO
+Også HippoPlayer
+; Also HippoPlayer
 ;

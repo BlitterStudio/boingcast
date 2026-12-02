@@ -43,7 +43,8 @@ it and pick a receiver: what an AHI program plays comes out of that receiver.
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, picked by name, or directly
   on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
-  it) matches the two rooms by ear.
+  it) matches the two rooms by ear. Set to *Always*, it plays there without
+  a receiver too, so programs can stay on the BoingCast audio mode.
 
   <img src=".github/assets/usecase-mirror.png" width="800" alt="BoingCast sends one mix to an AirPlay 2 receiver in another room and, delayed to match, to the Amiga's own output">
 - **A file from the Workbench.** Drop a WAV file on the BoingCast icon, or
@@ -178,7 +179,7 @@ Save, connect BoingCast to a receiver, and play a module.
 
 ### Tooltypes
 
-All of these but `TITLE` are also in the settings window; tooltypes give the defaults.
+All of these are also in the settings or the sound window; tooltypes give the defaults.
 
 | tooltype | default | meaning |
 |---|---|---|
@@ -189,6 +190,7 @@ All of these but `TITLE` are also in the settings window; tooltypes give the def
 | `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, or an AHI mode id in hex (`0x00020004`) |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
+| `LOCALWHEN` | `ALWAYS` | `STREAMING` plays mirror mode only while a receiver is connected |
 | `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers; `HIPPO` also asks HippoPlayer for its module name (off by default: an ARexx command can cost HippoPlayer its font setting) |
 | `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
@@ -208,6 +210,7 @@ BASS 6               bass in dB (0..12; without a number: the current one)
 TREBLE -3            treble in dB (-12..6)
 MIRROR ON            mirror mode on or off
 MIRROR DELAY 120     fine tuning of mirror mode in ms (-500..1000)
+MIRROR WHEN ALWAYS   mirror mode also without a receiver (or STREAMING)
 STATUS               idle, connecting, streaming or error, and the receiver
 INFO                 everything at once, one key=value per line
 VERSION              version, build date and build, e.g. 1.0.0 (2.12.2026, 22dcdff)

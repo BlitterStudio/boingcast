@@ -19,6 +19,7 @@ typedef enum bc_gui_act {
     BC_ACT_SETTINGS,            /* settings: new values; value 1 = also save */
     BC_ACT_SAVE_WINDOW,         /* text: "left top width height" */
     BC_ACT_RETRY,               /* connect again to the last receiver */
+    BC_ACT_TITLES,              /* value: what song titles go to Google Cast (bc_settings.titles) */
     BC_ACT_TONE,                /* value: bass, index: treble, in dB */
     BC_ACT_MIRROR_DELAY         /* value: fine tuning in ms, tried while the slider moves */
 } bc_gui_act;
@@ -35,6 +36,8 @@ typedef struct bc_settings {
     char local_mode_name[40];   /* its name, to show it before AHI was asked */
     bc_bool local_sync;         /* in step with the receiver, else at once */
     int local_offset;           /* fine tuning of that delay, ms (-500..1000) */
+    bc_bool local_always;       /* play there also without a receiver, else only while streaming */
+    int titles;                 /* song titles to Google Cast: 0 off, 1 file and ARexx, 2 also HippoPlayer */
 } bc_settings;
 
 /* one user action and its payload (which fields count depends on act) */
@@ -88,6 +91,7 @@ typedef struct bc_gui_info {
     const char *proto;          /* "AirPlay 2", "AirPlay 1" or "Google Cast" while streaming */
     const bc_settings *settings;
     int bass, treble;           /* dB */
+    int titles;                 /* bc_settings.titles in force */
     const char *window;         /* saved "left top width height", or NULL */
 } bc_gui_info;
 void bc_gui_update(bc_gui *g, const bc_gui_info *info);

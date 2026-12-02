@@ -93,13 +93,14 @@
                (source "Catalogs") (dest "LOCALE:Catalogs") (all))
     (makedir "ENVARC:BoingCast")
     (set @default-dest #dir)
-    (if (<> #old "")
-        (message (cat "The new " #app " is in " #dir ".\n\nIf the old one is still running (the ball in the "
-                      "title bar), quit it now (menu Project, Quit) and stop programs that play through "
-                      "the BoingCast audio mode. Then restart the Amiga: only then the new sound driver "
-                      "and the new translations are in use.")))
-    (exit (cat #app " is installed. Start it from " #dir ". "
-                    "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\".") (quiet))
+    ; started now, the new one takes over from an older one that runs (BoingCast
+    ; does that itself); it reads its icon's tooltypes when started without arguments
+    (if (askbool (prompt "Start " #app " now?") (help @askbool-help) (default 1))
+        (run (cat "Run >NIL: \"" (tackon #dir "BoingCast") "\"")))
+    (exit (cat #app " is installed in " #dir ".\n\n"
+               "In the AHI preferences, choose the audio mode \"BoingCast: 44.1 kHz 16 bit stereo\" "
+               "for the programs that should play through BoingCast."
+               (if (<> #old "") "\n\nA new sound driver and new translations are used after the next restart." "")))
   )
   (
     (run "SYS:Rexxc/rx >NIL: \"address BOINGCAST QUIT\"")
@@ -128,6 +129,6 @@
     (if (askbool (prompt "Also delete the stored pairings and receivers (ENVARC:BoingCast)?")
                  (help @askbool-help) (default 0))
         (run "Delete >NIL: ENVARC:BoingCast ALL QUIET"))
-    (exit (cat #app " is removed. Reboot to unload the AHI driver.") (quiet))
+    (exit (cat #app " is removed. Reboot to unload the AHI driver."))
   )
 )

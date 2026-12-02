@@ -86,8 +86,6 @@ typedef struct cx {
     int nman;
     char how[48], connected[64], hotkey[40], playing[160];
     char title[BC_TITLE_MAX];           /* ARexx TITLE, Latin-1 */
-    bc_bool no_titles;                  /* tooltype TITLE=NO */
-    bc_bool ask_hippo;                  /* tooltype TITLE=HIPPO */
     char pending_play[256];             /* a dropped file, played once streaming */
     bc_engine_state shown;
     int volume;
@@ -106,6 +104,9 @@ typedef struct cx {
     uint64_t volume_save_at;            /* the volume goes to disk once the slider rests */
     int bass, treble;                   /* dB, for the receiver */
     uint64_t tone_save_at;
+    bc_ring sink;                       /* "always": a ring for the driver when no engine has one */
+    uint32_t sink_store[1];
+    bc_bool sink_up, mirror_sync;
     bc_bool pin_shown, bar_shown;       /* the code requester / the progress bar was opened */
     char status[160], last_error[200];
     uint64_t searched;                  /* when the last search began (us) */
@@ -335,6 +336,7 @@ static bc_bool engine_up(cx *x)
     ev.progress = on_progress;
     ev.failed = on_failed;
     x->eng = bc_engine_open(x->h, &ev);
+    if (x->eng) x->sink_up = BC_FALSE;  /* the engine hangs out its own ring now */
     if (x->eng && x->volume >= 0) bc_engine_set_volume(x->eng, x->volume);
     if (x->eng) bc_engine_set_tone(x->eng, x->bass, x->treble);
     return x->eng != NULL;
@@ -354,14 +356,27 @@ static void mirror_down(cx *x)
  * to open is not retried until the wish goes away and comes back */
 static void mirror_check(cx *x)
 {
-    bc_bool want = x->mirror_on && x->local_unit >= 0 && x->eng &&
-                   bc_engine_state_of(x->eng) == BC_ENG_STREAMING;
-    if (x->mirror && bc_mirror_failed(x->mirror)) {   /* the AHI unit would not open */
+    bc_bool streaming = x->eng && bc_engine_state_of(x->eng) == BC_ENG_STREAMING;
+    bc_bool want = x->mirror_on && x->local_unit >= 0 && (streaming || x->set.local_always);
+    bc_bool sync = x->local_sync && streaming;  /* in step with a receiver only when there is one */
+    /* without an engine nobody hangs a ring out for the AHI driver: one that
+     * holds a single frame does, and the driver's copy goes to the mirror */
+    if (want && !x->eng && !x->sink_up) {
+        bc_ring_init(&x->sink, x->sink_store, 1);
+        bc_host_publish_ring(x->h, &x->sink);
+        x->sink_up = BC_TRUE;
+    } else if (x->sink_up && (!want || x->eng)) {
+        if (!x->eng) bc_host_publish_ring(x->h, NULL);
+        x->sink_up = BC_FALSE;
+    }
+    if (x->mirror && bc_mirror_failed(x->mirror)) {   /* the output would not open */
         mirror_down(x);
         x->mirror_failed = BC_TRUE;
     }
+    if (x->mirror && x->mirror_sync != sync) mirror_down(x);    /* the delay changes with the stream */
     if (want && !x->mirror && !x->mirror_failed) {
-        x->mirror = bc_mirror_open(x->local_unit, x->local_mode, x->local_sync, x->set.local_offset);
+        x->mirror = bc_mirror_open(x->local_unit, x->local_mode, sync, x->set.local_offset);
+        x->mirror_sync = sync;
         if (x->mirror) bc_host_publish_mirror(x->h, bc_mirror_ring(x->mirror));
         else x->mirror_failed = BC_TRUE;
     } else if (!want && x->mirror) {
@@ -386,7 +401,7 @@ static void title_update(cx *x)
 {
     char t[BC_TITLE_MAX];
     if (!x->eng) return;
-    if (x->no_titles) { bc_engine_set_title(x->eng, NULL); return; }
+    if (x->set.titles == 0) { bc_engine_set_title(x->eng, NULL); return; }
     if (x->pending_play[0]) bc_title_from_path(t, sizeof t, x->pending_play);
     else bc_title_clean(t, sizeof t, x->title[0] ? x->title : bc_hippo_name());
     bc_engine_set_title(x->eng, t);
@@ -552,7 +567,7 @@ static int do_connect(cx *x, const char *who, int look)
     if (i < x->nrs) strncpy(x->connected, x->rs[i].name, sizeof x->connected - 1);
     save_setting(x, "last", x->connected);
     /* the answer comes long before the receiver is told to load the stream */
-    if (r.auth == BC_AUTH_CAST && x->ask_hippo && !x->title[0] && !x->pending_play[0])
+    if (r.auth == BC_AUTH_CAST && x->set.titles == 2 && !x->title[0] && !x->pending_play[0])
         bc_hippo_ask(bc_host_env(x->h)->now_us(bc_host_env(x->h)->ctx));
     title_update(x);
     bc_engine_connect(x->eng, &r);
@@ -715,6 +730,23 @@ static int command(cx *x, char *line)
             sprintf(x->result, "%d", x->set.local_offset);
             return 0;
         }
+        if (!strncmp(arg, "WHEN", 4) || !strncmp(arg, "when", 4)) {     /* MIRROR WHEN ALWAYS|STREAMING */
+            const char *v = arg + 4;
+            while (*v == ' ') v++;
+            if (*v) {
+                if (*v != 'A' && *v != 'a' && *v != 'S' && *v != 's') return 10;
+                x->set.local_always = *v == 'A' || *v == 'a';
+                {
+                    char text[320];
+                    settings_text(&x->set, text);
+                    save_setting(x, "settings", text);
+                }
+                mirror_check(x);
+                gui_info(x);
+            }
+            strcpy(x->result, x->set.local_always ? "always" : "streaming");
+            return 0;
+        }
         if (*arg) {
             if (x->local_unit < 0 || (!ieq(arg, "ON") && !ieq(arg, "OFF"))) return 10;
             x->mirror_on = ieq(arg, "ON");
@@ -745,12 +777,13 @@ static int command(cx *x, char *line)
             if (strncmp(play, "playing ", 8)) play[0] = 0;
         }
         sprintf(x->result,
-                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nbass=%d\ntreble=%d\nmirror=%s\nmirror_delay=%d\nmirror_state=%s\nreceivers=%d\n"
+                "version=%s\nstate=%s\nreceiver=%.63s\nvolume=%d\nbass=%d\ntreble=%d\nmirror=%s\nmirror_when=%s\nmirror_delay=%d\nmirror_state=%s\nreceivers=%d\n"
                 "packets=%lu\nretransmits=%lu\nunderruns=%lu\nnotsent=%lu\nplaying=%.150s\nerror=%.200s",
                 BC_VERSION, sn[st < 0 || st > 5 ? 0 : st], x->connected,
                 x->eng ? bc_engine_volume(x->eng) : (x->volume >= 0 ? x->volume : 100),
                 x->bass, x->treble,
-                x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->set.local_offset, mstate, x->nrs,
+                x->local_unit < 0 ? "none" : x->mirror_on ? "on" : "off", x->set.local_always ? "always" : "streaming",
+                x->set.local_offset, mstate, x->nrs,
                 (unsigned long)pk, (unsigned long)rt, (unsigned long)ur,
                 (unsigned long)(x->eng ? bc_engine_send_failures(x->eng) : 0),
                 play[0] ? play + 8 : "", x->last_error);
@@ -819,6 +852,7 @@ static void gui_info(cx *x)
     for (i = 0; i < x->nrs && i < BC_GUI_MAX; i++) in.paired[i] = x->paired[i];
     in.settings = &x->set;
     in.bass = x->bass;
+    in.titles = x->set.titles;
     in.treble = x->treble;
     in.window = x->window[0] ? x->window : NULL;
     if (x->eng) {
@@ -849,9 +883,10 @@ static void gui_info(cx *x)
 static void settings_text(const bc_settings *st, char *out)
 {
     sprintf(out, "autoconnect=%d\nbutton=%d\nappicon=%d\nhotkey=%s\nlocalunit=%d\nlocalsync=%d\nlocaloffset=%d\n"
-            "localmode=%lu\nlocalname=%.39s\n",
+            "localmode=%lu\nlocalname=%.39s\nlocalalways=%d\ntitles=%d\n",
             st->autoconnect ? 1 : 0, st->button ? 1 : 0, st->appicon ? 1 : 0, st->hotkey, st->local_unit,
-            st->local_sync ? 1 : 0, st->local_offset, (unsigned long)st->local_mode, st->local_mode_name);
+            st->local_sync ? 1 : 0, st->local_offset, (unsigned long)st->local_mode, st->local_mode_name,
+            st->local_always ? 1 : 0, st->titles);
 }
 
 /* Keep the mirror delay inside BC_MIRROR_OFFSET_MIN..MAX. */
@@ -880,6 +915,8 @@ static void settings_parse(bc_settings *st, char *text)
         else if (!strcmp(line, "localname")) { strncpy(st->local_mode_name, eq, sizeof st->local_mode_name - 1); st->local_mode_name[sizeof st->local_mode_name - 1] = 0; }
         else if (!strcmp(line, "localoffset")) st->local_offset = clamp_offset(atoi(eq));
         else if (!strcmp(line, "localsync")) st->local_sync = atoi(eq) != 0;
+        else if (!strcmp(line, "localalways")) st->local_always = atoi(eq) != 0;
+        else if (!strcmp(line, "titles")) st->titles = atoi(eq) >= 0 && atoi(eq) <= 2 ? atoi(eq) : 1;
     }
 }
 
@@ -910,7 +947,8 @@ static void apply_settings(cx *x, const bc_settings *st, bc_bool save)
     }
     if (strcmp(st->hotkey, x->hotkey)) set_hotkey(x, st->hotkey);
     strcpy(x->set.hotkey, x->hotkey);
-    if (st->local_unit != x->local_unit || st->local_sync != x->local_sync || st->local_mode != x->local_mode) {
+    if (st->local_unit != x->local_unit || st->local_sync != x->local_sync || st->local_mode != x->local_mode ||
+        st->local_always != old.local_always) {
         mirror_down(x);
         x->local_unit = st->local_unit;
         x->local_mode = st->local_mode;
@@ -1016,6 +1054,15 @@ static void gui_action(cx *x, const bc_gui_action *a)
         break;
     case BC_ACT_FORGET_ALL:
         forget_all_creds();
+        break;
+    case BC_ACT_TITLES:
+        x->set.titles = a->value < 0 || a->value > 2 ? 1 : a->value;
+        title_update(x);
+        {
+            char text[320];
+            settings_text(&x->set, text);
+            save_setting(x, "settings", text);
+        }
         break;
     case BC_ACT_TONE:
         set_tone(x, a->value, a->index);
@@ -1166,6 +1213,8 @@ int bc_cx_run(int argc, char **argv)
     const char *popkey;
     int rc = 0;
     BOOL keep_rexx = FALSE;
+    struct DiskObject *own = NULL;
+    bc_bool own_tt = BC_FALSE;
 
     memset(&x, 0, sizeof x);
     CxBase = OpenLibrary("commodities.library", 37);
@@ -1174,7 +1223,14 @@ int bc_cx_run(int argc, char **argv)
     IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 37);
     if (!CxBase || !IconBase || !RexxSysBase || !IntuitionBase) { rc = 20; goto out; }
 
-    tt = (STRPTR *)ArgArrayInit(argc, (CONST_STRPTR *)argv);
+    if (argc == 1 && argv && argv[0]) {     /* the Shell, no arguments (the installer starts it so): the icon */
+        char n[120];
+        strcpy(n, "PROGDIR:");
+        AddPart((STRPTR)n, FilePart((STRPTR)argv[0]), sizeof n);
+        own = GetDiskObject((STRPTR)n);
+    }
+    own_tt = own && own->do_ToolTypes;
+    tt = own_tt ? (STRPTR *)own->do_ToolTypes : (STRPTR *)ArgArrayInit(argc, (CONST_STRPTR *)argv);
     pri = ArgInt((CONST_STRPTR *)tt, (STRPTR)"CX_PRIORITY", 0);
     popkey = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"CX_POPKEY", (STRPTR)"ctrl alt b");
     strncpy(x.hotkey, popkey, sizeof x.hotkey - 1);
@@ -1249,8 +1305,11 @@ int bc_cx_run(int argc, char **argv)
         const char *ti = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"TITLE", (STRPTR)"YES");
         char text[320];
         const char *off = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALOFFSET", (STRPTR)"0");
-        x.no_titles = ti[0] == 'N' || ti[0] == 'n';
-        x.ask_hippo = ieq(ti, "HIPPO");   /* off by default: see bc_hippo.c */
+        x.set.titles = ti[0] == 'N' || ti[0] == 'n' ? 0 : ieq(ti, "HIPPO") ? 2 : 1;   /* HIPPO: see bc_hippo.c */
+        {
+            const char *wh = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LOCALWHEN", (STRPTR)"ALWAYS");
+            x.set.local_always = !(wh[0] == 'S' || wh[0] == 's');
+        }
         x.set.local_unit = (u[0] >= '0' && u[0] <= '3' && !u[1]) ? u[0] - '0' : ieq(u, "AMIGUS") ? BC_MIRROR_AMIGUS : -1;
         if ((u[0] == '0' && (u[1] == 'x' || u[1] == 'X')) || u[0] == '$') {    /* an AHI mode id, hex */
             x.set.local_mode = (ULONG)strtoul(u + (u[0] == '$' ? 1 : 2), NULL, 16);
@@ -1393,7 +1452,8 @@ out_ports:
         DeleteMsgPort(x.cxport);
     }
 out_args:
-    ArgArrayDone();
+    if (!own_tt) ArgArrayDone();
+    if (own) FreeDiskObject(own);
 out:
     if (IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
     if (RexxSysBase && !keep_rexx) CloseLibrary((struct Library *)RexxSysBase);

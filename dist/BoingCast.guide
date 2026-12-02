@@ -64,7 +64,9 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @endnode
 
 @node Install "Installation"
-Double-click @{b}Install@{ub}. It asks where the commodity goes: SYS:WBStartup (it starts with every boot) or SYS:Tools/Commodities, and, if you like, also C:. It copies the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes, the translations to LOCALE:Catalogs and this manual to HELP:. On a system with WarpOS it also puts BoingCast.ppc next to the commodity (see @{"PowerPC" link PowerPC}). Files it replaces are kept with the extension .old until the next installation.
+Double-click @{b}Install@{ub}. An earlier BoingCast is updated: settings, pairings and the icon's tooltypes stay. At the end the installer offers to start BoingCast; a new one takes over from an old one that still runs.
+
+ It asks where the commodity goes: SYS:WBStartup (it starts with every boot) or SYS:Tools/Commodities, and, if you like, also C:. It copies the AHI driver to DEVS:AHI, its mode file to DEVS:AudioModes, the translations to LOCALE:Catalogs and this manual to HELP:. On a system with WarpOS it also puts BoingCast.ppc next to the commodity (see @{"PowerPC" link PowerPC}). Files it replaces are kept with the extension .old until the next installation.
 
 Then, in the AHI preferences, choose the audio mode "BoingCast: 44.1 kHz 16 bit stereo" for the unit your player uses (or for the music unit). "BoingCast: 22 kHz" mixes at half the rate, which saves time on slow machines; the receiver still gets 44.1 kHz.
 
@@ -122,6 +124,7 @@ With the main window active, the right mouse button shows:
   Add...                Amiga N   @{"by address" link Add}
   Remove entry                    an entry you added by hand
   Forget pairing                  the stored code of the selected receiver
+  Forget all pairings...          every stored code (asks first)
 
 @{b}Playback@{ub}
   Play file...          Amiga P   stream a WAV file (44.1 kHz, 16 bit)
@@ -144,13 +147,13 @@ With the main window active, the right mouse button shows:
 
 @{b}Hotkey:@{ub} opens the main window, as a commodities description, for example "ctrl alt b" or "lcommand f10". If another program already uses the key, type a different one here. A description that cannot be read is not accepted: the screen flashes and the field stays active.
 
-@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, or Off. BoingCast asks AHI for the list the first time the settings open; that takes a moment.
+@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, or Off. The list comes from the mode files in DEVS:AudioModes; no driver is loaded for it.
+
+@{b}When:@{ub} "Always" plays there whenever a program plays to the BoingCast audio mode, with or without a receiver: BoingCast then works as a sound card of its own that passes the sound on. "Only while streaming" plays there only while a receiver is connected.
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound so both play the same moment; "At once" is for headphones.
 
 @{b}Fine tuning:@{ub} moves the local sound from -500 to +1000 ms against the receiver, heard at once while the slider moves. See @{"Mirror mode" link Mirror}.
-
-@{b}Forget all pairings...:@{ub} deletes every stored code. Apple TVs ask for a code again.
 
 @{b}Save@{ub} keeps the settings in ENVARC:BoingCast/settings. @{b}Use@{ub} keeps them until BoingCast ends. @{b}Cancel@{ub} changes nothing.
 
@@ -159,6 +162,8 @@ With the main window active, the right mouse button shows:
 
 @node Sound "Sound"
 Bass and treble of what goes to the receiver. The sound on the Amiga itself (@{"mirror mode" link Mirror}) is not changed.
+
+@{b}Song title:@{ub} what Google Cast receivers show, see @{"Google Cast" link Cast}.
 
 @{b}Bass:@{ub} 0 to +12 dB below about 220 Hz. @{b}Treble:@{ub} -12 to +6 dB above about 2 kHz. The curve above the sliders shows what they do.
 
@@ -172,7 +177,7 @@ AHI plays without the low-pass filter an Amiga has behind Paula. The highs are t
 @node Pairing "Pairing"
 The first time you connect to an Apple TV, it shows a four-digit code on the television. Type it into the requester and press Return (or "Pair"). The code is only valid for a short time; if it ran out, connect again for a new one.
 
-BoingCast keeps the pairing in ENVARC:BoingCast/, so the next connection needs no code. "Forget pairing" in the Receivers menu deletes it for one receiver, "Forget all pairings..." in the settings for all.
+BoingCast keeps the pairing in ENVARC:BoingCast/, so the next connection needs no code. "Forget pairing" in the Receivers menu deletes it for one receiver, "Forget all pairings..." in the same menu for all.
 
 @{"Google Cast" link Cast} receivers need no pairing at all.
 
@@ -232,11 +237,11 @@ The receiver fetches the sound from the Amiga: BoingCast serves it from a small 
 
 Volume, Disconnect and the ARexx commands work as with AirPlay.
 
-The TV shows a title: the name of the WAV file BoingCast plays, else the text set with the ARexx command TITLE, else, with the tooltype TITLE=HIPPO, the module HippoPlayer is playing, else "BoingCast". It is set when the connection starts and stays until the next one: changing it would start the stream again. The tooltype TITLE=NO switches this off.
+The TV shows a title: the name of the WAV file BoingCast plays, else the text set with the ARexx command TITLE, else, with "Also HippoPlayer", the module HippoPlayer is playing, else "BoingCast". It is set when the connection starts and stays until the next one: changing it would start the stream again. "Song title" in the @{"sound window" link Sound} chooses: "File name and ARexx", "Also HippoPlayer" (every ARexx command can cost HippoPlayer its font setting) or "Off".
 @endnode
 
 @node Mirror "Mirror mode"
-With mirror mode the sound plays on the receiver and on the Amiga's own sound at the same time.
+With mirror mode the sound plays on the Amiga's own sound card too: at the same time as on the receiver, or, set to "Always", also when no receiver is connected. Then you can leave every program on the BoingCast audio mode and only connect when you want the sound in another room.
 
 BoingCast's AHI driver is the gateway: everything a program plays to the BoingCast audio mode goes to the receiver, and a copy goes on to the Amiga's own output. You choose that output in the @{"settings" link Settings} under "Sound card":
 
@@ -244,7 +249,7 @@ BoingCast's AHI driver is the gateway: everything a program plays to the BoingCa
 
 @{b}AmiGUS, direct:@{ub} with an AmiGUS card and amigus.library, BoingCast plays to the card itself, without AHI in between. The delay is then known to the millisecond, and there is less of it. The card's PCM part must be free: if the AmiGUS AHI driver is playing at the same moment, the main window says "AmiGUS in use"; choose an AmiGUS mode from the list then, or stop the other program. The volume stays as set in the AmiGUS mixer.
 
-Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu).
+Then tick "Also play here" in the main window (or "Also on this Amiga" in the Playback menu). "When" in the settings decides whether it plays always or only while streaming; without a receiver it plays at once, with one in step.
 
 @{b}Timing:@{ub} "In step with the receiver" delays the local sound by the receiver's delay (about 1.6 seconds), so both rooms hear the same moment. "At once" plays it as soon as the output allows, for headphones while the stream goes to another room.
 
@@ -282,6 +287,7 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}LOCALUNIT=AMIGUS@{ub}       output for @{"mirror mode" link Mirror}: AMIGUS, or an AHI
                          mode id in hex (0x00020004); 0-3 an AHI unit
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
+  @{b}LOCALWHEN=ALWAYS@{ub}       ALWAYS or STREAMING: when mirror mode plays
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
   @{b}TITLE=NO@{ub}               no song titles to Google Cast receivers
   @{b}TITLE=HIPPO@{ub}            also ask HippoPlayer (off by default: every ARexx
@@ -307,6 +313,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   TREBLE [n]        treble in dB, -12..6; without n: return it
   MIRROR [ON|OFF]   mirror mode; returns on, off or none (no sound card)
   MIRROR DELAY [ms] fine tuning -500..1000, kept; without ms: return it
+  MIRROR WHEN [ALWAYS|STREAMING]  when it plays; without a word: return it
 
 @{b}State@{ub}
   STATUS            one line: idle, connecting to ..., streaming to ...
@@ -328,6 +335,7 @@ Port @{b}BOINGCAST@{ub}. With OPTIONS RESULTS, the answer is in RESULT. RC is 0 
   volume=0..100
   bass= treble=     in dB
   mirror=on | off | none
+  mirror_when=always | streaming
   mirror_delay=the fine tuning in ms
   mirror_state=off | playing (dropped= repeated= underruns=) | failed: why
   receivers=number in the list

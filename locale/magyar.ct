@@ -376,8 +376,8 @@ Gyorsbillentyű
 ; Hotkey
 ;
 MSG_SET_LOCAL
-Lejátszás ezen az Amigán is
-; Also play on this Amiga
+Lejátszás ezen az Amigán
+; Play on this Amiga
 ;
 MSG_SET_CARD
 Hangkártya (AHI)
@@ -550,4 +550,28 @@ Semleges
 MSG_WARM
 Meleg
 ; Warm
+;
+MSG_SET_WHEN
+Mikor
+; When
+;
+MSG_WHEN_ALWAYS
+Mindig
+; Always
+;
+MSG_WHEN_STREAM
+Csak streameléskor
+; Only while streaming
+;
+MSG_SONG_TITLE
+Dalcím
+; Song title
+;
+MSG_TITLE_FILE
+Fájlnév és ARexx
+; File name and ARexx
+;
+MSG_TITLE_HIPPO
+HippoPlayer is
+; Also HippoPlayer
 ;

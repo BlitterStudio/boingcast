@@ -376,8 +376,8 @@ MSG_SET_HOTKEY
 ; Hotkey
 ;
 MSG_SET_LOCAL
-Αναπαραγωγή και σε αυτή την Amiga
-; Also play on this Amiga
+Αναπαραγωγή σε αυτό το Amiga
+; Play on this Amiga
 ;
 MSG_SET_CARD
 Κάρτα ήχου (AHI)
@@ -550,4 +550,28 @@ MSG_FLAT
 MSG_WARM
 Ζεστό
 ; Warm
+;
+MSG_SET_WHEN
+Πότε
+; When
+;
+MSG_WHEN_ALWAYS
+Πάντα
+; Always
+;
+MSG_WHEN_STREAM
+Μόνο κατά τη ροή
+; Only while streaming
+;
+MSG_SONG_TITLE
+Τίτλος
+; Song title
+;
+MSG_TITLE_FILE
+Όνομα αρχείου και ARexx
+; File name and ARexx
+;
+MSG_TITLE_HIPPO
+Και HippoPlayer
+; Also HippoPlayer
 ;

@@ -281,7 +281,7 @@ MSG_SET_HOTKEY (93//24)
 Hotkey
 ;
 MSG_SET_LOCAL (94//40)
-Also play on this Amiga
+Play on this Amiga
 ;
 MSG_SET_CARD (95//24)
 Sound card (AHI)
@@ -412,3 +412,21 @@ Flat
 ;
 MSG_WARM (137//16)
 Warm
+;
+MSG_SET_WHEN (139//24)
+When
+;
+MSG_WHEN_ALWAYS (140//40)
+Always
+;
+MSG_WHEN_STREAM (141//40)
+Only while streaming
+;
+MSG_SONG_TITLE (142//24)
+Song title
+;
+MSG_TITLE_FILE (143//40)
+File name and ARexx
+;
+MSG_TITLE_HIPPO (144//40)
+Also HippoPlayer

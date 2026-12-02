@@ -139,7 +139,13 @@
 #define MSG_TREBLE 135
 #define MSG_FLAT 136
 #define MSG_WARM 137
-#define BC_MSG_COUNT 138
+#define MSG_SET_WHEN 139
+#define MSG_WHEN_ALWAYS 140
+#define MSG_WHEN_STREAM 141
+#define MSG_SONG_TITLE 142
+#define MSG_TITLE_FILE 143
+#define MSG_TITLE_HIPPO 144
+#define BC_MSG_COUNT 145
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -237,7 +243,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Show the button in the title bar",
     "Icon on the Workbench (drop files on it)",
     "Hotkey",
-    "Also play on this Amiga",
+    "Play on this Amiga",
     "Sound card (AHI)",
     "Timing",
     "Off",
@@ -281,6 +287,13 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Treble",
     "Flat",
     "Warm",
+    "",
+    "When",
+    "Always",
+    "Only while streaming",
+    "Song title",
+    "File name and ARexx",
+    "Also HippoPlayer",
 };
 #endif
 

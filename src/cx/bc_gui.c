@@ -113,12 +113,12 @@ const char *bc_str(int id)
 enum { G_LIST = 1, G_VOLUME, G_MIRROR, G_CONNECT, G_DISCONNECT, G_SEARCH, G_ADD, G_STATUS,
        G_PIN, G_PAIR, G_CANCEL, G_A_NAME, G_A_ADDR, G_A_KIND, G_A_SAVE,
        G_A_CANCEL, G_P_CANCEL, G_B_PAGES, G_B_TEXT, G_B_COPY, G_B_CLOSE,
-       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FINE, G_S_FORGET, G_T_BASS, G_T_TREBLE, G_T_FLAT, G_T_WARM, G_T_CLOSE,
+       G_S_AUTO, G_S_BUTTON, G_S_APPICON, G_S_HOTKEY, G_S_UNIT, G_S_TIMING, G_S_FINE, G_S_WHEN, G_T_TITLES, G_T_BASS, G_T_TREBLE, G_T_FLAT, G_T_WARM, G_T_CLOSE,
        G_S_SAVE, G_S_USE, G_S_CANCEL };
 
 /* menu ids (nm_UserData) */
 enum { M_ABOUT = 1, M_GUIDE, M_DONATE, M_CLOSE, M_QUIT, M_CONNECT, M_DISCONNECT, M_SEARCH, M_ADD, M_REMOVE,
-       M_FORGET, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SOUND, M_SNAPSHOT };
+       M_FORGET, M_FORGET_ALL, M_PLAYFILE, M_STOP, M_LOUDER, M_SOFTER, M_MUTE, M_ALSO, M_PREFS, M_SOUND, M_SNAPSHOT };
 
 /* a window and its GadTools gadget list, opened and closed as a pair */
 typedef struct win {
@@ -153,7 +153,7 @@ struct bc_gui {
     WORD bx, bw, bh;
     struct BitMap *bar_bg;          /* the title bar under the button */
     win main, pin, pairing, addr, about, set, snd;
-    struct Gadget *g_bass, *g_treble;
+    struct Gadget *g_bass, *g_treble, *g_titles;
     WORD snd_l, snd_t, snd_w, snd_h;    /* the curve's box */
     struct Menu *menus;
     struct Gadget *g_list, *g_volume, *g_mirror, *g_status, *g_pin, *g_a_name, *g_a_addr,
@@ -196,7 +196,7 @@ struct bc_gui {
     ULONG out_mode[MAX_OUT];
     int n_out;
     bc_bool has_amigus;         /* the settings offer "AmiGUS, direct" */
-    const char *unit_labels[MAX_OUT + 1], *timing_labels[3], *kind_labels[6];
+    const char *unit_labels[MAX_OUT + 1], *when_labels[3], *title_labels[4], *timing_labels[3], *kind_labels[6];
     char status[200], pin_for[64], pair_text[160], pin_hint[2][100];
     int n_lines;                    /* lines on the About page shown */
     WORD pin_hw, pin_hh;
@@ -634,6 +634,7 @@ static struct NewMenu main_menu[] = {
     {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_REMOVE },
     {  NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_FORGET },
+    {  NM_ITEM, NULL, 0, 0, 0, (APTR)M_FORGET_ALL },
     { NM_TITLE, NULL, 0, 0, 0, 0 },
     {  NM_ITEM, NULL, (STRPTR)"P", 0, 0, (APTR)M_PLAYFILE },
     {  NM_ITEM, NULL, (STRPTR)"S", 0, 0, (APTR)M_STOP },
@@ -657,7 +658,7 @@ static void make_menus(bc_gui *g)
     static const int text[] = {
         MSG_MENU_PROJECT, MSG_MENU_ABOUT, MSG_MENU_GUIDE, MSG_MENU_DONATE, -1, MSG_MENU_CLOSE, MSG_MENU_QUIT,
         MSG_MENU_RECEIVERS, MSG_MENU_CONNECT, MSG_MENU_DISCONNECT, -1, MSG_MENU_SEARCH, MSG_MENU_ADD,
-        MSG_MENU_REMOVE, -1, MSG_MENU_FORGET,
+        MSG_MENU_REMOVE, -1, MSG_MENU_FORGET, MSG_SET_FORGET_ALL,
         MSG_MENU_PLAYBACK, MSG_MENU_PLAYFILE, MSG_MENU_STOP, -1, MSG_MENU_VOLUME, MSG_MENU_LOUDER,
         MSG_MENU_SOFTER, MSG_MENU_MUTE, MSG_MENU_ALSO_HERE,
         MSG_MENU_SETTINGS, MSG_MENU_PREFS, MSG_MENU_SOUND, MSG_MENU_SNAPSHOT };
@@ -1356,7 +1357,7 @@ static LONG fine_disp(struct Gadget *gad, LONG level)    /* WORD, passed as a lo
 
 /* a group frame with its caption, drawn after the window opened */
 typedef struct frame { WORD t, h; int cap; } frame;
-static frame set_frames[3];
+static frame set_frames[2];
 
 /* the settings window's three ridge frames, each caption on a background
  * patch cut into the top edge */
@@ -1372,7 +1373,7 @@ static void draw_set_frames(bc_gui *g)
     w = (WORD)(g->set.w->Width - g->set.w->BorderLeft - g->set.w->BorderRight - 8);
     f = OpenFont(g->ta);
     if (f) SetFont(rp, f);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 2; i++) {
         WORD t = (WORD)(g->set.w->BorderTop + set_frames[i].t);
         const char *s = bc_str(set_frames[i].cap);
         DrawBevelBox(rp, l, t, w, set_frames[i].h, GT_VisualInfo, (ULONG)g->vi, GTBB_Recessed, TRUE,
@@ -1395,15 +1396,15 @@ void bc_gui_settings(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    const char *lab[4];
+    const char *lab[5];
     WORD w = 46 * 8, lw, y, bw, i, row = (WORD)(g->fh + 8), levw;
     WORD pad = (WORD)(g->fh / 2 + 5);   /* from a frame to its first gadget: clear of the caption */
     if (g->set.w) { WindowToFront(g->set.w); return; }
     if (g->info.settings) g->set_edit = *g->info.settings;
     unit_names(g);
     lab[0] = bc_str(MSG_SET_HOTKEY); lab[1] = bc_str(MSG_SET_CARD); lab[2] = bc_str(MSG_SET_TIMING);
-    lab[3] = bc_str(MSG_SET_FINE);
-    lw = (WORD)(maxlen(g, lab, 4) + 24);
+    lab[3] = bc_str(MSG_SET_FINE); lab[4] = bc_str(MSG_SET_WHEN);
+    lw = (WORD)(maxlen(g, lab, 5) + 24);
     levw = (WORD)(tlen(g, "+1000 ms") + 8);
     {
         WORD need = (WORD)(lw + maxlen(g, g->unit_labels, g->n_out) + 60);
@@ -1435,6 +1436,11 @@ void bc_gui_settings(bc_gui *g)
     g->g_s[4] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->unit_labels,
                                    GTCY_Active, out_index(g, g->set_edit.local_unit, g->set_edit.local_mode), TAG_DONE);
     y = (WORD)(y + row);
+    g->when_labels[0] = bc_str(MSG_WHEN_ALWAYS); g->when_labels[1] = bc_str(MSG_WHEN_STREAM); g->when_labels[2] = NULL;
+    ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[4], G_S_WHEN, PLACETEXT_LEFT);
+    g->g_s[7] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->when_labels,
+                                   GTCY_Active, g->set_edit.local_always ? 0 : 1, TAG_DONE);
+    y = (WORD)(y + row);
     ng_init(g, &ng, lw, y, (WORD)(w - lw - 12), (WORD)(g->fh + 6), lab[2], G_S_TIMING, PLACETEXT_LEFT);
     g->g_s[5] = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->timing_labels,
                                    GTCY_Active, g->set_edit.local_sync ? 0 : 1, TAG_DONE);
@@ -1447,12 +1453,6 @@ void bc_gui_settings(bc_gui *g)
                                    GA_RelVerify, TRUE, GA_Immediate, TRUE, TAG_DONE);
     y = (WORD)(y + row + 4);
     set_frames[1].h = (WORD)(y - set_frames[1].t);
-    y = (WORD)(y + g->fh + 8);
-    set_frames[2].t = (WORD)(y - pad); set_frames[2].cap = MSG_MENU_RECEIVERS;
-    ng_init(g, &ng, 16, y, (WORD)(w - 28), (WORD)(g->fh + 6), bc_str(MSG_SET_FORGET_ALL), G_S_FORGET, PLACETEXT_IN);
-    gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
-    y = (WORD)(y + row + 4);
-    set_frames[2].h = (WORD)(y - set_frames[2].t);
     y = (WORD)(y + 10);
     bw = (WORD)((w - 2 * 10) / 3);
     ng_init(g, &ng, 4, y, bw, (WORD)(g->fh + 6), bc_str(MSG_SAVE), G_S_SAVE, PLACETEXT_IN);
@@ -1490,6 +1490,9 @@ static void read_settings(bc_gui *g, bc_settings *s)
     v = 0;
     GT_GetGadgetAttrs(g->g_s[5], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
     s->local_sync = v == 0;
+    v = 0;
+    GT_GetGadgetAttrs(g->g_s[7], g->set.w, NULL, GTCY_Active, (ULONG)&v, TAG_DONE);
+    s->local_always = v == 0;
     {
         LONG lv = 0;
         GT_GetGadgetAttrs(g->g_s[6], g->set.w, NULL, GTSL_Level, (ULONG)&lv, TAG_DONE);
@@ -1796,13 +1799,16 @@ void bc_gui_sound(bc_gui *g)
 {
     struct NewGadget ng;
     struct Gadget *gad;
-    const char *lab[2], *but[3];
+    const char *lab[3], *but[3];
     WORD w = 40 * 8, lw, levw, y, bw, row = (WORD)(g->fh + 8);
     if (g->snd.w) { WindowToFront(g->snd.w); return; }
-    lab[0] = bc_str(MSG_BASS); lab[1] = bc_str(MSG_TREBLE);
+    lab[0] = bc_str(MSG_BASS); lab[1] = bc_str(MSG_TREBLE); lab[2] = bc_str(MSG_SONG_TITLE);
+    g->title_labels[0] = bc_str(MSG_TITLE_FILE); g->title_labels[1] = bc_str(MSG_TITLE_HIPPO);
+    g->title_labels[2] = bc_str(MSG_SET_OFF); g->title_labels[3] = NULL;
     but[0] = bc_str(MSG_FLAT); but[1] = bc_str(MSG_WARM); but[2] = bc_str(MSG_CLOSE);
-    lw = (WORD)(maxlen(g, lab, 2) + 16);
+    lw = (WORD)(maxlen(g, lab, 3) + 16);
     levw = (WORD)(tlen(g, "+12 dB") + 8);
+    if (lw + maxlen(g, g->title_labels, 3) + 50 > w) w = (WORD)(lw + maxlen(g, g->title_labels, 3) + 50);
     bw = (WORD)(maxlen(g, but, 3) + 20);
     if (3 * bw + 20 > w) w = (WORD)(3 * bw + 20);
     if (lw + levw + 160 > w) w = (WORD)(lw + levw + 160);
@@ -1821,6 +1827,10 @@ void bc_gui_sound(bc_gui *g)
     g->g_treble = gad = CreateGadget(SLIDER_KIND, gad, &ng, GTSL_Min, BC_TONE_TREBLE_MIN, GTSL_Max, BC_TONE_TREBLE_MAX,
                                      GTSL_Level, g->info.treble, GTSL_MaxLevelLen, 8, GTSL_LevelFormat, (ULONG)"%ld dB",
                                      GTSL_LevelPlace, PLACETEXT_RIGHT, GA_RelVerify, TRUE, GA_Immediate, TRUE, TAG_DONE);
+    y = (WORD)(y + row);
+    ng_init(g, &ng, lw, y, (WORD)(w - lw), (WORD)(g->fh + 6), lab[2], G_T_TITLES, PLACETEXT_LEFT);
+    g->g_titles = gad = CreateGadget(CYCLE_KIND, gad, &ng, GTCY_Labels, (ULONG)g->title_labels,
+                                     GTCY_Active, g->info.titles == 2 ? 1 : g->info.titles == 0 ? 2 : 0, TAG_DONE);
     y = (WORD)(y + row + 4);
     bw = (WORD)((w - 2 * 10) / 3);
     ng_init(g, &ng, 4, y, bw, (WORD)(g->fh + 6), but[0], G_T_FLAT, PLACETEXT_IN);
@@ -1831,7 +1841,7 @@ void bc_gui_sound(bc_gui *g)
     gad = CreateGadget(BUTTON_KIND, gad, &ng, TAG_DONE);
     if (!gad) { close_win(&g->snd); return; }
     if (open_win(g, &g->snd, (WORD)((g->scr->Width - w) / 2), (WORD)(g->scr->Height / 6), (WORD)(w + 8),
-                 (WORD)(y + g->fh + 10), bc_str(MSG_SOUND_TITLE), BUTTONIDCMP | SLIDERIDCMP))
+                 (WORD)(y + g->fh + 10), bc_str(MSG_SOUND_TITLE), BUTTONIDCMP | SLIDERIDCMP | CYCLEIDCMP))
         draw_curve(g);
 }
 
@@ -2357,6 +2367,18 @@ static int menu_pick(bc_gui *g, ULONG id, bc_gui_action *a)
     case M_REMOVE:
         if (g->sel >= 0) { a->act = BC_ACT_REMOVE; a->index = g->sel; g->sel = -1; return 1; }
         return 0;
+    case M_FORGET_ALL: {                /* asked without stopping the stream (not modal) */
+        struct EasyStruct es;
+        if (g->ask_w) { WindowToFront(g->ask_w); return 0; }
+        es.es_StructSize = sizeof es;
+        es.es_Flags = 0;
+        es.es_Title = (STRPTR)bc_str(MSG_POPUP_TITLE);
+        es.es_TextFormat = (STRPTR)bc_str(MSG_FORGET_ASK);
+        es.es_GadgetFormat = (STRPTR)bc_str(MSG_FORGET_GADGETS);
+        g->ask_w = BuildEasyRequest(g->main.w, &es, 0, NULL);
+        if (g->ask_w == (struct Window *)1) g->ask_w = NULL;
+        return 0;
+    }
     case M_FORGET:
         if (g->sel >= 0) { a->act = BC_ACT_FORGET; a->index = g->sel; return 1; }
         return 0;
@@ -2554,18 +2576,12 @@ static int handle_win(bc_gui *g, win *x, int which, bc_gui_action *a)
         case G_B_PAGES: about_page(g, code); break;
         case G_B_COPY: copy_about(g); break;
         case G_B_CLOSE: close = BC_TRUE; break;
-        case G_S_FORGET: {              /* asked without stopping the stream (not modal) */
-            struct EasyStruct es;
-            if (g->ask_w) break;
-            es.es_StructSize = sizeof es;
-            es.es_Flags = 0;
-            es.es_Title = (STRPTR)bc_str(MSG_SET_TITLE);
-            es.es_TextFormat = (STRPTR)bc_str(MSG_FORGET_ASK);
-            es.es_GadgetFormat = (STRPTR)bc_str(MSG_FORGET_GADGETS);
-            g->ask_w = BuildEasyRequest(x->w, &es, 0, NULL);
-            if (g->ask_w == (struct Window *)1) g->ask_w = NULL;
+        case G_T_TITLES:
+            a->act = BC_ACT_TITLES;
+            a->value = code == 0 ? 1 : code == 1 ? 2 : 0;   /* the list: file and ARexx, also HippoPlayer, off */
+            g->info.titles = a->value;
+            got = 1;
             break;
-        }
         case G_S_SAVE: case G_S_USE:
             read_settings(g, &a->settings);
             {                           /* a hotkey commodities cannot read: back to the field */

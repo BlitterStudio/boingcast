@@ -376,8 +376,8 @@ Pikanäppäin
 ; Hotkey
 ;
 MSG_SET_LOCAL
-Soita myös tässä Amigassa
-; Also play on this Amiga
+Toista tällä Amigalla
+; Play on this Amiga
 ;
 MSG_SET_CARD
 Äänikortti (AHI)
@@ -550,4 +550,28 @@ Neutraali
 MSG_WARM
 Lämmin
 ; Warm
+;
+MSG_SET_WHEN
+Milloin
+; When
+;
+MSG_WHEN_ALWAYS
+Aina
+; Always
+;
+MSG_WHEN_STREAM
+Vain suoratoiston aikana
+; Only while streaming
+;
+MSG_SONG_TITLE
+Kappaleen nimi
+; Song title
+;
+MSG_TITLE_FILE
+Tiedostonimi ja ARexx
+; File name and ARexx
+;
+MSG_TITLE_HIPPO
+Myös HippoPlayer
+; Also HippoPlayer
 ;

@@ -376,8 +376,8 @@ Skrót klawiszowy
 ; Hotkey
 ;
 MSG_SET_LOCAL
-Odtwarzaj też na tej Amidze
-; Also play on this Amiga
+Odtwarzaj na tej Amidze
+; Play on this Amiga
 ;
 MSG_SET_CARD
 Karta dźwiękowa (AHI)
@@ -550,4 +550,28 @@ Neutralny
 MSG_WARM
 Ciepły
 ; Warm
+;
+MSG_SET_WHEN
+Kiedy
+; When
+;
+MSG_WHEN_ALWAYS
+Zawsze
+; Always
+;
+MSG_WHEN_STREAM
+Tylko podczas strumienia
+; Only while streaming
+;
+MSG_SONG_TITLE
+Tytuł utworu
+; Song title
+;
+MSG_TITLE_FILE
+Nazwa pliku i ARexx
+; File name and ARexx
+;
+MSG_TITLE_HIPPO
+Także HippoPlayer
+; Also HippoPlayer
 ;
