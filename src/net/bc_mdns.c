@@ -334,7 +334,11 @@ uint16_t bc_mdns_receiver_port(const bc_mdns_receiver *r)
 /* ------------------------------------------------------------ catalog
  * the guest list */
 
-void bc_mdns_catalog_init(bc_mdns_catalog *c) { memset(c, 0, sizeof *c); }
+void bc_mdns_catalog_init(bc_mdns_catalog *c)
+{
+    memset(c, 0, sizeof *c);
+    c->latin1 = BC_MDNS_LATIN1;
+}
 
 static bc_bool ends_with(const char *s, const char *suffix)
 {
@@ -560,21 +564,173 @@ static int twin_rank(const bc_mdns_receiver *r)
     return rank;
 }
 
+/* UTF-8 to ISO-8859-1 in place (the result is never longer). Code points
+ * up to U+00FF become their byte, typographic quotes and dashes their ASCII
+ * look-alikes, anything else beyond Latin-1 a '?'. Bytes that do not start
+ * a valid sequence are kept as they are (so Latin-1 text passes through
+ * unchanged), except C1 controls (0x80..0x9F), which become '?', and a
+ * sequence cut short by the end of the string, which becomes one '?'. */
+void bc_mdns_utf8_to_latin1(char *str)
+{
+    unsigned char *s = (unsigned char *)str, *d = (unsigned char *)str;
+    while (*s) {
+        unsigned long cp;
+        unsigned b = *s, need, k;
+        if (b < 0x80) { *d++ = *s++; continue; }
+        need = (b >= 0xC2 && b <= 0xDF) ? 1 : (b >= 0xE0 && b <= 0xEF) ? 2 :
+               (b >= 0xF0 && b <= 0xF4) ? 3 : 0;
+        cp = need == 1 ? (b & 0x1Fu) : need == 2 ? (b & 0x0Fu) : (b & 0x07u);
+        for (k = 1; k <= need; k++) {
+            if ((s[k] & 0xC0) != 0x80) break;
+            cp = (cp << 6) | (s[k] & 0x3Fu);
+        }
+        if (need && k > need) {                 /* a complete sequence */
+            /* overlong forms and surrogates are not text */
+            if ((need == 2 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF))) ||
+                (need == 3 && (cp < 0x10000 || cp > 0x10FFFF))) cp = '?';
+            else if (cp == 0x2018 || cp == 0x2019 || cp == 0x201A || cp == 0x2032) cp = '\'';
+            else if (cp == 0x201C || cp == 0x201D || cp == 0x201E || cp == 0x2033) cp = '"';
+            else if (cp >= 0x2010 && cp <= 0x2015) cp = '-';
+            else if (cp == 0x2009 || cp == 0x202F) cp = ' ';
+            else if (cp > 0xFF || cp < 0xA0) cp = '?';    /* C1 controls too */
+            *d++ = (unsigned char)cp;
+            s += need + 1;
+        } else if (need && k > 1 && !s[k]) {    /* cut off by the end */
+            *d++ = '?';
+            s += k;
+        } else {                                /* not UTF-8: keep the byte */
+            *d++ = (unsigned char)(b < 0xA0 ? '?' : b);
+            s++;
+        }
+    }
+    *d = 0;
+}
+
+/* name and model as the Amiga shows them (when the catalog asks for it) */
+static void localize(const bc_mdns_catalog *c, bc_mdns_receiver *r)
+{
+    if (!c->latin1) return;
+    bc_mdns_utf8_to_latin1(r->name);
+    bc_mdns_utf8_to_latin1(r->model);
+}
+
+static bc_bool is_cast(const bc_mdns_receiver *r) { return r->auth == BC_AUTH_CAST; }
+
+/* Two entries of one name: the same box? The ids decide when both are
+ * known; else the same host name says yes, two different addresses say no.
+ * With nothing to tell them apart (a stale record, an address not yet
+ * resolved) they count as one, as before. */
+static bc_bool same_box(const bc_mdns_receiver *a, const bc_mdns_receiver *b)
+{
+    int id = id_cmp(a->device_id, b->device_id);
+    if (id >= 0) return id ? BC_TRUE : BC_FALSE;
+    if (a->host[0] && ieq(a->host, b->host)) return BC_TRUE;
+    if (a->ip && b->ip) return a->ip == b->ip ? BC_TRUE : BC_FALSE;
+    return BC_TRUE;
+}
+
+/* Fold a finished entry into the list: onto an entry for the same box
+ * (same name, same kind, same_box; the one with an address and the _airplay
+ * record wins), else into a free slot. 1 when it found a place. */
+static int fold_in(bc_mdns_receiver *out, int *n, int max, const bc_mdns_receiver *r)
+{
+    int k;
+    for (k = 0; k < *n; k++)
+        if (is_cast(&out[k]) == is_cast(r) && ieq(out[k].name, r->name) && same_box(&out[k], r)) {
+            if ((r->ip && !out[k].ip) || (r->airplay_txt_len && !out[k].airplay_txt_len))
+                out[k] = *r;
+            return 1;
+        }
+    if (*n >= max) return 0;
+    out[(*n)++] = *r;
+    return 1;
+}
+
+/* stable sort by name, case-insensitive (insertion sort, small n) */
+static void sort_by_name(bc_mdns_receiver *out, int n)
+{
+    static bc_mdns_receiver tmp;
+    int i, j;
+    for (i = 1; i < n; i++) {
+        for (j = i; j > 0; j--) {
+            char x[BC_MDNS_LABEL_MAX], y[BC_MDNS_LABEL_MAX];
+            lower_copy(x, out[j - 1].name, sizeof x);
+            lower_copy(y, out[j].name, sizeof y);
+            if (strcmp(x, y) <= 0) break;
+            tmp = out[j]; out[j] = out[j - 1]; out[j - 1] = tmp;
+        }
+    }
+}
+
+/* Different boxes sharing a name (the same box was folded together
+ * already): the one that looks like a full AirPlay device made by Apple
+ * keeps the plain name (twin_rank), each other one gets its model, or a
+ * number, tacked on, so that a name picks exactly one box again. The list
+ * is sorted by name, so the twins sit next to each other. */
+static void name_twins(bc_mdns_receiver *out, int n)
+{
+    static bc_mdns_receiver tmp;
+    int a = 0, b, i, j, best;
+    while (a < n) {
+        for (b = a + 1; b < n && ieq(out[a].name, out[b].name); b++) ;
+        best = a;
+        for (i = a + 1; i < b; i++)
+            if (twin_rank(&out[i]) > twin_rank(&out[best])) best = i;
+        if (best != a) {                /* to the front; the others keep their order */
+            tmp = out[best];
+            for (i = best; i > a; i--) out[i] = out[i - 1];
+            out[a] = tmp;
+        }
+        for (i = a + 1; i < b; i++) {
+            char tag[BC_MDNS_LABEL_MAX];
+            size_t l, tl;
+            int k = 2;
+            for (;;) {
+                if (k == 2 && out[i].model[0] && strcmp(out[i].model, out[a].model)) {
+                    cpy(tag + 2, sizeof tag - 4, out[i].model);
+                } else {
+                    tag[2] = (char)('0' + (k < 10 ? k : 9));
+                    tag[3] = 0;
+                }
+                tag[0] = ' '; tag[1] = '(';
+                tl = strlen(tag);
+                tag[tl] = ')'; tag[tl + 1] = 0; tl++;
+                l = strlen(out[a].name);
+                if (l + tl >= BC_MDNS_LABEL_MAX) l = BC_MDNS_LABEL_MAX - 1 - tl;
+                memcpy(out[i].name, out[a].name, l);
+                strcpy(out[i].name + l, tag);
+                /* a third twin, or a real device already called that */
+                for (j = 0; j < n; j++)
+                    if (j != i && ieq(out[j].name, out[i].name)) break;
+                if (j == n || k >= 9) break;
+                k++;
+            }
+        }
+        a = b;
+    }
+}
+
 /* The big merge. Each RAOP service becomes a receiver, paired with the
  * _airplay service on the same host (the one with the same name if there
  * are several), or failing that the same name on any host. Leftover
- * _airplay services stand alone, Cast devices join after. Then sort by
- * name and collapse duplicates. */
+ * _airplay services stand alone, Cast devices join after. Each entry is
+ * folded into the list as it is made (one box seen twice becomes one
+ * entry), so max limits distinct receivers, not raw records. With more
+ * than max, Cast keeps at least half the slots (or as many as it has), the
+ * AirPlay side the rest, losing entries from the end of its key order.
+ * Then sort by name and give twins distinct names. */
 int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
 {
-    int ri[BC_MDNS_SERVICES], ai[BC_MDNS_SERVICES], nr, na, i, j, n = 0;
+    static bc_mdns_receiver cand;       /* the entry under construction */
+    int ri[BC_MDNS_SERVICES], ai[BC_MDNS_SERVICES], nr, na, i, j, n = 0, nap;
     bc_bool used_ap[BC_MDNS_SERVICES];
+    if (max <= 0) return 0;
     memset(used_ap, 0, sizeof used_ap);
     nr = sorted(c->raop, ri);
     na = sorted(c->airplay, ai);
-    for (i = 0; i < nr && n < max; i++) {
+    for (i = 0; i < nr; i++) {
         const bc_mdns_service *s = &c->raop[ri[i]];
-        bc_mdns_receiver *r = &out[n];
+        bc_mdns_receiver *r = &cand;
         const char *at;
         const bc_mdns_service *match = NULL;
         int mi = -1;
@@ -605,10 +761,15 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
         for (j = 0; !match && j < na; j++) {
             const bc_mdns_service *a = &c->airplay[ai[j]];
             char id[BC_MDNS_LABEL_MAX];
+            uint32_t aip = 0;
+            int same;
             if (!a->have_srv || used_ap[ai[j]] || !ieq(a->display, r->name)) continue;
-            /* ...unless its id says it is somebody else wearing the name */
-            if (bc_mdns_txt_get(a->txt, a->txt_len, "deviceid", id, sizeof id) > 0 &&
-                id_cmp(id, r->device_id) == 0) continue;
+            /* ...unless its id, or without one its address, says it is
+             * somebody else wearing the name */
+            same = bc_mdns_txt_get(a->txt, a->txt_len, "deviceid", id, sizeof id) > 0 ?
+                   id_cmp(id, r->device_id) : -1;
+            if (same == 0) continue;
+            if (same < 0 && r->ip && host_ip(c, a->target, &aip) && aip != r->ip) continue;
             match = a; mi = ai[j];
         }
         if (match) {
@@ -619,11 +780,12 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
             if (match->display[0]) cpy(r->name, BC_MDNS_LABEL_MAX, match->display);
         }
         finish(r);
-        n++;
+        localize(c, r);
+        fold_in(out, &n, max, r);
     }
-    for (j = 0; j < na && n < max; j++) {
+    for (j = 0; j < na; j++) {
         const bc_mdns_service *a = &c->airplay[ai[j]];
-        bc_mdns_receiver *r = &out[n];
+        bc_mdns_receiver *r = &cand;
         if (!a->have_srv || used_ap[ai[j]]) continue;
         memset(r, 0, sizeof *r);
         cpy(r->name, BC_MDNS_LABEL_MAX, a->display);
@@ -633,16 +795,17 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
         r->airplay_txt_len = a->txt_len;
         host_ip(c, a->target, &r->ip);
         finish(r);
-        n++;
+        localize(c, r);
+        fold_in(out, &n, max, r);
     }
+    nap = n;                            /* out[0..nap) AirPlay, out[nap..n) Cast */
     /* Google Cast receivers: the friendly name is in the TXT record (fn=) */
     {
         int ci[BC_MDNS_SERVICES], nc = sorted(c->cast, ci);
-        for (j = 0; j < nc && n < max; j++) {
+        for (j = 0; j < nc; j++) {
             const bc_mdns_service *a = &c->cast[ci[j]];
-            bc_mdns_receiver *r = &out[n];
+            bc_mdns_receiver *r = &cand;
             char v[BC_MDNS_LABEL_MAX];
-            int k;
             if (!a->have_srv) continue;
             if (bc_mdns_txt_get(a->txt, a->txt_len, "md", v, sizeof v) >= 0 &&
                 strstr(v, "Group")) continue;           /* a speaker group: not one receiver */
@@ -655,81 +818,29 @@ int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max)
             r->cast_port = a->port;
             r->auth = BC_AUTH_CAST;
             host_ip(c, a->target, &r->ip);
-            /* the same name as an AirPlay receiver (an Android TV next to an
-             * Apple TV, both "Living Room"): tell them apart */
-            for (k = 0; k < n; k++)
-                if (out[k].auth != BC_AUTH_CAST && ieq(out[k].name, r->name)) {
-                    size_t l = strlen(r->name);
-                    if (l > BC_MDNS_LABEL_MAX - 8) l = BC_MDNS_LABEL_MAX - 8;
-                    strcpy(r->name + l, " (Cast)");
-                    break;
-                }
-            n++;
+            localize(c, r);
+            if (fold_in(out, &n, max, r)) continue;
+            /* full: Cast is owed half the list, so it takes the last
+             * AirPlay slot while it has less */
+            if (n - nap >= max / 2 || nap == 0) continue;
+            memmove(&out[nap - 1], &out[nap], (size_t)(n - nap) * sizeof *out);
+            nap--;
+            out[n - 1] = *r;
         }
     }
-    /* stable sort by name, case-insensitive (insertion sort, small n) */
-    for (i = 1; i < n; i++) {
-        for (j = i; j > 0; j--) {
-            char x[BC_MDNS_LABEL_MAX], y[BC_MDNS_LABEL_MAX];
-            lower_copy(x, out[j - 1].name, sizeof x);
-            lower_copy(y, out[j].name, sizeof y);
-            if (strcmp(x, y) <= 0) break;
-            {
-                static bc_mdns_receiver tmp;
-                tmp = out[j]; out[j] = out[j - 1]; out[j - 1] = tmp;
+    /* the same name as an AirPlay receiver (an Android TV next to an Apple
+     * TV, both "Living Room"): tell them apart */
+    for (i = nap; i < n; i++)
+        for (j = 0; j < nap; j++)
+            if (ieq(out[j].name, out[i].name)) {
+                size_t l = strlen(out[i].name);
+                if (l > BC_MDNS_LABEL_MAX - 8) l = BC_MDNS_LABEL_MAX - 8;
+                strcpy(out[i].name + l, " (Cast)");
+                break;
             }
-        }
-    }
-    /* one entry per name: a device on two interfaces, or a stale record
-     * next to the fresh one, shows up twice; keep the better one (with an
-     * address and the _airplay record). Two different devices (their ids
-     * disagree) sharing a name both stay: the one that looks like a full
-     * AirPlay device made by Apple keeps the plain name (twin_rank), the other
-     * one gets its model, or a number, tacked on, so that a name picks
-     * exactly one box again. */
-    for (i = 1; i < n; ) {
-        if (ieq(out[i - 1].name, out[i].name) &&
-            (out[i - 1].auth == BC_AUTH_CAST) == (out[i].auth == BC_AUTH_CAST)) {
-            if (id_cmp(out[i - 1].device_id, out[i].device_id) == 0) {
-                static bc_mdns_receiver tmp;
-                char tag[BC_MDNS_LABEL_MAX];
-                size_t l, tl;
-                int k = 2;
-                if (twin_rank(&out[i]) > twin_rank(&out[i - 1])) {
-                    tmp = out[i]; out[i] = out[i - 1]; out[i - 1] = tmp;
-                }
-                for (;;) {
-                    if (k == 2 && out[i].model[0] && strcmp(out[i].model, out[i - 1].model)) {
-                        cpy(tag + 2, sizeof tag - 4, out[i].model);
-                    } else {
-                        tag[2] = (char)('0' + (k < 10 ? k : 9));
-                        tag[3] = 0;
-                    }
-                    tag[0] = ' '; tag[1] = '(';
-                    tl = strlen(tag);
-                    tag[tl] = ')'; tag[tl + 1] = 0; tl++;
-                    l = strlen(out[i - 1].name);
-                    if (l + tl >= BC_MDNS_LABEL_MAX) l = BC_MDNS_LABEL_MAX - 1 - tl;
-                    memcpy(out[i].name, out[i - 1].name, l);
-                    strcpy(out[i].name + l, tag);
-                    /* a third twin, or a real device already called that */
-                    for (j = 0; j < n; j++)
-                        if (j != i && ieq(out[j].name, out[i].name)) break;
-                    if (j == n || k >= 9) break;
-                    k++;
-                }
-                i++;
-                continue;
-            }
-            if ((out[i].ip && !out[i - 1].ip) ||
-                (out[i].airplay_txt_len && !out[i - 1].airplay_txt_len))
-                out[i - 1] = out[i];
-            for (j = i + 1; j < n; j++) out[j - 1] = out[j];
-            n--;
-        } else {
-            i++;
-        }
-    }
+    sort_by_name(out, n);
+    name_twins(out, n);
+    sort_by_name(out, n);
     return n;
 }
 

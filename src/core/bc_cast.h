@@ -30,6 +30,7 @@ struct bc_sender_events;
  * one pulling the stream */
 typedef struct bc_cast_http {
     bc_bool up, streaming;
+    uint64_t since;                     /* when it connected: one that never asks is closed */
     char req[512];
     size_t rl;
 } bc_cast_http;
@@ -61,6 +62,8 @@ typedef struct bc_cast {
     uint32_t pace_rem, owed;
     unsigned long frames_sent, chunks, underruns;
     bc_bool last_full;
+    uint64_t stream_bytes;              /* in this fetch, WAV header included */
+    uint64_t reloaded_at;               /* when a LOAD renewed the stream (0: never) */
     bc_tone *tone;
     int volume;                         /* 0..100, applied to the samples */
     uint32_t gain;                      /* 0..32768 */

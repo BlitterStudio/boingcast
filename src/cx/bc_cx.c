@@ -374,7 +374,7 @@ static void mirror_check(cx *x)
         x->mirror_failed = BC_TRUE;
     }
     if (x->mirror && x->mirror_sync != sync) mirror_down(x);    /* the delay changes with the stream */
-    if (want && !x->mirror && !x->mirror_failed) {
+    if (want && !x->mirror && !x->mirror_failed && !(x->local_unit == BC_MIRROR_MODE && bc_mirror_busy())) {
         x->mirror = bc_mirror_open(x->local_unit, x->local_mode, sync, x->set.local_offset);
         x->mirror_sync = sync;
         if (x->mirror) bc_host_publish_mirror(x->h, bc_mirror_ring(x->mirror));
@@ -512,8 +512,15 @@ static int do_list(cx *x)
 static int do_connect(cx *x, const char *who, int look)
 {
     bc_receiver r;
+    char want[BC_MDNS_LABEL_MAX];
     int i;
     memset(&r, 0, sizeof r);
+    /* the list spells names in Latin-1; a name in UTF-8 (saved by an older
+     * version, or from an ARexx script) is brought to the same spelling */
+    strncpy(want, who, sizeof want - 1);
+    want[sizeof want - 1] = 0;
+    bc_mdns_utf8_to_latin1(want);
+    who = want;
     for (i = 0; i < x->nrs; i++)
         if (ieq(x->rs[i].name, who)) break;
     if (i == x->nrs && look == LOOK_LATER) {
@@ -1137,6 +1144,7 @@ static void handle_cx(cx *x)
             case CXCMD_ENABLE: ActivateCxObj(x->broker, 1); x->enabled = BC_TRUE; break;
             case CXCMD_KILL: x->quit = BC_TRUE; break;
             case CXCMD_APPEAR: case CXCMD_UNIQUE: show(x); break;
+            case CXCMD_DISAPPEAR: if (x->gui) bc_gui_hide(x->gui); break;
             default: break;
             }
         }
@@ -1148,10 +1156,11 @@ static void handle_cx(cx *x)
  * settings, open the GUI, maybe autoconnect, then the main loop (20 ms
  * slices while the engine runs, 500 ms while idle) until QUIT, Kill or
  * Ctrl-C, and tidy up in reverse. */
-/* Send one ARexx command to a running BoingCast and wait for the answer;
- * the result (if any) into out. FALSE when none runs. The wait has no limit
- * on purpose: the answer is written into our port, which must live until
- * then, and a BoingCast that runs answers every command. */
+/* Send one ARexx command to a running BoingCast and wait for the answer,
+ * up to five seconds; the result (if any) into out. FALSE when none runs or
+ * none answered. One that hangs (a requester of its own, say) may still
+ * answer later: then the message and its port are left behind, set to
+ * ignore, so that the late reply touches nothing of ours. */
 static bc_bool ask_running(const char *cmd, char *out, size_t cap)
 {
     struct MsgPort *reply = CreateMsgPort(), *p;
@@ -1167,8 +1176,17 @@ static bc_bool ask_running(const char *cmd, char *out, size_t cap)
             if (p) { PutMsg(p, (struct Message *)m); sent = BC_TRUE; }
             Permit();
             if (sent) {
-                WaitPort(reply);
-                GetMsg(reply);
+                int t;
+                for (t = 0; t < 250 && !GetMsg(reply); t++) Delay(1);
+                if (t == 250) {                 /* no answer: abandon, do not free */
+                    Forbid();
+                    if (!GetMsg(reply)) {
+                        reply->mp_Flags = PA_IGNORE;
+                        Permit();
+                        return BC_FALSE;
+                    }
+                    Permit();
+                }
                 if (m->rm_Result1 == 0 && m->rm_Result2) {
                     if (out && cap) { strncpy(out, (const char *)m->rm_Result2, cap - 1); out[cap - 1] = 0; }
                     DeleteArgstring((UBYTE *)m->rm_Result2);

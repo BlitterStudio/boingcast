@@ -28,6 +28,17 @@
 #define BC_MDNS_SERVICES  24
 #define BC_MDNS_HOSTS     32
 
+/* Receiver names and models arrive in UTF-8; the Amiga shows ISO-8859-1.
+ * The catalog converts them when its latin1 flag is set (the default on
+ * the Amiga), so every user of bc_mdns_receivers sees one spelling. */
+#ifndef BC_MDNS_LATIN1
+#ifdef BC_AMIGA
+#define BC_MDNS_LATIN1 BC_TRUE
+#else
+#define BC_MDNS_LATIN1 BC_FALSE
+#endif
+#endif
+
 typedef struct bc_mdns_question {
     const char *name;
     uint16_t type;
@@ -104,15 +115,23 @@ typedef struct bc_mdns_catalog {
     bc_mdns_service raop[BC_MDNS_SERVICES], airplay[BC_MDNS_SERVICES], cast[BC_MDNS_SERVICES];
     struct { char name[BC_MDNS_NAME_MAX]; uint32_t ip; } hosts[BC_MDNS_HOSTS];
     int nhosts;
+    bc_bool latin1;                         /* names to ISO-8859-1 (BC_MDNS_LATIN1) */
 } bc_mdns_catalog;
 
 void bc_mdns_catalog_init(bc_mdns_catalog *c);
 void bc_mdns_catalog_add(bc_mdns_catalog *c, const bc_mdns_rr *rr);
 /* Parse one message into the catalog. */
 int bc_mdns_catalog_add_message(bc_mdns_catalog *c, const uint8_t *m, size_t len);
-/* Receivers, sorted by name (case-insensitive). Returns the count. */
+/* Receivers, sorted by name (case-insensitive), one entry per box, names
+ * made unique. max limits the merged list; Cast keeps at least half of it
+ * when there are more. Returns the count. */
 int bc_mdns_receivers(const bc_mdns_catalog *c, bc_mdns_receiver *out, int max);
 /* SRV targets still without an address (to query for their A record). */
 int bc_mdns_unresolved(const bc_mdns_catalog *c, const char **out, int max);
+
+/* UTF-8 to ISO-8859-1 in place: beyond Latin-1 becomes '?' (typographic
+ * quotes and dashes their ASCII look-alikes); bytes that are not UTF-8 stay
+ * as they are, so Latin-1 text passes unchanged. */
+void bc_mdns_utf8_to_latin1(char *s);
 
 #endif

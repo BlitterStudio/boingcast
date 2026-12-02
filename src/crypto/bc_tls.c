@@ -9,6 +9,7 @@
 #include "bc_tls.h"
 #include "bc_aead.h"
 #include "bc_hash.h"
+#include "bc_crypto_ref.h"
 
 /* handshake states, in the order the conversation walks through them */
 enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
@@ -325,4 +326,11 @@ void bc_tls_close(bc_tls *t)
     static const uint8_t cn[2] = { 1, 0 };
     if (t->state == T_READY) sealed(t, REC_ALERT, cn, 2);
     t->state = T_IDLE;
+    /* the alert is out (as bytes for the socket): the keys can go */
+    bc_wipe(t->priv, sizeof t->priv);
+    bc_wipe(t->master, sizeof t->master);
+    bc_wipe(t->ckey, sizeof t->ckey);
+    bc_wipe(t->skey, sizeof t->skey);
+    bc_wipe(t->civ, sizeof t->civ);
+    bc_wipe(t->siv, sizeof t->siv);
 }

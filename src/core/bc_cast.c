@@ -30,6 +30,11 @@ enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
 #define QUEUE_MAX   (40UL * 1024)       /* bytes queued for the receiver before we hold back */
 #define OWED_MAX    88200UL             /* 2 s the receiver did not take: dropped */
 
+/* The WAV header says 0xFFFFFFFF bytes. A receiver that takes that as
+ * the size would stop after 4 GiB (6 h 45 min): a little before, a new
+ * LOAD makes it fetch the stream anew. */
+#define RELOAD_BYTES 0xFC000000UL
+#define HTTP_IDLE_US 10000000UL     /* 10 s for a request, or for a served one to go */
 static uint64_t now(bc_cast *c) { return c->env->now_us(c->env->ctx); }
 
 /* "Cast: " + a + b into the host log, each part capped at 90 characters */
@@ -242,6 +247,9 @@ static void on_media_status(bc_cast *c, const char *js, size_t n)
         if (c->ev->launched) c->ev->launched(c->ev->ctx, BC_TRUE);
         return;
     }
+    if (!strcmp(st, "IDLE") && !strcmp(why, "INTERRUPTED") && c->reloaded_at &&
+        now(c) - c->reloaded_at < 30000000UL)
+        return;                         /* the old stream, replaced by our own LOAD */
     if (!strcmp(st, "IDLE") && why[0] && c->state >= C_LOADING) {
         if (!strcmp(why, "ERROR")) fail(c, BC_ERR_PROTOCOL, "The receiver could not play the stream");
         else fail(c, BC_ERR_CLOSED, "Stopped on the receiver");
@@ -367,6 +375,7 @@ static void stream_begin(bc_cast *c, int slot, bc_bool head)
     c->stream_slot = slot;
     c->ever_streamed = BC_TRUE;
     c->lost_at = 0;
+    c->stream_bytes = sizeof wav;
     c->pace_at = now(c);
     c->pace_rem = 0;
     c->owed = PREROLL;
@@ -447,7 +456,13 @@ static void stream_tick(bc_cast *c)
         c->io->tcp_send(c->io->ctx, ch, c->out, want * 4);
         c->owed -= want;
         c->frames_sent += want;
+        c->stream_bytes += want * 4;
         c->chunks++;
+    }
+    if (c->stream_bytes > RELOAD_BYTES && (!c->reloaded_at || t - c->reloaded_at > 60000000UL)) {
+        logm(c, BC_LOG_DEBUG, "4 GiB near: the stream starts anew", NULL);
+        send_load(c);
+        c->reloaded_at = t;
     }
     if (c->owed > OWED_MAX) {           /* not taken for 2 s: drop it, keep up with the clock */
         uint32_t drop = c->owed - OWED_MAX / 2;
@@ -498,6 +513,7 @@ void bc_cast_start(bc_cast *c, uint32_t addr, uint16_t port, const char *name)
     c->rxlen = c->skip = 0;
     c->launched_once = c->load_sent = c->ever_streamed = BC_FALSE;
     c->frames_sent = c->chunks = c->underruns = 0;
+    c->stream_bytes = c->reloaded_at = 0;
     c->owed = 0;
     c->last_full = BC_FALSE;
     c->stream_slot = -1;
@@ -567,6 +583,7 @@ void bc_cast_on_tcp_connected(bc_cast *c, bc_tcp ch, const bc_endpoint *local)
         bc_cast_http *h = &c->http[ch - BC_TCP_HTTP0];
         memset(h, 0, sizeof *h);
         h->up = BC_TRUE;
+        h->since = now(c);
     }
 }
 
@@ -650,6 +667,15 @@ void bc_cast_tick(bc_cast *c)
         ((c->lost_at && t - c->lost_at > NOFETCH_US) || (!c->ever_streamed && t - c->start_at > START_US))) {
         fail(c, BC_ERR_CLOSED, "The receiver stopped fetching the stream");
         return;
+    }
+    {   /* a client that connected and never finished a request (or one
+         * served and left half-open by the other side) gives its slot back */
+        int i;
+        for (i = 0; i < 3; i++)
+            if (c->http[i].up && !c->http[i].streaming && t - c->http[i].since > HTTP_IDLE_US) {
+                c->io->tcp_close(c->io->ctx, (bc_tcp)(BC_TCP_HTTP0 + i), BC_FALSE);
+                memset(&c->http[i], 0, sizeof c->http[i]);
+            }
     }
     stream_tick(c);
 }

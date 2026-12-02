@@ -147,7 +147,8 @@
 #define MSG_TITLE_HIPPO 144
 #define MSG_ABOUT_DONATIONS 145
 #define MSG_CX_DESCR 146
-#define BC_MSG_COUNT 145
+#define MSG_AHI_UNIT 147
+#define BC_MSG_COUNT 148
 
 #ifdef BC_STRINGS_DEFAULTS
 static const char *const bc_default_strings[BC_MSG_COUNT] = {
@@ -298,6 +299,7 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Also HippoPlayer",
     "Donations:",
     "Sound to AirPlay and Google Cast",
+    "AHI unit",
 };
 #endif
 

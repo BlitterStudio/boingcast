@@ -401,8 +401,8 @@ static void open_button(bc_gui *g)
         WA_PubScreen, (ULONG)g->scr,
         WA_Left, g->bx, WA_Top, 0, WA_Width, g->bw, WA_Height, g->bh,
         WA_Borderless, TRUE, WA_Activate, FALSE, WA_RMBTrap, TRUE,
-        WA_SimpleRefresh, TRUE, WA_NoCareRefresh, TRUE,
-        WA_IDCMP, IDCMP_MOUSEBUTTONS,
+        WA_SimpleRefresh, TRUE,
+        WA_IDCMP, IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW,   /* drawn anew when a menu or window uncovers it */
         TAG_DONE);
     draw_button(g, g->main.w != NULL);
 }
@@ -820,6 +820,12 @@ static void layout_main(bc_gui *g, WORD iw, WORD ih, ULONG top)
     ng_init(g, &ng, 4, y, (WORD)(iw - 8), (WORD)(g->fh + 6), NULL, G_STATUS, 0);
     g->g_status = gad = CreateGadget(TEXT_KIND, gad, &ng, GTTX_Text, (ULONG)g->status, GTTX_Border, TRUE,
                                      GTTX_Clipped, TRUE, TAG_DONE);
+    if (!gad) {                         /* out of memory on the way: no half a set of gadgets */
+        FreeGadgets(g->main.glist);
+        g->main.glist = NULL;
+        g->g_list = g->g_volume = g->g_mirror = g->g_status = NULL;
+        for (i = 0; i < 4; i++) g->g_btn[i] = NULL;
+    }
 }
 
 /* a window's size without its borders */
@@ -906,6 +912,7 @@ void bc_gui_popup(bc_gui *g)
     if (l < 0) l = 0;
     if (t < g->scr->BarHeight + 1) t = (WORD)(g->scr->BarHeight + 1);
     layout_main(g, iw, ih, 0);
+    if (!g->main.glist) return;         /* no memory for the gadgets */
     make_menus(g);
     g->main.w = OpenWindowTags(NULL,
         WA_PubScreen, (ULONG)g->scr,
@@ -1092,6 +1099,17 @@ void bc_gui_ask_pin(bc_gui *g, const char *receiver)
 }
 
 void bc_gui_close_pin(bc_gui *g) { close_win(&g->pin); }
+
+/* Exchange's Hide: every window that is only to look at or to set up goes
+ * (the code requester and the pairing bar stay while a connection waits). */
+void bc_gui_hide(bc_gui *g)
+{
+    close_main(g);
+    close_win(&g->about);
+    close_win(&g->set);
+    close_win(&g->snd);
+    close_win(&g->addr);
+}
 
 /* Four digits typed: the code is complete. */
 static bc_bool pin_complete(bc_gui *g)
@@ -1312,7 +1330,7 @@ static void unit_labels_fill(bc_gui *g)
         g->out_unit[n] = BC_MIRROR_AMIGUS; g->out_mode[n++] = 0;
     }
     if (st->local_unit >= 0 && st->local_unit <= 3) {   /* from settings before 1.0 */
-        sprintf(g->unit_names[n], "AHI unit %d", st->local_unit);
+        sprintf(g->unit_names[n], "%.38s %d", bc_str(MSG_AHI_UNIT), st->local_unit);
         g->out_unit[n] = st->local_unit; g->out_mode[n++] = 0;
     }
     for (i = 0; i < n; i++) g->unit_labels[i] = g->unit_names[i];
@@ -2651,7 +2669,13 @@ int bc_gui_handle(bc_gui *g, bc_gui_action *a)
         struct IntuiMessage *m;
         while ((m = (struct IntuiMessage *)GetMsg(g->button->UserPort)) != NULL) {
             bc_bool down = m->Class == IDCMP_MOUSEBUTTONS && m->Code == SELECTDOWN;
+            bc_bool refresh = m->Class == IDCMP_REFRESHWINDOW;
             ReplyMsg((struct Message *)m);
+            if (refresh) {
+                BeginRefresh(g->button);
+                draw_button(g, g->main.w != NULL);
+                EndRefresh(g->button, TRUE);
+            }
             if (down) {
                 if (g->main.w) close_main(g);
                 else bc_gui_popup(g);

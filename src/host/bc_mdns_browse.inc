@@ -5,19 +5,21 @@
  * sock_recv(buf, cap, timeout_ms) -> len or -1 (timeout 0: what is there),
  * now_ms(h) -> uint32_t, and has bc_host_search *search in struct bc_host. */
 
-/* Pack up to 8 questions into one mDNS query and fire it off. qu sets the
- * unicast-response bit. */
+/* Pack up to 8 questions into one mDNS query and fire it off; when they do
+ * not all fit the packet, as many as do. qu sets the unicast-response bit.
+ * Returns how many went out. */
 
-static void browse_query(SOCK fd, uint32_t addr, uint16_t port, bc_bool qu,
-                         const char *const *names, const uint16_t *types, int n)
+static int browse_query(SOCK fd, uint32_t addr, uint16_t port, bc_bool qu,
+                        const char *const *names, const uint16_t *types, int n)
 {
     bc_mdns_question q[8];
     uint8_t pkt[512];
-    size_t len;
+    size_t len = 0;
     int i;
     for (i = 0; i < n && i < 8; i++) { q[i].name = names[i]; q[i].type = types[i]; }
-    len = bc_mdns_build_query(pkt, sizeof pkt, q, i, qu);
+    while (i > 0 && !(len = bc_mdns_build_query(pkt, sizeof pkt, q, i, qu))) i--;
     if (len) sock_sendto(fd, addr, port, pkt, len);
+    return len ? i : 0;
 }
 
 static const char *const browse_svc[3] = { BC_MDNS_RAOP, BC_MDNS_AIRPLAY, BC_MDNS_CAST };
@@ -77,7 +79,7 @@ void bc_host_search_stop(bc_host *h, bc_host_search *s)
 int bc_host_search_step(bc_host *h, bc_host_search *s, long wait_ms)
 {
     static uint8_t buf[9000];
-    const char *hosts[8];
+    const char *hosts[3 * BC_MDNS_SERVICES], *ask[8];
     uint16_t at[8];
     uint32_t t;
     int i, nh;
@@ -97,10 +99,14 @@ int bc_host_search_step(bc_host *h, bc_host_search *s, long wait_ms)
             bc_mdns_catalog_add_message(s->cat, buf, (size_t)n);
     }
     t = now_ms(h) - s->start;
-    nh = bc_mdns_unresolved(s->cat, hosts, 8);
+    nh = bc_mdns_unresolved(s->cat, hosts, 3 * BC_MDNS_SERVICES);
     if (nh && (!s->last_a || t - s->last_a > 300)) {
-        for (i = 0; i < nh; i++) at[i] = BC_MDNS_A;
-        browse_query((SOCK)s->fd, s->dst, s->dport, s->qu, hosts, at, nh);
+        /* up to 8 per round, taking turns: a host that never answers must
+         * not keep the others from being asked */
+        int k = s->a_next % nh, m = nh < 8 ? nh : 8;
+        for (i = 0; i < m; i++) { ask[i] = hosts[(k + i) % nh]; at[i] = BC_MDNS_A; }
+        m = browse_query((SOCK)s->fd, s->dst, s->dport, s->qu, ask, at, m);
+        s->a_next = (uint16_t)((k + (m ? m : 1)) % nh);
         s->last_a = t ? t : 1;
     }
     return 1;

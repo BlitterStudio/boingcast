@@ -38,8 +38,8 @@
 
 #define LIBNAME   "boingcast.audio"
 #define LIBVER    4
-#define LIBREV    1
-#define VSTRING   "boingcast.audio 4.1 (1.12.2026)\r\n"   /* AHI opens drivers of version 2 and up */
+#define LIBREV    2
+#define VSTRING   "boingcast.audio 4.2 (2.12.2026)\r\n"   /* AHI opens drivers of version 2 and up */
 #define MODE_44   0x0B0C0001UL
 #define MODE_22   0x0B0C0002UL
 
@@ -65,6 +65,7 @@ typedef struct drv {
     BYTE master_sig;
     volatile BYTE enable_sig;         /* the slave's; -1 while it has none */
     volatile WORD disable_count;      /* AHIsub_Disable nesting */
+    ULONG seen, stale;                /* another writer's progress, while it holds the ring */
     volatile BOOL quit;
     WORD *mixbuf;
     ULONG mixbuf_size;
@@ -126,6 +127,14 @@ static void feed(drv *d, ULONG samples)
         Forbid();
         if (!ap->writer && !ap->hold) ap->writer = me;
         mine = ap->writer == me && !ap->hold;
+        if (!mine && !ap->hold) {
+            /* the writer counts every pass in frames_in or frames_dropped:
+             * one that has not moved them in 100 of our passes (a second or
+             * more) is stuck or gone without letting go, and we take over */
+            ULONG total = ap->frames_in + ap->frames_dropped;
+            if (total != d->seen) { d->seen = total; d->stale = 0; }
+            else if (++d->stale >= 100) { ap->writer = me; mine = TRUE; d->stale = 0; }
+        }
         Permit();
         if (!mine) { ReleaseSemaphore(&ap->lock); return; }
     }

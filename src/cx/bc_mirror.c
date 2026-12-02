@@ -142,6 +142,7 @@ struct bc_mirror {
 };
 
 static char mirror_err[48];
+static int ll_live;                 /* helpers that own a mode right now */
 static const char ag_owner[] = "BoingCast";
 
 const char *bc_mirror_error(void) { return mirror_err; }
@@ -271,6 +272,7 @@ static void ll_stop(bc_mirror *m)
 static void ll_task(void *arg)
 {
     bc_mirror *m = (bc_mirror *)arg;
+    /* ll_live was counted up by bc_mirror_open; down in ahi_open_done */
     Forbid();
     m->lltask = FindTask(NULL);
     Permit();
@@ -293,6 +295,7 @@ static void ahi_open_done(void *arg)
     bc_mirror *m = (bc_mirror *)arg;
     m->opening = BC_FALSE;
     if (m->kind == BC_MIRROR_MODE) {            /* the helper has ended, or (no helper) set it up here */
+        if (m->helper && !m->ll_done) ll_live--;
         m->ll_done = BC_TRUE;
         if (m->open_rc != 0) {
             strcpy(mirror_err, m->open_rc == -1 ? "AHI mode not available" : m->open_rc == -2 ?
@@ -331,7 +334,7 @@ static bc_bool ahi_open(bc_mirror *m, int unit)
     m->opening = BC_TRUE;
     if (m->kind == BC_MIRROR_MODE) {
         m->helper = BC_TRUE;
-        if (bc_offload_run(ll_task, ahi_open_done, m)) return BC_TRUE;
+        if (bc_offload_run(ll_task, ahi_open_done, m)) { ll_live++; return BC_TRUE; }
         m->helper = BC_FALSE;                   /* no helper: all of it on this task */
         m->opening = BC_FALSE;
         ll_setup(m);
@@ -554,6 +557,8 @@ static void ahi_free(bc_mirror *m)
 }
 
 bc_bool bc_mirror_failed(const bc_mirror *m) { return m && m->failed; }
+
+bc_bool bc_mirror_busy(void) { return ll_live > 0; }
 
 void bc_mirror_close(bc_mirror *m)
 {

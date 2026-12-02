@@ -24,6 +24,9 @@ typedef struct bc_mirror bc_mirror;
  * bc_mirror_error() says why. */
 bc_mirror *bc_mirror_open(int output, ULONG mode, bc_bool sync, int offset_ms);
 void bc_mirror_close(bc_mirror *m);
+/* An AHI mode closed a moment ago may still be in its helper (a driver
+ * requester open): TRUE until it is free again. Open the next one after. */
+bc_bool bc_mirror_busy(void);
 /* An AHI unit opens in the background; TRUE once that failed (then
  * bc_mirror_error() says why). */
 bc_bool bc_mirror_failed(const bc_mirror *m);

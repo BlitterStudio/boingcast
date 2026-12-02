@@ -311,9 +311,163 @@ static void test_mdns_twins(void)
     BC_CHECK(plain >= 0 && other >= 0 && r[plain].ip != r[other].ip);
 }
 
+/* how many Cast entries a list holds */
+static int count_cast(const bc_mdns_receiver *r, int n)
+{
+    int i, k = 0;
+    for (i = 0; i < n; i++) if (r[i].auth == BC_AUTH_CAST) k++;
+    return k;
+}
+
+/* one Google Cast device: instance, host, friendly name and id in the TXT */
+static void mdns_cast(bc_mdns_catalog *c, int i, const char *fn, uint32_t ip)
+{
+    char inst[96], label[48], host[48], txt[96];
+    sprintf(label, "Chromecast-%02d", i);
+    sprintf(inst, "chromecast-%02d._googlecast._tcp.local", i);
+    sprintf(host, "cc%02d.local", i);
+    sprintf(txt, "id=0123456789abcdef00000000000000%02d;md=Chromecast;fn=%s", i, fn);
+    mdns_ap(c, inst, label, host, 8009, txt, ip);
+}
+
+/* one RAOP service "AABBCCDDEExx@name" on its own host */
+static void mdns_raop(bc_mdns_catalog *c, int i, const char *name, uint32_t ip)
+{
+    char inst[128], label[64], host[48];
+    sprintf(label, "AABBCCDDEE%02X@%s", i, name);
+    sprintf(inst, "aabbccddee%02x@%s._raop._tcp.local", i, name);
+    sprintf(host, "speaker-%02d.local", i);
+    mdns_ap(c, inst, label, host, 7000, "am=Speaker1,1;ft=0x5A7FFFF7,0x1E", ip);
+}
+
+/* max limits the merged list, not the raw records: twenty RAOP services
+ * must not crowd out the Cast devices that come after them, and records of
+ * one box seen twice count once. */
+static void test_mdns_limit(void)
+{
+    static bc_mdns_catalog c;
+    static bc_mdns_receiver r[16];
+    char name[32];
+    int n, i;
+    bc_mdns_catalog_init(&c);
+    for (i = 0; i < 20; i++) {
+        sprintf(name, "Speaker %02d", i);
+        mdns_raop(&c, i, name, 0x0a000100UL + (uint32_t)i);
+    }
+    for (i = 0; i < 4; i++) {
+        sprintf(name, "TV %02d", i);
+        mdns_cast(&c, i, name, 0x0a000200UL + (uint32_t)i);
+    }
+    n = bc_mdns_receivers(&c, r, 16);
+    BC_CHECK(n == 16);
+    BC_CHECK(count_cast(r, n) == 4);                /* all of them: fewer than half */
+    for (i = 4; i < 12; i++) {
+        sprintf(name, "TV %02d", i);
+        mdns_cast(&c, i, name, 0x0a000200UL + (uint32_t)i);
+    }
+    n = bc_mdns_receivers(&c, r, 16);
+    BC_CHECK(n == 16);
+    BC_CHECK(count_cast(r, n) == 8);                /* half the list */
+    for (i = 1; i < n; i++)                         /* still sorted */
+        if (strcmp(r[i - 1].name, r[i].name) > 0) break;
+    BC_CHECK(i == n);
+
+    /* ten boxes, each announced twice (a stale instance on another host,
+     * the same id, only the stale one with an address so far): ten
+     * entries, and room for the TVs */
+    bc_mdns_catalog_init(&c);
+    for (i = 0; i < 10; i++) {
+        char inst[64], host[32], txt[64];
+        sprintf(name, "Speaker %02d", i);
+        sprintf(txt, "deviceid=AA:BB:CC:00:01:%02d;model=Speaker1,1", i);
+        sprintf(inst, "speaker-%02d._airplay._tcp.local", i);
+        sprintf(host, "sp%02d.local", i);
+        mdns_ap(&c, inst, name, host, 7000, txt, 0);
+        sprintf(inst, "speaker-%02d-old._airplay._tcp.local", i);
+        sprintf(host, "sp%02d-old.local", i);
+        mdns_ap(&c, inst, name, host, 7000, txt, 0x0a000100UL + (uint32_t)i);
+    }
+    for (i = 0; i < 4; i++) {
+        sprintf(name, "TV %02d", i);
+        mdns_cast(&c, i, name, 0x0a000200UL + (uint32_t)i);
+    }
+    n = bc_mdns_receivers(&c, r, 16);
+    BC_CHECK(n == 14);
+    BC_CHECK(count_cast(r, n) == 4);
+    BC_CHECK(r[0].ip != 0);                         /* the record with the address won */
+}
+
+/* Same name, no ids: two hosts with two addresses are two boxes (both
+ * stay, with names that tell them apart); two hosts with one address are
+ * one box under a renamed host (one entry). */
+static void test_mdns_same_name(void)
+{
+    static bc_mdns_catalog c;
+    static bc_mdns_receiver r[8];
+    int n;
+    bc_mdns_catalog_init(&c);
+    mdns_ap(&c, "office._airplay._tcp.local", "Office", "box-a.local", 7000, "model=Bridge1,1", 0x0a000011);
+    mdns_ap(&c, "office (2)._airplay._tcp.local", "Office", "box-b.local", 7000, "model=Bridge1,1", 0x0a000012);
+    mdns_ap(&c, "den._airplay._tcp.local", "Den", "den.local", 7000, "model=Bridge1,1", 0x0a000013);
+    mdns_ap(&c, "den-old._airplay._tcp.local", "Den", "den-2.local", 7000, "model=Bridge1,1", 0x0a000013);
+    n = bc_mdns_receivers(&c, r, 8);
+    BC_CHECK(n == 3);
+    BC_CHECK(n == 3 && !strcmp(r[0].name, "Den"));
+    BC_CHECK(n == 3 && !strcmp(r[1].name, "Office") && !strcmp(r[2].name, "Office (2)"));
+    BC_CHECK(n == 3 && r[1].ip != r[2].ip);
+
+    /* two Cast devices called the same, ids differ: both stay */
+    bc_mdns_catalog_init(&c);
+    mdns_cast(&c, 1, "Kitchen", 0x0a000021);
+    mdns_cast(&c, 2, "Kitchen", 0x0a000022);
+    n = bc_mdns_receivers(&c, r, 8);
+    BC_CHECK(n == 2);
+    BC_CHECK(n == 2 && !strcmp(r[0].name, "Kitchen") && !strcmp(r[1].name, "Kitchen (2)"));
+}
+
+/* Names come in UTF-8, the Amiga shows Latin-1. */
+static void test_mdns_latin1(void)
+{
+    static bc_mdns_catalog c;
+    static bc_mdns_receiver r[4];
+    char s[64];
+    int n;
+    strcpy(s, "K\xC3\xBC" "che");                   /* U+00FC */
+    bc_mdns_utf8_to_latin1(s);
+    BC_CHECK(!strcmp(s, "K\xFC" "che"));
+    bc_mdns_utf8_to_latin1(s);                      /* Latin-1 passes unchanged */
+    BC_CHECK(!strcmp(s, "K\xFC" "che"));
+    strcpy(s, "Anna\xE2\x80\x99s TV \xE2\x80\x93 1");  /* U+2019, U+2013 */
+    bc_mdns_utf8_to_latin1(s);
+    BC_CHECK(!strcmp(s, "Anna's TV - 1"));
+    strcpy(s, "\xF0\x9F\x8E\xB5 \xE2\x82\xAC \xC2\xA9");  /* U+1F3B5, U+20AC, U+00A9 */
+    bc_mdns_utf8_to_latin1(s);
+    BC_CHECK(!strcmp(s, "? ? \xA9"));
+    strcpy(s, "a\xC2\x85" "b\x80" "c\xE2\x82");     /* C1 control, stray byte, cut off */
+    bc_mdns_utf8_to_latin1(s);
+    BC_CHECK(!strcmp(s, "a?b?c?"));
+    strcpy(s, "\xC0\xAF" "x\xE0\x80\xAF");          /* overlong forms */
+    bc_mdns_utf8_to_latin1(s);
+    BC_CHECK(!strcmp(s, "\xC0\xAF" "x?"));
+
+    bc_mdns_catalog_init(&c);
+    c.latin1 = BC_TRUE;
+    mdns_ap(&c, "k\xc3\xbc" "che._airplay._tcp.local", "K\xC3\xBC" "che", "k.local", 7000,
+            "model=Caf\xC3\xA9" "1,1", 0x0a000031);
+    n = bc_mdns_receivers(&c, r, 4);
+    BC_CHECK(n == 1 && !strcmp(r[0].name, "K\xFC" "che"));
+    BC_CHECK(n == 1 && !strcmp(r[0].model, "Caf\xE9" "1,1"));
+    c.latin1 = BC_FALSE;                            /* left as it came */
+    n = bc_mdns_receivers(&c, r, 4);
+    BC_CHECK(n == 1 && !strcmp(r[0].name, "K\xC3\xBC" "che"));
+}
+
 int main(void)
 {
     test_mdns_twins();
+    test_mdns_limit();
+    test_mdns_same_name();
+    test_mdns_latin1();
     test_glyph();
     test_bytes();
     test_errors();

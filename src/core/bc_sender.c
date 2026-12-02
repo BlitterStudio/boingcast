@@ -158,7 +158,7 @@ struct bc_sender {
     uint8_t pkt[PKT_MAX + 4];
     uint8_t copy[RX_MAX];       /* response handed to a handler */
     uint32_t frames_tmp[FRAMES];
-    unsigned long st_packets, st_resent, st_underruns;
+    unsigned long st_packets, st_resent, st_underruns, st_skipped;
     bc_tone *tone;
     bc_bool fed;                       /* the last packet was full of audio */
     int max_per_tick;
@@ -352,6 +352,21 @@ bc_state bc_sender_state(const bc_sender *s)
 }
 bc_bool bc_sender_waiting_for_pin(const bc_sender *s) { return s->waiting_pin; }
 
+/* Overwrite the session's secrets (the long-term identity stays: it is
+ * the pairing). */
+static void wipe_session_keys(bc_sender *s)
+{
+    bc_wipe(s->verify_priv, sizeof s->verify_priv);
+    bc_wipe(s->shared, sizeof s->shared);
+    s->shared_len = 0;
+    bc_wipe(s->ctl_out, sizeof s->ctl_out);
+    bc_wipe(s->ctl_in, sizeof s->ctl_in);
+    bc_wipe(s->ev_in, sizeof s->ev_in);
+    bc_wipe(s->ev_out, sizeof s->ev_out);
+    bc_wipe(s->audio_key, sizeof s->audio_key);
+    bc_wipe(s->ps_key, sizeof s->ps_key);
+}
+
 /* Wipe and free the SRP context (it holds secrets). */
 static void free_srp(bc_sender *s)
 {
@@ -396,6 +411,7 @@ static void fail(bc_sender *s, bc_error e, const char *why)
     s->tcp_up = BC_FALSE;
     release_sockets(s);
     free_srp(s);
+    wipe_session_keys(s);
     if (s->ev.failed) s->ev.failed(s->ev.ctx, e, why);
     if (starting && s->ev.launched) s->ev.launched(s->ev.ctx, BC_FALSE);
     if (s->ev.closed) s->ev.closed(s->ev.ctx);
@@ -694,6 +710,7 @@ void bc_sender_stop(bc_sender *s)
     release_sockets(s);
     free_srp(s);
     clear_backlog(s);
+    wipe_session_keys(s);
     logf_(s, BC_LOG_INFO, "AirPlay session stopped", NULL);
 }
 
@@ -733,7 +750,7 @@ void bc_sender_start(bc_sender *s, const bc_receiver *r)
     s->server_port = s->control_port = s->timing_port = s->event_port = 0;
     s->frames_sent = 0;
     s->first_audio = BC_TRUE;
-    s->st_packets = s->st_resent = s->st_underruns = 0;
+    s->st_packets = s->st_resent = s->st_underruns = s->st_skipped = 0;
     s->fed = BC_FALSE;
     clear_backlog(s);
     s->volume_pending = BC_FALSE;
@@ -1648,14 +1665,16 @@ void bc_sender_stats(const bc_sender *s, unsigned long *packets,
     *underruns = s->st_underruns;
 }
 
-/* Frames the wall clock says we should have sent minus what we did send. */
+/* Frames the wall clock says we should have sent minus what we did send
+ * (what the pacer skipped after a stall never went out: it counts). */
 unsigned long bc_sender_frames_behind(const bc_sender *s)
 {
-    uint64_t target;
+    uint64_t target, sent;
     if (s->cast_on) return bc_cast_frames_behind(&s->cast);
     if (s->state != BC_ST_STREAMING) return 0;
     target = (now_us((bc_sender *)s) - s->clock_start) * RATE / 1000000UL;
-    return target > s->frames_sent ? (unsigned long)(target - s->frames_sent) : 0;
+    sent = s->frames_sent - (uint64_t)s->st_skipped * FRAMES;
+    return target > sent ? (unsigned long)(target - sent) : 0;
 }
 
 /* One RTP audio packet: 12-byte header (0xE0 marker on the first), then
@@ -1712,6 +1731,23 @@ static void on_pacer(bc_sender *s)
      * 68060). Bresenham would be proud. */
     uint64_t now = now_us(s);
     int n = 0;
+    /* Far behind (the task was held up for more than half a second): what
+     * is that late would reach the receiver after its own play time and
+     * only cost a burst. Skip it: the timeline, the sequence and the ring
+     * move on as if it had been sent, the receiver fills the gap. */
+    if (now > s->pace_due + 500000UL) {
+        uint32_t k = 0;
+        while (now > s->pace_due + 100000UL) {
+            s->pace_due += 7981;
+            s->pace_rem += 37900;
+            if (s->pace_rem >= 44100) { s->pace_rem -= 44100; s->pace_due++; }
+            k++;
+        }
+        s->seq = (uint16_t)(s->seq + k);
+        s->frames_sent += (uint64_t)k * FRAMES;
+        if (s->ring) bc_ring_skip(s->ring, k * FRAMES);
+        s->st_skipped += k;
+    }
     while (now >= s->pace_due && n < s->max_per_tick) {
         send_audio_packet(s);
         s->pace_due += 7981;

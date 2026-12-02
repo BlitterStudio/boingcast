@@ -55,6 +55,7 @@ typedef struct bc_host_search {
     long fd;
     uint32_t start, window, last_a, dst;    /* times in ms */
     uint16_t dport;
+    uint16_t a_next;                        /* where the next A questions start */
     struct bc_mdns_catalog *cat;
 } bc_host_search;
 

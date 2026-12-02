@@ -38,6 +38,7 @@ struct Device *TimerBase;
 typedef struct tcpslot {
     LONG fd;
     bc_bool connecting, close_after_flush;
+    bc_bool broken;             /* the queue overflowed: reported as lost at the next poll */
     uint8_t *q;
     size_t qlen;
 } tcpslot;
@@ -96,7 +97,7 @@ static void tcp_close_now(bc_host *h, bc_tcp ch)
     if (t->fd >= 0)
         CloseSocket(t->fd);
     t->fd = -1;
-    t->connecting = t->close_after_flush = BC_FALSE;
+    t->connecting = t->close_after_flush = t->broken = BC_FALSE;
     t->qlen = 0;
 }
 
@@ -147,8 +148,12 @@ static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
     tcpslot *t = &h->tcp[ch];
-    if (t->fd < 0 || !t->q || t->qlen + n > QMAX)
+    if (t->fd < 0 || !t->q || t->broken)
         return;
+    if (t->qlen + n > QMAX) {           /* a stream with a hole is worse than none */
+        t->broken = BC_TRUE;
+        return;
+    }
     memcpy(t->q + t->qlen, d, n);
     t->qlen += n;
     flush_tcp(h, ch);
@@ -329,6 +334,10 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
         sprintf(p, "ENVARC:BoingCast/%s", name);
         f = Open(p, MODE_OLDFILE);
     }
+    if (!f) {                           /* a write that stopped between delete and rename */
+        sprintf(p, "ENVARC:BoingCast/%s.new", name);
+        f = Open(p, MODE_OLDFILE);
+    }
     if (!f)
         return -1;
     n = Read(f, buf, (LONG)cap);
@@ -339,18 +348,23 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
 /* Write dir/name, creating dir when it is not there yet. */
 static int put_file(const char *dir, const char *name, const uint8_t *d, size_t n)
 {
-    char p[128];
+    char p[128], q[132];
     BPTR f, l;
     l = Lock(dir, ACCESS_READ);
     if (l) UnLock(l);
     else if ((l = CreateDir(dir)) != 0) UnLock(l);
+    /* into name.new first, then in place of the old one: a full disk or a
+     * reset in the middle leaves the old file (or the new one) whole, never
+     * half of one (credentials live here) */
+    sprintf(q, "%s/%s.new", dir, name);
     sprintf(p, "%s/%s", dir, name);
-    f = Open(p, MODE_NEWFILE);
+    f = Open(q, MODE_NEWFILE);
     if (!f)
         return -1;
-    if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); return -1; }
+    if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); DeleteFile(q); return -1; }
     Close(f);
-    return 0;
+    DeleteFile(p);
+    return Rename(q, p) ? 0 : -1;
 }
 
 /* Both ENV: (for now) and ENVARC: (for after the next reboot); the
@@ -613,6 +627,12 @@ int bc_host_poll(bc_host *h, long timeout_us)
 
     FD_ZERO(&rf);
     FD_ZERO(&wf);
+    for (i = 0; i < BC_TCP_COUNT; i++)     /* a queue that overflowed: the connection is lost */
+        if (h->tcp[i].fd >= 0 && h->tcp[i].broken) {
+            tcp_close_now(h, (bc_tcp)i);
+            if (h->s) bc_sender_on_tcp_closed(h->s, (bc_tcp)i, "send queue full");
+            return 0;
+        }
     for (i = 0; i < BC_TCP_COUNT; i++) h->tcp_fresh[i] = BC_FALSE;
     for (i = 0; i < BC_UDP_COUNT; i++) h->udp_fresh[i] = BC_FALSE;
     for (i = 0; i < BC_TCP_COUNT; i++) {
@@ -732,19 +752,50 @@ int bc_host_poll(bc_host *h, long timeout_us)
     return (SetSignal(0, 0) & SIGBREAKF_CTRL_C) ? 1 : 0;
 }
 
-/* inet_addr() for a dotted quad, else the stack's resolver; IPv4 only. */
+/* inet_addr() for a dotted quad, else the stack's resolver; IPv4 only.
+ * The resolver blocks the main task (seconds when no name server answers),
+ * so it is not asked for what it cannot know: names with a space (receiver
+ * names as AirPlay shows them), names in .local (multicast DNS, not the
+ * stack's business), and a name it could not resolve in the last five
+ * minutes. */
+#define NEG_SLOTS 4
+static struct { char name[48]; uint64_t at; } neg[NEG_SLOTS];
+static int neg_next;
+
+static int name_eq(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a + 32) : *a, y = *b >= 'A' && *b <= 'Z' ? (char)(*b + 32) : *b;
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+
 int bc_host_resolve(bc_host *h, const char *name, uint32_t *addr)
 {
     struct hostent *he;
     LONG a = inet_addr((STRPTR)name);
-    (void)h;
+    size_t l = strlen(name);
+    uint64_t now;
+    int i;
     if (a != -1) {
         *addr = (uint32_t)a;
         return 0;
     }
-    he = gethostbyname((STRPTR)name);
-    if (!he || he->h_length != 4)
+    if (!l || strchr(name, ' ') || (l > 6 && name_eq(name + l - 6, ".local")))
         return -1;
+    now = h->env.now_us(h->env.ctx);
+    for (i = 0; i < NEG_SLOTS; i++)
+        if (neg[i].at && now - neg[i].at < 300000000UL && name_eq(neg[i].name, name))
+            return -1;
+    he = gethostbyname((STRPTR)name);
+    if (!he || he->h_length != 4) {
+        strncpy(neg[neg_next].name, name, sizeof neg[0].name - 1);
+        neg[neg_next].name[sizeof neg[0].name - 1] = 0;
+        neg[neg_next].at = now;
+        neg_next = (neg_next + 1) % NEG_SLOTS;
+        return -1;
+    }
     memcpy(addr, he->h_addr_list[0], 4);
     return 0;
 }

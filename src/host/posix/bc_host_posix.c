@@ -30,6 +30,7 @@
 typedef struct tcpslot {
     int fd;
     bc_bool connecting, close_after_flush;
+    bc_bool broken;             /* the queue overflowed: reported as lost at the next poll */
     uint8_t *q;
     size_t qlen;
 } tcpslot;
@@ -75,7 +76,7 @@ static void tcp_close_now(bc_host *h, bc_tcp ch)
     if (t->fd >= 0)
         close(t->fd);
     t->fd = -1;
-    t->connecting = t->close_after_flush = BC_FALSE;
+    t->connecting = t->close_after_flush = t->broken = BC_FALSE;
     t->qlen = 0;
 }
 
@@ -123,8 +124,12 @@ static void io_tcp_send(void *c, bc_tcp ch, const uint8_t *d, size_t n)
 {
     bc_host *h = (bc_host *)c;
     tcpslot *t = &h->tcp[ch];
-    if (t->fd < 0 || t->qlen + n > QMAX)
+    if (t->fd < 0 || t->broken)
         return;
+    if (t->qlen + n > QMAX) {           /* a stream with a hole is worse than none */
+        t->broken = BC_TRUE;
+        return;
+    }
     memcpy(t->q + t->qlen, d, n);
     t->qlen += n;
     flush_tcp(h, ch);
@@ -435,6 +440,12 @@ int bc_host_poll(bc_host *h, long timeout_us)
     int map[BC_TCP_COUNT + BC_UDP_COUNT + 2], n = 0, i, r;
     uint8_t buf[65536];
 
+    for (i = 0; i < BC_TCP_COUNT; i++)     /* a queue that overflowed: the connection is lost */
+        if (h->tcp[i].fd >= 0 && h->tcp[i].broken) {
+            tcp_close_now(h, (bc_tcp)i);
+            if (h->s) bc_sender_on_tcp_closed(h->s, (bc_tcp)i, "send queue full");
+            return 0;
+        }
     for (i = 0; i < BC_TCP_COUNT; i++) {
         tcpslot *t = &h->tcp[i];
         if (t->fd < 0) continue;
