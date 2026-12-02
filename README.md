@@ -16,8 +16,9 @@ Apple TV, HomePod, a Mac, AirPlay 2 speakers, Chromecast and Google TV.</p>
   <img src="https://img.shields.io/badge/license-Apache--2.0-3da639" alt="Apache-2.0">
 </p>
 
-BoingCast is a commodity with a small ball in the Workbench title bar. Click
-it and pick a receiver: what an AHI program plays comes out of that receiver.
+Pick a receiver, and whatever an AHI program plays (a module player, a demo,
+a game) comes out of it. The programs need no change: BoingCast brings its
+own AHI audio mode.
 
 <p align="center">
   <img src=".github/assets/shot-hippoplayer.png" width="749" alt="HippoPlayer plays a module through the BoingCast AHI mode; the BoingCast window next to it streams to an Apple TV">
