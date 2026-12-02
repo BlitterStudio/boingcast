@@ -289,6 +289,7 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
   @{b}LOCALWHEN=ALWAYS@{ub}       ALWAYS or STREAMING: when mirror mode plays
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
+  @{b}LANGUAGE=english@{ub}       BoingCast in this language, not the system's
   @{b}TITLE=NO@{ub}               no song titles to Google Cast receivers
   @{b}TITLE=HIPPO@{ub}            also ask HippoPlayer (off by default: every ARexx
                          command can cost HippoPlayer its font setting)

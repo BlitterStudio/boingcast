@@ -55,7 +55,7 @@ typedef struct bc_gui_action {
 typedef struct bc_gui bc_gui;
 
 /* Strings from the catalog (English built in, so it speaks even without one). */
-void bc_locale_open(void);
+void bc_locale_open(const char *language);   /* NULL: the system's languages */
 void bc_locale_close(void);
 const char *bc_str(int id);
 

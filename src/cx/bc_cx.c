@@ -1253,7 +1253,7 @@ int bc_cx_run(int argc, char **argv)
     popkey = (const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"CX_POPKEY", (STRPTR)"ctrl alt b");
     strncpy(x.hotkey, popkey, sizeof x.hotkey - 1);
     x.volume = -1;
-    bc_locale_open();
+    bc_locale_open((const char *)ArgString((CONST_STRPTR *)tt, (STRPTR)"LANGUAGE", NULL));
     replace_older();
 
     x.cxport = CreateMsgPort();

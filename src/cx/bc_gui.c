@@ -80,10 +80,14 @@ static struct Catalog *g_catalog;
 
 /* locale.library v38 and our catalog, if either is around; English is
  * built in, so a missing catalog is no tragedy */
-void bc_locale_open(void)
+void bc_locale_open(const char *language)
 {
     LocaleBase = (struct LocaleBase *)OpenLibrary((STRPTR)"locale.library", 38);
-    if (LocaleBase)
+    if (!LocaleBase) return;
+    if (language && *language)          /* tooltype LANGUAGE: this one, not the system's */
+        g_catalog = OpenCatalog(NULL, (STRPTR)"BoingCast.catalog", OC_BuiltInLanguage, (ULONG)"english",
+                                OC_Language, (ULONG)language, TAG_DONE);
+    else
         g_catalog = OpenCatalog(NULL, (STRPTR)"BoingCast.catalog",
                                 OC_BuiltInLanguage, (ULONG)"english", TAG_DONE);
 }

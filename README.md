@@ -192,6 +192,7 @@ All of these are also in the settings or the sound window; tooltypes give the de
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
 | `LOCALWHEN` | `ALWAYS` | `STREAMING` plays mirror mode only while a receiver is connected |
 | `TITLE` | `YES` | `NO` sends no song titles to Google Cast receivers; `HIPPO` also asks HippoPlayer for its module name (off by default: an ARexx command can cost HippoPlayer its font setting) |
+| `LANGUAGE` | | a language for BoingCast alone, e.g. `english` or `deutsch`; without it the system's |
 | `APPICON` | `NO` | `YES` puts an icon on the Workbench: drop a WAV file on it to play it |
 
 ### ARexx
