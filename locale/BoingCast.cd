@@ -430,3 +430,9 @@ File name and ARexx
 ;
 MSG_TITLE_HIPPO (144//40)
 Also HippoPlayer
+MSG_ABOUT_DONATIONS (145//24)
+Donations:
+;
+MSG_CX_DESCR (146//39)
+Sound to AirPlay and Google Cast
+;

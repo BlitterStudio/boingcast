@@ -1243,7 +1243,7 @@ int bc_cx_run(int argc, char **argv)
     nb.nb_Version = NB_VERSION;
     nb.nb_Name = (STRPTR)"BoingCast";
     nb.nb_Title = (STRPTR)"BoingCast";
-    nb.nb_Descr = (STRPTR)"Sends the sound to AirPlay and Google Cast";
+    nb.nb_Descr = (STRPTR)bc_str(MSG_CX_DESCR);
     nb.nb_Unique = NBU_UNIQUE | NBU_NOTIFY;
     nb.nb_Flags = COF_SHOW_HIDE;
     nb.nb_Pri = (BYTE)pri;

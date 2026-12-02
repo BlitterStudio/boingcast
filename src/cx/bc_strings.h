@@ -145,6 +145,8 @@
 #define MSG_SONG_TITLE 142
 #define MSG_TITLE_FILE 143
 #define MSG_TITLE_HIPPO 144
+#define MSG_ABOUT_DONATIONS 145
+#define MSG_CX_DESCR 146
 #define BC_MSG_COUNT 145
 
 #ifdef BC_STRINGS_DEFAULTS
@@ -294,6 +296,8 @@ static const char *const bc_default_strings[BC_MSG_COUNT] = {
     "Song title",
     "File name and ARexx",
     "Also HippoPlayer",
+    "Donations:",
+    "Sound to AirPlay and Google Cast",
 };
 #endif
 

@@ -1575,7 +1575,8 @@ static void about_lines(bc_gui *g)
     case 0:
         add_line(g, &n, "(c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0");
         add_line(g, &n, "github.com/akustikrausch/boingcast");
-        add_line(g, &n, "Donations: paypal.me/akustikrausch");
+        sprintf(t, "%.30s paypal.me/akustikrausch", bc_str(MSG_ABOUT_DONATIONS));
+        add_line(g, &n, t);
         add_line(g, &n, "");
         {                               /* "AirPlay engine:" and, on its own line, the project */
             const char *e = bc_str(MSG_AE_ENGINE), *p = strstr(e, "airplay2-sender-cpp");
