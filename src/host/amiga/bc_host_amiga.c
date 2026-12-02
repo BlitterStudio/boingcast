@@ -334,7 +334,7 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
         sprintf(p, "ENVARC:BoingCast/%s", name);
         f = Open(p, MODE_OLDFILE);
     }
-    if (!f) {                           /* a write that stopped between delete and rename */
+    if (!f) {                           /* only a name.new left by a 1.0 test build */
         sprintf(p, "ENVARC:BoingCast/%s.new", name);
         f = Open(p, MODE_OLDFILE);
     }
@@ -345,7 +345,10 @@ static long env_store_get(void *c, const char *name, uint8_t *buf, size_t cap)
     return n < 0 ? -1 : (long)n;
 }
 
-/* Write dir/name, creating dir when it is not there yet. */
+/* Write dir/name in place, creating dir when it is not there yet. (A
+ * write to name.new and a rename over name was tried for 1.0: on an AmiKit
+ * A1200 the old file then stayed in force for reasons not found, so back to
+ * the plain way; a name.new left over from that build is removed.) */
 static int put_file(const char *dir, const char *name, const uint8_t *d, size_t n)
 {
     char p[128], q[132];
@@ -353,25 +356,13 @@ static int put_file(const char *dir, const char *name, const uint8_t *d, size_t 
     l = Lock(dir, ACCESS_READ);
     if (l) UnLock(l);
     else if ((l = CreateDir(dir)) != 0) UnLock(l);
-    /* into name.new first, then in place of the old one: a full disk or a
-     * reset in the middle leaves the old file (or the new one) whole, never
-     * half of one (credentials live here) */
-    sprintf(q, "%s/%s.new", dir, name);
     sprintf(p, "%s/%s", dir, name);
-    f = Open(q, MODE_NEWFILE);
+    f = Open(p, MODE_NEWFILE);
     if (!f)
         return -1;
-    if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); DeleteFile(q); return -1; }
-    Close(f);
-    DeleteFile(p);
-    if (Rename(q, p)) return 0;
-    /* the file system would not delete or rename (seen on the A1200 with
-     * AmiKit, cause unknown): write it in place after all, as before 1.0,
-     * so that nothing older than what we just wrote is read back later */
-    f = Open(p, MODE_NEWFILE);
-    if (!f) return -1;
     if (Write(f, (APTR)d, (LONG)n) != (LONG)n) { Close(f); return -1; }
     Close(f);
+    sprintf(q, "%s/%s.new", dir, name);
     DeleteFile(q);
     return 0;
 }
