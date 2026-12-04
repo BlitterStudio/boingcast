@@ -54,9 +54,10 @@
 #include "bc_offload.h"
 #include "../audio/bc_tone.h"
 #include "bc_mirror.h"
+#include "../host/amiga/bc_lvo.h"
 
 /* amigus.library FindCard (LVO -30): is there a card to offer in the settings? */
-static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
+BC_LVO1(30, APTR, ag_FindCard, struct Library *, APTR, a0);
 #include "bc_glyph.h"
 #include "../bc_version.h"
 #define BC_STRINGS_DEFAULTS
@@ -530,7 +531,7 @@ static void build_items(bc_gui *g)
  * not fit), the kind on the right, the connected one in bold. GadTools
  * calls this for every row, so it only draws: all texts are prepared on
  * the main task beforehand. */
-static ULONG lv_render(__reg("a0") struct Hook *h, __reg("a2") struct Node *node, __reg("a1") struct LVDrawMsg *msg)
+static ULONG lv_render(BC_ASM(a0, struct Hook *h), BC_ASM(a2, struct Node *node), BC_ASM(a1, struct LVDrawMsg *msg))
 {
     bc_gui *g = (bc_gui *)h->h_Data;
     struct RastPort *rp;
@@ -1035,7 +1036,7 @@ static void draw_pin_head(bc_gui *g)
  * (by default Intuition only leaves the field and a second Esc is needed). */
 static struct Hook pin_edit_hook;
 
-static ULONG pin_edit(__reg("a0") struct Hook *h, __reg("a2") struct SGWork *sgw, __reg("a1") ULONG *msg)
+static ULONG pin_edit(BC_ASM(a0, struct Hook *h), BC_ASM(a2, struct SGWork *sgw), BC_ASM(a1, ULONG *msg))
 {
     (void)h;
     if (*msg != SGH_KEY) return 0;
@@ -1879,7 +1880,7 @@ void bc_gui_sound(bc_gui *g)
 #define DONATE_URL "https://paypal.me/akustikrausch"
 
 /* openurl.library, if there is one: URL_OpenA(url, tags) */
-static ULONG url_open(__reg("a6") struct Library *b, __reg("a0") const char *url, __reg("a1") APTR tags) = "\tjsr\t-30(a6)";
+BC_LVO2(30, ULONG, url_open, struct Library *, const char *, a0, APTR, a1);
 
 /* in a helper process: a browser that starts may take its time */
 static bc_gui *don_gui;                 /* who asked; NULL once that is gone */
