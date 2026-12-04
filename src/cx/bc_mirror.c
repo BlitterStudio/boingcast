@@ -37,6 +37,7 @@
 #include "bc_mirror.h"
 #include "bc_offload.h"
 #include "../audio/bc_mirror_core.h"
+#include "../host/amiga/bc_lvo.h"
 
 #define RATE        44100UL
 #define CHUNK       2205UL          /* AHI: frames per request, 50 ms */
@@ -74,32 +75,23 @@ struct AmiGUSCard {                 /* the start of amigus.library's struct AmiG
     APTR pcm_base, wavetable_base, codec_base;
 };
 
-/* amigus.library calls as vbcc inline stubs: straight jsr through the LVO
- * table, no proto headers needed */
-static APTR ag_FindCard(__reg("a6") struct Library *b, __reg("a0") APTR prev) = "\tjsr\t-30(a6)";
-static ULONG ag_ReserveCard(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
-                            __reg("d1") APTR owner) = "\tjsr\t-36(a6)";
-static void ag_FreeCard(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
-                        __reg("d1") APTR owner) = "\tjsr\t-42(a6)";
-static ULONG ag_InstallInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
-                                 __reg("d1") APTR owner, __reg("d2") APTR handler,
-                                 __reg("d3") APTR data) = "\tjsr\t-48(a6)";
-static void ag_RemoveInterrupt(__reg("a6") struct Library *b, __reg("a0") APTR card, __reg("d0") LONG which,
-                               __reg("d1") APTR owner) = "\tjsr\t-54(a6)";
+/* amigus.library calls: straight jsr through the LVO table, no proto
+ * headers needed (bc_lvo.h) */
+BC_LVO1(30, APTR, ag_FindCard, struct Library *, APTR, a0);
+BC_LVO3(36, ULONG, ag_ReserveCard, struct Library *, APTR, a0, LONG, d0, APTR, d1);
+BC_LVO3NR(42, ag_FreeCard, struct Library *, APTR, a0, LONG, d0, APTR, d1);
+BC_LVO5(48, ULONG, ag_InstallInterrupt, struct Library *, APTR, a0, LONG, d0, APTR, d1, APTR, d2, APTR, d3);
+BC_LVO3NR(54, ag_RemoveInterrupt, struct Library *, APTR, a0, LONG, d0, APTR, d1);
 
 /* ahi.device as a library (its device base is the library base) */
-static struct AHIAudioCtrl *ll_AllocAudio(__reg("a6") struct Library *b, __reg("a1") struct TagItem *t) = "\tjsr\t-42(a6)";
-static void ll_FreeAudio(__reg("a6") struct Library *b, __reg("a2") struct AHIAudioCtrl *c) = "\tjsr\t-48(a6)";
-static ULONG ll_ControlAudio(__reg("a6") struct Library *b, __reg("a2") struct AHIAudioCtrl *c,
-                             __reg("a1") struct TagItem *t) = "\tjsr\t-60(a6)";
-static void ll_SetVol(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") LONG vol, __reg("d2") LONG pan,
-                      __reg("a2") struct AHIAudioCtrl *c, __reg("d3") ULONG fl) = "\tjsr\t-66(a6)";
-static void ll_SetFreq(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") ULONG f,
-                       __reg("a2") struct AHIAudioCtrl *c, __reg("d2") ULONG fl) = "\tjsr\t-72(a6)";
-static void ll_SetSound(__reg("a6") struct Library *b, __reg("d0") ULONG ch, __reg("d1") ULONG snd, __reg("d2") ULONG off,
-                        __reg("d3") LONG len, __reg("a2") struct AHIAudioCtrl *c, __reg("d4") ULONG fl) = "\tjsr\t-78(a6)";
-static ULONG ll_LoadSound(__reg("a6") struct Library *b, __reg("d0") ULONG snd, __reg("d1") ULONG type,
-                          __reg("a0") APTR info, __reg("a2") struct AHIAudioCtrl *c) = "\tjsr\t-90(a6)";
+BC_LVO1(42, struct AHIAudioCtrl *, ll_AllocAudio, struct Library *, struct TagItem *, a1);
+BC_LVO1NR(48, ll_FreeAudio, struct Library *, struct AHIAudioCtrl *, a2);
+BC_LVO2(60, ULONG, ll_ControlAudio, struct Library *, struct AHIAudioCtrl *, a2, struct TagItem *, a1);
+BC_LVO5NR(66, ll_SetVol, struct Library *, ULONG, d0, LONG, d1, LONG, d2, struct AHIAudioCtrl *, a2, ULONG, d3);
+BC_LVO4NR(72, ll_SetFreq, struct Library *, ULONG, d0, ULONG, d1, struct AHIAudioCtrl *, a2, ULONG, d2);
+BC_LVO6NR(78, ll_SetSound, struct Library *, ULONG, d0, ULONG, d1, ULONG, d2, LONG, d3, struct AHIAudioCtrl *, a2,
+          ULONG, d4);
+BC_LVO4(90, ULONG, ll_LoadSound, struct Library *, ULONG, d0, ULONG, d1, APTR, a0, struct AHIAudioCtrl *, a2);
 
 struct bc_mirror {
     int kind;                       /* BC_MIRROR_AMIGUS, or an AHI unit (0-3) */
@@ -219,8 +211,8 @@ static void ll_setup(bc_mirror *m)
  * core (a block of CHUNK frames, in the ring's layout, which on a big-endian
  * CPU is the interleaved 16-bit stereo AHI wants) and queued behind it.
  * It may run in an interrupt: the core takes no locks, the buffers are ours. */
-static ULONG ll_sound(__reg("a0") struct Hook *h, __reg("a2") struct AHIAudioCtrl *ac,
-                      __reg("a1") struct AHISoundMessage *sm)
+static ULONG ll_sound(BC_ASM(a0, struct Hook *h), BC_ASM(a2, struct AHIAudioCtrl *ac),
+                      BC_ASM(a1, struct AHISoundMessage *sm))
 {
     bc_mirror *m = (bc_mirror *)h->h_Data;
     int o = 1 - m->next;
@@ -414,7 +406,7 @@ static void ag_fill(bc_mirror *m)
 typedef struct { bc_mirror *volatile m; } ag_slot_t;
 static ag_slot_t ag_slot;
 
-static LONG ag_irq(__reg("a0") APTR data)
+static LONG ag_irq(BC_ASM(a0, APTR data))
 {
     bc_mirror *m = ((ag_slot_t *)data)->m;
     UWORD st;

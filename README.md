@@ -258,6 +258,23 @@ TLS, starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.
 
+### Building
+
+`make test-pc` builds and runs the tests on the PC. `make amiga-68k` builds
+BoingCast, boingcast.audio, its mode file, BoingCastBench and the tests for
+the Amiga with GCC 16 (`m68k-amigaos-gcc`). The
+`amigadev/crosstools:m68k-amigaos` image has the compiler, vasm and the NDK
+3.2 with the Roadshow and AHI includes:
+
+```
+docker run --rm -v "$PWD:/w" -w /w amigadev/crosstools:m68k-amigaos make amiga-68k
+```
+
+`make amiga` adds `BoingCast.ppc`, which needs a compiler for the PC as well.
+`TOOLCHAIN=vbcc` builds with vbcc instead (`tools/build-toolchain.sh`;
+`VBCC`, `NDK` and `AHIDEV` point at the toolchain, the NDK 3.2 and the AHI
+developer files).
+
 ## Donate
 
 BoingCast is free. If you like it, you can support its author:
