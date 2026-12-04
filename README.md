@@ -44,7 +44,7 @@ lossless stream, as Apple devices do, and also AirPlay 1 and Google Cast.
   <br><sub>Casting to a Google TV (TV: illustration).</sub>
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, picked by name, or directly
-  on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
+  on an AmiGUS or a ZZ9000AX. A fine-tuning slider (-500..+1000 ms, heard while you move
   it) matches the two rooms by ear. With *Play here anyway*, it plays there
   without a receiver too, so programs can stay on the BoingCast audio mode.
 
@@ -191,7 +191,7 @@ All of these are also in the settings or the sound window; tooltypes give the de
 | `CX_PRIORITY` | `0` | commodity priority |
 | `BUTTON` | `YES` | `NO` hides the title-bar button |
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
-| `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, or an AHI mode id in hex (`0x00020004`) |
+| `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, `ZZ9000AX` for the ZZ9000AX directly, or an AHI mode id in hex (`0x00020004`) |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
 | `LOCALWHEN` | `ALWAYS` | `STREAMING` plays mirror mode only while a receiver is connected |

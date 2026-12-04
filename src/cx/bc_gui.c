@@ -200,6 +200,7 @@ struct bc_gui {
     ULONG out_mode[MAX_OUT];
     int n_out;
     bc_bool has_amigus;         /* the settings offer "AmiGUS, direct" */
+    bc_bool has_zz9000;         /* and "ZZ9000AX, direct" */
     const char *unit_labels[MAX_OUT + 1], *when_labels[3], *title_labels[4], *timing_labels[3], *kind_labels[6];
     char status[200], pin_for[64], pair_text[160], pin_hint[2][100];
     int n_lines;                    /* lines on the About page shown */
@@ -1310,7 +1311,7 @@ static void modes_read(void)
     if (dir) UnLock(dir);
 }
 
-/* the list: Off, every mode, the AmiGUS directly, and an old unit setting */
+/* the list: Off, every mode, the AmiGUS and the ZZ9000AX directly, and an old unit setting */
 static void unit_labels_fill(bc_gui *g)
 {
     const bc_settings *st = &g->set_edit;
@@ -1318,7 +1319,7 @@ static void unit_labels_fill(bc_gui *g)
     bc_bool have = BC_FALSE;
     strcpy(g->unit_names[n], bc_str(MSG_SET_OFF));
     g->out_unit[n] = -1; g->out_mode[n++] = 0;
-    for (i = 0; i < ahi_n && n < MAX_OUT - 3; i++) {
+    for (i = 0; i < ahi_n && n < MAX_OUT - 4; i++) {
         strncpy(g->unit_names[n], ahi_name[i], 47);
         g->unit_names[n][47] = 0;
         g->out_unit[n] = BC_MIRROR_MODE; g->out_mode[n++] = ahi_mode[i];
@@ -1332,6 +1333,10 @@ static void unit_labels_fill(bc_gui *g)
     if (g->has_amigus) {
         strcpy(g->unit_names[n], bc_str(MSG_SET_AMIGUS));
         g->out_unit[n] = BC_MIRROR_AMIGUS; g->out_mode[n++] = 0;
+    }
+    if (g->has_zz9000) {
+        strcpy(g->unit_names[n], bc_str(MSG_SET_ZZ9000));
+        g->out_unit[n] = BC_MIRROR_ZZ9000; g->out_mode[n++] = 0;
     }
     if (st->local_unit >= 0 && st->local_unit <= 3) {   /* from settings before 1.0 */
         sprintf(g->unit_names[n], "%.38s %d", bc_str(MSG_AHI_UNIT), st->local_unit);
@@ -1354,7 +1359,7 @@ static int out_index(bc_gui *g, int unit, ULONG mode)
 
 /* The sound card list, once per session from AHI (in the background; until
  * the answer is in, the list holds what is chosen), and "AmiGUS, direct"
- * when that card is there (or already chosen). */
+ * and "ZZ9000AX, direct" when that card is there (or already chosen). */
 static void unit_names(bc_gui *g)
 {
     modes_read();
@@ -1364,6 +1369,7 @@ static void unit_names(bc_gui *g)
         if (ag) CloseLibrary(ag);
         g->has_amigus = card || g->set_edit.local_unit == BC_MIRROR_AMIGUS;
     }
+    g->has_zz9000 = bc_mirror_zz9000_present() || g->set_edit.local_unit == BC_MIRROR_ZZ9000;
     unit_labels_fill(g);
     g->timing_labels[0] = bc_str(MSG_SET_SYNC);
     g->timing_labels[1] = bc_str(MSG_SET_DIRECT);
