@@ -36,10 +36,12 @@ typedef struct bc_modexp_hw {
 } bc_modexp_hw;
 
 /* A coprocessor for whole ChaCha20-Poly1305 seals (a PowerPC under
- * WarpOS): data is encrypted in place, the tag written; 0 when done, -1
- * when it could not run (the 68k kernels then do it). */
+ * WarpOS, or the ARM of a ZZ9000): data is encrypted in place, the tag
+ * written; 0 when done, -1 when it could not run (the 68k kernels then do
+ * it). name is one word, for the About window. */
 typedef struct bc_aead_hw {
     void *ctx;
+    const char *name;
     int (*seal)(void *ctx, const uint8_t key[32], const uint8_t nonce[12],
                 const uint8_t *aad, size_t aad_len, uint8_t *data, size_t len, uint8_t tag[16]);
 } bc_aead_hw;

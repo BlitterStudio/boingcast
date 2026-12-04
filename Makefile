@@ -65,9 +65,11 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audi
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
             src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c src/core/bc_title.c
 APP_SRC  := src/app/bc_cli.c src/audio/bc_wav.c src/engine/bc_engine.c
-# The WarpOS PowerPC coprocessor: the 68k loader plus the PowerPC code riding
-# along as plain data (regenerated with make ppc-blob, needs a PowerPC gcc).
-PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c
+# The coprocessors: the WarpOS PowerPC (the 68k loader plus the PowerPC code
+# riding along as plain data, regenerated with make ppc-blob, needs a
+# PowerPC gcc) and the ZZ9000's ARM (through zz9k.library).
+COPROC_AM := src/host/amiga/bc_coproc.c src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c \
+             src/host/amiga/bc_zz9k.c
 PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c \
             keypair.c sign.c verify.c x25519_raw.c)
 ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s \
@@ -149,16 +151,16 @@ $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 	@mkdir -p $(AM_DIR)
 	python3 -I tools/make_audiomode.py $(AHI_H) $@
 
-$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(COPROC_AM) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(AM_CC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(AM_LIBS)
+	$(AM_CC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(COPROC_AM) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(AM_LIBS)
 
 
 # The main act, the CLI for AmigaOS (vbcc: needs the NDK 3.2 includes with
 # the Roadshow SDK, kept outside the repository, NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) src/bc_version.h $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(COPROC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) src/bc_version.h $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(AM_CC) -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(AM_LIBS)
+	$(AM_CC) -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(COPROC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_OBJ) $(ED_OBJ_APP) $(AM_LIBS)
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)

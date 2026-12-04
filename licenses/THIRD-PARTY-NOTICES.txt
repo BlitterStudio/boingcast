@@ -42,8 +42,10 @@ No code of it is used or shipped.
 
 ZZ9000 SDK (BlitterStudio/zz9000-firmware, sdk/), MIT: the ZZ9000AX audio
 fabric interface (mailbox requests, direct-ring and control-line layout,
-values of its constants) was read from include/zz9k/abi.h and audio.h. No
-code of it is used or shipped.
+values of its constants) and the crypto service (shared buffers, AEAD and
+key-exchange descriptors, library vectors) were read from
+include/zz9k/abi.h, audio.h, crypto.h, host/include/zz9k/host.h and
+amiga/fd/zz9k_lib.fd. No code of it is used or shipped.
 
 ================================================================================
 LICENSE TEXTS

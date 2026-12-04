@@ -829,7 +829,7 @@ static void handle_rexx(cx *x)
 static void gui_info(cx *x)
 {
     bc_gui_info in;
-    static char kern[96];
+    static char kern[128];
     int i;
     if (!x->gui) return;
     memset(&in, 0, sizeof in);
@@ -870,9 +870,16 @@ static void gui_info(cx *x)
     {
         static const char *tn[] = { "C", "68020/030", "68040", "68060", "68060-noFPU", "Emu68", "68080" };
         const bc_kernels *k = bc_host_kernels(x->h);
+        const bc_curve_hw *cw = bc_hash_curve_hw();
+        char cv[40];
+        /* a coprocessor without Ed25519 (the ZZ9000) shares the curves
+         * with the 68k: "ZZ9000/68060" */
+        if (!cw) strcpy(cv, tn[k->chosen[4]]);
+        else if (cw->ed_sign) strcpy(cv, cw->name);
+        else sprintf(cv, "%s/%s", cw->name, tn[k->chosen[4]]);
         /* all but the last must stay one word each (the About page splits there) */
-        sprintf(kern, "chacha=%s poly=%s curves=%s mont=%s", k->aead_hw ? "PowerPC" : tn[k->chosen[0]],
-                k->aead_hw ? "PowerPC" : tn[k->chosen[1]], bc_hash_curve_hw() ? "PowerPC" : tn[k->chosen[4]],
+        sprintf(kern, "chacha=%s poly=%s curves=%s mont=%s", k->aead_hw ? k->aead_hw->name : tn[k->chosen[0]],
+                k->aead_hw ? k->aead_hw->name : tn[k->chosen[1]], cv,
                 k->modexp_hw ? k->modexp_hw->name : tn[k->chosen[2]]);
         in.kernels = kern;
     }

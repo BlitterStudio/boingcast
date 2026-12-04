@@ -30,6 +30,7 @@
   @{" Google Cast        " link Cast}  Chromecast and Google TV
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
   @{" PowerPC            " link PowerPC}  BlizzardPPC and CyberStorm PPC
+  @{" ZZ9000             " link ZZ9000}  key exchange and encryption on its ARM
 
   @{b}Reference@{ub}
   @{" Tooltypes          " link Tooltypes}  settings in the icon
@@ -56,7 +57,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @node Requirements "Requirements"
 @{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
 
-@{b}CPU:@{ub} a 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm, because every packet is encrypted. Recommended for @{"Google Cast" link Cast} and AirPlay 1, which do not encrypt the sound: 68030 at 25 MHz or faster. HomePod and Mac need a large calculation at every connection, an Apple TV only when it pairs. AirPlay 1 works with shairport-sync, the Apple TV 3 and older AirPlay speakers; current Apple devices need AirPlay 2. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}.
+@{b}CPU:@{ub} a 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm, because every packet is encrypted. Recommended for @{"Google Cast" link Cast} and AirPlay 1, which do not encrypt the sound: 68030 at 25 MHz or faster. HomePod and Mac need a large calculation at every connection, an Apple TV only when it pairs. AirPlay 1 works with shairport-sync, the Apple TV 3 and older AirPlay speakers; current Apple devices need AirPlay 2. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}. A ZZ9000 takes over the key exchange and, where it is faster, the encryption: see @{"ZZ9000" link ZZ9000}.
 
 @{b}Network:@{ub} Ethernet, WiFi or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
 
@@ -203,7 +204,7 @@ Four pages, chosen with the buttons on the left (or the keys 1 to 4, Tab for the
 
 @{b}BoingCast:@{ub} version, author, and the projects it is built on.
 
-@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption: the 68k variant for each part, or "PowerPC" for the parts a @{"PowerPC card" link PowerPC} does.
+@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption: the 68k variant for each part, "PowerPC" for the parts a @{"PowerPC card" link PowerPC} does, or "ZZ9000" for the parts a @{"ZZ9000" link ZZ9000} does. "ZZ9000/68060" under X25519/Ed25519 means X25519 on the ZZ9000 and Ed25519 on the 68060.
 
 @{b}Connection:@{ub} the receiver, how the receivers were found, and counters: packets sent, sent again, not sent, and gaps in the sound. Useful when the @{"sound stutters" link Problems}.
 
@@ -276,6 +277,21 @@ This has run in WinUAE's emulation of a BlizzardPPC only. Real cards have not be
 @{b}PowerUp:@{ub} BoingCast uses WarpOS only. If the PowerUp system (ppc.library) is running, BoingCast leaves the PowerPC alone, unless the variable powerpc/Terminator is set (then WarpOS takes over, as its documentation describes).
 
 @{b}Switching it off:@{ub} SetEnv BoingCast/NoPPC 1 (copy it to ENVARC: to keep it).
+@endnode
+
+@node ZZ9000 "ZZ9000"
+On an Amiga with a ZZ9000 whose firmware offers the crypto service, BoingCast lets the card's ARM do part of the work, through zz9k.library:
+
+  - the key exchange of every connection (X25519), for AirPlay 2 and for Google Cast; this needs zz9k.library 2.23 or newer,
+  - the encryption of the sound, but only if the ZZ9000 is faster at it than the 68k, trip over the Zorro bus included. BoingCast measures that at start.
+
+The pairing with a HomePod or a Mac (SRP) and the signatures (Ed25519) are not among the card's operations; they stay on the 68k. With a @{"PowerPC card" link PowerPC} as well, the PowerPC keeps everything it does and the ZZ9000 takes only what is left.
+
+Before the ZZ9000 is used, each of its calculations must give known results; if one does not, BoingCast stays with the 68k. If the card stops answering later, the 68k takes the work back. The @{"About window" link About} (This Amiga) shows what runs where.
+
+On an A4000 with a 68060 and a Zorro III ZZ9000, X25519 took 11 ms instead of 169 ms, and the encryption of the sound 19 % of the CPU instead of 65 % (BoingCastBench). A Zorro II ZZ9000 has not been measured yet.
+
+@{b}Switching it off:@{ub} SetEnv BoingCast/NoZZ9000 1 (copy it to ENVARC: to keep it).
 @endnode
 
 @node Tooltypes "Tooltypes"
@@ -466,4 +482,5 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google
   @{" Volume              " link Window}
   @{" Window              " link Window}
   @{" Workbench icon      " link Settings}
+  @{" ZZ9000              " link ZZ9000}
 @endnode

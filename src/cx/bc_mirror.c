@@ -44,6 +44,7 @@
 #include "bc_offload.h"
 #include "../audio/bc_mirror_core.h"
 #include "../host/amiga/bc_lvo.h"
+#include "../host/amiga/bc_zz9k_lib.h"
 
 #define RATE        44100UL
 #define CHUNK       2205UL          /* AHI: frames per request, 50 ms */
@@ -109,9 +110,6 @@ BC_LVO4(90, ULONG, ll_LoadSound, struct Library *, ULONG, d0, ULONG, d1, APTR, a
 #define ZX_SVC_RATE      (1UL << 23)    /* ZZ9K_SERVICE_FLAG_AUDIO_FABRIC_RATE */
 #define ZX_OP_ACQUIRE    0x0513
 #define ZX_OP_RELEASE    0x0514
-#define ZX_ST_BUSY       2L
-#define ZX_ST_BAD        4L         /* ZZ9K_STATUS_BAD_REQUEST */
-#define ZX_ST_TIMEOUT    7L
 #define ZX_FL_RATE       1UL        /* acquire: a source rate is given */
 #define ZX_FL_BE         2UL        /* and the samples are big-endian */
 #define ZX_CT_LE         2UL        /* grant: source rate, stereo S16LE */
@@ -131,18 +129,6 @@ typedef struct {                    /* ZZ9KMailboxEntry, the request and the rep
     ULONG cookie;
     ULONG p[12];                    /* the payload: big-endian words, as the 68k has them */
 } zx_entry;
-typedef struct {                    /* ZZ9KCaps */
-    ULONG magic;
-    UWORD major, minor;
-    ULONG caps, rest[12];
-} zx_caps;
-typedef struct {                    /* ZZ9KServiceInfo */
-    ULONG id, version, caps, flags, op_base, op_count, max_inline;
-    char name[22];
-} zx_service;
-
-BC_LVO1(30, LONG, zx_QueryCaps, struct Library *, zx_caps *, a0);
-BC_LVO2(36, LONG, zx_QueryService, struct Library *, ULONG, d0, zx_service *, a0);
 BC_LVO3(48, LONG, zx_Call, struct Library *, zx_entry *, a0, zx_entry *, a1, ULONG, d0);
 BC_LVO3(72, struct ConfigDev *, zx_FindConfigDev, struct Library *, struct ConfigDev *, a0, LONG, d0, LONG, d1);
 
