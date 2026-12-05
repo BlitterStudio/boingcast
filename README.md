@@ -97,7 +97,7 @@ lossless stream, as Apple devices do, and also AirPlay 1 and Google Cast.
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
 | CPU | 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm. Recommended for Google Cast and AirPlay 1: 68030 at 25 MHz or faster |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
-| ZZ9000 | optional: its ARM does the key exchange of every connection and, where it pays off, the encryption |
+| ZZ9000 | optional: its ARM does the key exchange of every connection, the HomePod and Mac pairing and, where it pays off, the encryption |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
 | receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac (macOS AirPlay Receiver), AirPlay 2 speakers. AirPlay 1 receivers. Google Cast: Chromecast, Google TV, Android TV with Chromecast built in |
@@ -144,17 +144,26 @@ measured yet.
 On an Amiga with a ZZ9000 whose firmware offers the crypto service,
 BoingCast hands work to the card's ARM through zz9k.library: X25519, the key
 exchange of every AirPlay 2 connection and of Google Cast's TLS
-(zz9k.library 2.23 or newer), and the ChaCha20-Poly1305 of the stream when
-the card is faster at it than the 68k, the trip over the Zorro bus included
-(measured at start). The card has no SRP or Ed25519, so the pairing with
-HomePod and Mac and the signatures stay on the 68k. With a PowerPC card as
-well, the PowerPC keeps everything it does and the ZZ9000 takes only what
-is left. Each ZZ9000 calculation must give known results before it is
-used, and a call that fails later hands the work back to the 68k.
-`SetEnv BoingCast/NoZZ9000 1` switches it off. On an A4000 with a 68060 and
-a Zorro III ZZ9000, BoingCastBench measured X25519 at 11 ms instead of
-169 ms, and the stream's encryption at 19 % of the CPU instead of 65 %. A
-Zorro II ZZ9000 has not been measured yet.
+(zz9k.library 2.23 or newer); the SRP calculation of the pairing with a
+HomePod or a Mac (zz9k.library 2.45 or newer and firmware that offers
+modular exponentiation); and the ChaCha20-Poly1305 of the stream when the
+card is faster at it than the 68k, the trip over the Zorro bus included
+(measured at start). The card has no Ed25519, so the signatures stay on the
+68k. With a PowerPC card as well, the PowerPC keeps everything it does and
+the ZZ9000 takes only what is left. Each ZZ9000 calculation must give known
+results before it is used, and a call that fails later hands the work back
+to the 68k. `SetEnv BoingCast/NoZZ9000 1` switches it off.
+
+On an A4000 with a 68060 and a Zorro III ZZ9000, BoingCastBench measured:
+
+| | 68060 | ZZ9000 |
+|---|---:|---:|
+| X25519 (2 multiplies) | 169 ms | 10 ms |
+| SRP proof for HomePod and Mac (g^x and S) | 10.9 s | 0.59 s |
+| SRP g^a (done ahead, while idle) | 1.0 s | 0.12 s |
+| CPU the stream's encryption needs | 65 % | 19 % |
+
+A Zorro II ZZ9000 has not been measured yet.
 
 ## Installation
 
@@ -270,8 +279,8 @@ multiply. Every assembler routine has a C twin checked against the same test
 vectors. On a PowerPC card under WarpOS, the same C code, built with a
 PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 `make test-ppc` runs that block under qemu-ppc against the C reference. On
-a ZZ9000, X25519 and ChaCha20-Poly1305 go to the card's firmware through
-zz9k.library (`src/host/amiga/bc_zz9k.c`).
+a ZZ9000, X25519, SRP's modular exponentiations and ChaCha20-Poly1305 go to
+the card's firmware through zz9k.library (`src/host/amiga/bc_zz9k.c`).
 
 For Google Cast, BoingCast talks CASTV2 to the receiver over
 TLS, starts Google's Default Media Receiver and points it at a small HTTP

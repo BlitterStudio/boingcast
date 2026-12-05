@@ -55,9 +55,10 @@ What it does
 - PowerPC: on a BlizzardPPC or CyberStorm PPC with WarpOS, the pairing
   calculations (and, where it is faster, the stream encryption) run on the
   PowerPC. Each PowerPC calculation must give known results first.
-- ZZ9000: the card's ARM does the key exchange of every connection (and,
-  where it is faster, the stream encryption), through zz9k.library. Each
-  calculation must give known results first.
+- ZZ9000: the card's ARM does the key exchange of every connection, the
+  pairing calculation of a HomePod or Mac (and, where it is faster, the
+  stream encryption), through zz9k.library. Each calculation must give known
+  results first.
 - WAV files: drop one on the AppIcon, use Playback > Play file..., or
   ARexx PLAY.
 - 15 languages: English, Deutsch, Polski, Francais, Espanol, Italiano,

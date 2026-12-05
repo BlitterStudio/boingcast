@@ -30,7 +30,7 @@
   @{" Google Cast        " link Cast}  Chromecast and Google TV
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
   @{" PowerPC            " link PowerPC}  BlizzardPPC and CyberStorm PPC
-  @{" ZZ9000             " link ZZ9000}  key exchange and encryption on its ARM
+  @{" ZZ9000             " link ZZ9000}  pairing, key exchange and encryption on its ARM
 
   @{b}Reference@{ub}
   @{" Tooltypes          " link Tooltypes}  settings in the icon
@@ -57,7 +57,7 @@ Next: @{"Requirements" link Requirements}, @{"Quick start" link Start}.
 @node Requirements "Requirements"
 @{b}System:@{ub} AmigaOS 3.0 or newer, AHI 4 or newer.
 
-@{b}CPU:@{ub} a 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm, because every packet is encrypted. Recommended for @{"Google Cast" link Cast} and AirPlay 1, which do not encrypt the sound: 68030 at 25 MHz or faster. HomePod and Mac need a large calculation at every connection, an Apple TV only when it pairs. AirPlay 1 works with shairport-sync, the Apple TV 3 and older AirPlay speakers; current Apple devices need AirPlay 2. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}. A ZZ9000 takes over the key exchange and, where it is faster, the encryption: see @{"ZZ9000" link ZZ9000}.
+@{b}CPU:@{ub} a 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm, because every packet is encrypted. Recommended for @{"Google Cast" link Cast} and AirPlay 1, which do not encrypt the sound: 68030 at 25 MHz or faster. HomePod and Mac need a large calculation at every connection, an Apple TV only when it pairs. AirPlay 1 works with shairport-sync, the Apple TV 3 and older AirPlay speakers; current Apple devices need AirPlay 2. A Phase 5 PowerPC card with WarpOS takes these calculations over: see @{"PowerPC" link PowerPC}. A ZZ9000 takes over the large calculation, the key exchange and, where it is faster, the encryption: see @{"ZZ9000" link ZZ9000}.
 
 @{b}Network:@{ub} Ethernet, WiFi or the PiStorm's own network, about 180 KB/s. A plipbox is too slow for the sound.
 
@@ -283,13 +283,14 @@ This has run in WinUAE's emulation of a BlizzardPPC only. Real cards have not be
 On an Amiga with a ZZ9000 whose firmware offers the crypto service, BoingCast lets the card's ARM do part of the work, through zz9k.library:
 
   - the key exchange of every connection (X25519), for AirPlay 2 and for Google Cast; this needs zz9k.library 2.23 or newer,
+  - the pairing with a HomePod or a Mac at every connection (SRP); this needs zz9k.library 2.45 or newer and firmware that offers modular exponentiation,
   - the encryption of the sound, but only if the ZZ9000 is faster at it than the 68k, trip over the Zorro bus included. BoingCast measures that at start.
 
-The pairing with a HomePod or a Mac (SRP) and the signatures (Ed25519) are not among the card's operations; they stay on the 68k. With a @{"PowerPC card" link PowerPC} as well, the PowerPC keeps everything it does and the ZZ9000 takes only what is left.
+The signatures (Ed25519) are not among the card's operations; they stay on the 68k. With a @{"PowerPC card" link PowerPC} as well, the PowerPC keeps everything it does and the ZZ9000 takes only what is left.
 
 Before the ZZ9000 is used, each of its calculations must give known results; if one does not, BoingCast stays with the 68k. If the card stops answering later, the 68k takes the work back. The @{"About window" link About} (This Amiga) shows what runs where.
 
-On an A4000 with a 68060 and a Zorro III ZZ9000, X25519 took 11 ms instead of 169 ms, and the encryption of the sound 19 % of the CPU instead of 65 % (BoingCastBench). A Zorro II ZZ9000 has not been measured yet.
+On an A4000 with a 68060 and a Zorro III ZZ9000 (BoingCastBench): X25519 took 10 ms instead of 169 ms, the pairing calculation of a HomePod or Mac 0.6 s instead of 10.9 s, and the encryption of the sound 19 % of the CPU instead of 65 %. A Zorro II ZZ9000 has not been measured yet.
 
 @{b}Switching it off:@{ub} SetEnv BoingCast/NoZZ9000 1 (copy it to ENVARC: to keep it).
 @endnode

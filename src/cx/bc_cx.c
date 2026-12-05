@@ -880,7 +880,7 @@ static void gui_info(cx *x)
         /* all but the last must stay one word each (the About page splits there) */
         sprintf(kern, "chacha=%s poly=%s curves=%s mont=%s", k->aead_hw ? k->aead_hw->name : tn[k->chosen[0]],
                 k->aead_hw ? k->aead_hw->name : tn[k->chosen[1]], cv,
-                k->modexp_hw ? k->modexp_hw->name : tn[k->chosen[2]]);
+                k->powmod_hw ? k->powmod_hw->name : k->modexp_hw ? k->modexp_hw->name : tn[k->chosen[2]]);
         in.kernels = kern;
     }
     {
