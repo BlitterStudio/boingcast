@@ -46,6 +46,7 @@ typedef struct bc_cast {
     uint32_t addr, local_addr;
     uint16_t port, http_port;
     char name[64], title[BC_TITLE_MAX];
+    char token[17];                     /* random path part of the stream URLs */
     bc_tls tls;
     /* CASTV2 */
     uint8_t rx[BC_CAST_RXMAX];

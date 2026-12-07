@@ -11,6 +11,7 @@
 #include "bc_sender.h"
 #include "bc_cast_art.h"
 #include "bc_title.h"
+#include "../crypto/bc_crypto_ref.h"
 
 /* session states, in the order a good session walks through them */
 enum { C_IDLE, C_CONNECTING, C_TLS, C_LAUNCHING, C_LOADING, C_STREAMING };
@@ -202,11 +203,11 @@ static void send_load(bc_cast *c)
     bc_title_json(title, sizeof title, c->title[0] ? c->title : "BoingCast");
     sprintf(j,
         "{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"currentTime\":0,"
-        "\"media\":{\"contentId\":\"http://%s:%u/stream.wav\",\"streamType\":\"LIVE\","
+        "\"media\":{\"contentId\":\"http://%s:%u/%s/stream.wav\",\"streamType\":\"LIVE\","
         "\"contentType\":\"audio/wav\",\"metadata\":{\"metadataType\":3,"
         "\"title\":\"%s\",\"artist\":\"Amiga is playing\",\"albumName\":\"BoingCast\","
-        "\"images\":[{\"url\":\"http://%s:%u/cover.png\",\"width\":720,\"height\":720}]}}}",
-        ++c->req_id, ip, (unsigned)c->http_port, title, ip, (unsigned)c->http_port);
+        "\"images\":[{\"url\":\"http://%s:%u/%s/cover.png\",\"width\":720,\"height\":720}]}}}",
+        ++c->req_id, ip, (unsigned)c->http_port, c->token, title, ip, (unsigned)c->http_port, c->token);
     send_msg(c, NS_MEDIA, c->transport, j);
     c->load_sent = BC_TRUE;
 }
@@ -391,6 +392,11 @@ static void http_request(bc_cast *c, int slot)
     char hd[160];
     if (!path) path = "";
     else path++;
+    /* only what carries this session's random token: the server listens on
+     * the whole LAN (a speaker group's leader may fetch from another address
+     * than the one we talk to), so the URL itself is the key */
+    if (path[0] == '/' && !strncmp(path + 1, c->token, 16) && path[17] == '/') path += 17;
+    else path = "";
     if (!strncmp(path, "/stream.wav", 11)) { stream_begin(c, slot, head); return; }
     if (!strncmp(path, "/cover.png", 10)) {
         sprintf(hd, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: %lu\r\n"
@@ -608,6 +614,18 @@ void bc_cast_on_tcp_data(bc_cast *c, bc_tcp ch, const uint8_t *d, size_t n)
             char j[96];
             c->http_port = c->io->tcp_listen(c->io->ctx);
             if (!c->http_port) { fail(c, BC_ERR_CONNECT, "cannot open a port for the stream"); return; }
+            {   /* a fresh token for the stream URLs of this session */
+                static const char hx[] = "0123456789abcdef";
+                uint8_t r[8];
+                int i;
+                c->env->random(c->env->ctx, r, sizeof r);
+                for (i = 0; i < 8; i++) {
+                    c->token[2 * i] = hx[r[i] >> 4];
+                    c->token[2 * i + 1] = hx[r[i] & 15];
+                }
+                c->token[16] = 0;
+                bc_wipe(r, sizeof r);
+            }
             send_msg(c, NS_CONN, "receiver-0", "{\"type\":\"CONNECT\"}");
             sprintf(j, "{\"type\":\"LAUNCH\",\"appId\":\"" APP_ID "\",\"requestId\":%d}", ++c->req_id);
             send_msg(c, NS_RECV, "receiver-0", j);

@@ -5,7 +5,7 @@ TLS 1.2 on a port (self-signed certificate made by openssl), CASTV2 framing,
 LAUNCH of the Default Media Receiver, LOAD; then it fetches the stream URL the
 sender gave and the cover picture, and records the PCM it gets, byte by byte.
   fake_cast.py --port P --cert C --key K --out out.pcm [--seconds S] [--silent-after S]"""
-import argparse, json, select, socket, ssl, struct, threading, time, urllib.request
+import argparse, json, select, socket, ssl, struct, threading, time, urllib.error, urllib.request
 
 
 # protobuf base-128 varint: 7 bits per byte, top bit says "more to come"
@@ -75,6 +75,13 @@ def main():
     # the media side, in its own thread: grab the cover, then pull the WAV
     # stream for --seconds and keep the PCM behind the 44-byte header
     def fetch(url, base):
+        # without the session's token in the path the server answers 404
+        host = url.split("/")[2]
+        try:
+            urllib.request.urlopen("http://%s/stream.wav" % host, timeout=5)
+            cover["guess"] = "served"
+        except urllib.error.HTTPError as e:
+            cover["guess"] = e.code
         r = urllib.request.urlopen(url.replace("stream.wav", "cover.png"), timeout=5)
         cover["len"] = len(r.read()); cover["type"] = r.headers.get("Content-Type")
         s = urllib.request.urlopen(url, timeout=5)
@@ -127,7 +134,7 @@ def main():
     if t: t.join()
     with open(a.out, "wb") as f:
         f.write(pcm)
-    print("bytes %d cover %s %s pings %d" % (len(pcm), cover.get("len"), cover.get("type"), pings), flush=True)
+    print("bytes %d cover %s %s pings %d guess %s" % (len(pcm), cover.get("len"), cover.get("type"), pings, cover.get("guess")), flush=True)
 
 
 if __name__ == "__main__":

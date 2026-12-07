@@ -41,6 +41,7 @@ for m in $MODES; do
         wait $RX || true
         grep -qF "/stream.wav 'Gr\\xfc\\xdfe \"1\" \\\\ x'" "$DIR/cast.log" || { echo "cast: wrong title"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
         grep -q "cover [0-9]* image/png" "$DIR/cast.log" || { echo "cast: no cover"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
+        grep -q "guess 404" "$DIR/cast.log" || { echo "cast: stream served without the token"; cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
         python3 -I - "$DIR/in.wav" "$DIR/cast.pcm" <<'PY' || { cat "$DIR/cast.log" "$DIR/cast.cli"; exit 1; }
 import sys, wave
 w = wave.open(sys.argv[1]); src = w.readframes(w.getnframes())

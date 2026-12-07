@@ -38,8 +38,8 @@
 
 #define LIBNAME   "boingcast.audio"
 #define LIBVER    4
-#define LIBREV    2
-#define VSTRING   "boingcast.audio 4.2 (2.12.2026)\r\n"   /* AHI opens drivers of version 2 and up */
+#define LIBREV    3
+#define VSTRING   "boingcast.audio 4.3 (8.12.2026)\r\n"   /* AHI opens drivers of version 2 and up */
 #define MODE_44   0x0B0C0001UL
 #define MODE_22   0x0B0C0002UL
 
@@ -65,6 +65,7 @@ typedef struct drv {
     BYTE master_sig;
     volatile BYTE enable_sig;         /* the slave's; -1 while it has none */
     volatile WORD disable_count;      /* AHIsub_Disable nesting */
+    struct SignalSemaphore pass;      /* held by the slave while the hooks run */
     ULONG seen, stale;                /* another writer's progress, while it holds the ring */
     volatile BOOL quit;
     WORD *mixbuf;
@@ -218,12 +219,20 @@ static void slave(void)
         ULONG samples, ticks, freq;
         struct EClockVal nowv;
 
-        /* AHIsub_Disable: no pass until the matching Enable */
-        while (d->disable_count > 0 && !d->quit) {
+        /* AHIsub_Disable: no pass until the matching Enable. The count is
+         * read while holding the pass semaphore, so a Disable that comes
+         * in between either sees this pass to its end or stops it here. */
+        for (;;) {
+            ObtainSemaphore(&d->pass);
+            if (d->disable_count <= 0 || d->quit) break;
+            ReleaseSemaphore(&d->pass);
             if (d->enable_sig >= 0) Wait(1UL << d->enable_sig);
             else Delay(1);
         }
-        if (d->quit) break;
+        if (d->quit) {
+            ReleaseSemaphore(&d->pass);
+            break;
+        }
         call_hook(ac->ahiac_PlayerFunc, ac, NULL);
         samples = ac->ahiac_BuffSamples;
         if (samples * 4 > d->mixbuf_size)
@@ -231,6 +240,7 @@ static void slave(void)
         call_hook(ac->ahiac_MixerFunc, ac, d->mixbuf);
         if (ac->ahiac_BuffType == AHIST_S16S)        /* the only format we claim (no HiFi) */
             feed(d, samples);
+        ReleaseSemaphore(&d->pass);
 
         /* next absolute deadline: samples / mix frequency later (the
          * remainder is carried, so the driver does not run a little fast and
@@ -298,6 +308,7 @@ static ULONG AllocAudio(__reg("a1") struct TagItem *tags, __reg("a2") struct AHI
     d = (drv *)AllocVec(sizeof *d, MEMF_PUBLIC | MEMF_CLEAR);
     if (!d) return AHISF_ERROR;
     d->ac = ac;
+    InitSemaphore(&d->pass);
     d->double_rate = id == MODE_22;
     d->enable_sig = -1;
     ac->ahiac_DriverData = d;
@@ -318,8 +329,12 @@ static void FreeAudio(__reg("a2") struct AHIAudioCtrlDrv *ac, __reg("a6") BCBase
 }
 
 /* AHIsub_Disable/Enable: bc_ahi_regs.s saves all registers around these.
- * They only count and wake the slave, never block (may come from any task
- * or from inside the slave's own hooks). */
+ * Disable counts, and when it is called from a task it also waits until a
+ * pass that is already running has left the hooks: a caller above the
+ * slave's priority could otherwise interrupt a pass and change what the
+ * mixer is reading. From an interrupt it only counts (no waiting there),
+ * and from inside the slave's own hooks the semaphore is already ours.
+ * Enable never blocks. */
 void bc_ahisub_disable(void);
 void bc_ahisub_enable(void);
 void bc_disable_c(__reg("a2") struct AHIAudioCtrlDrv *ac);
@@ -332,6 +347,10 @@ void bc_disable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
     Disable();                        /* the count is changed from several tasks */
     d->disable_count++;
     Enable();
+    if (!(SetSR(0, 0) & 0x2000)) {    /* not in supervisor mode: a task may wait */
+        ObtainSemaphore(&d->pass);    /* the running pass, if any, is done */
+        ReleaseSemaphore(&d->pass);
+    }
 }
 
 void bc_enable_c(__reg("a2") struct AHIAudioCtrlDrv *ac)
