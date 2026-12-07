@@ -59,6 +59,6 @@ void bc_hash_set_curve_hw(const bc_curve_hw *hw);
 const bc_curve_hw *bc_hash_curve_hw(void);
 
 /* 0 if SHA-512, X25519 and Ed25519 give the known answers. */
-int bc_hash_selftest(void);
+int bc_hash_selftest(void);   /* 0, or -1 SHA-512, -2 X25519, -3 Ed25519 */
 
 #endif

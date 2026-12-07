@@ -84,4 +84,8 @@ bc_target bc_cpu_detect(void);
  * even the C reference fails its vector. */
 int bc_kernels_select(bc_kernels *k, bc_target force);
 
+/* After a failed bc_kernels_select: the name of the first part that has no
+ * working variant, for the error line. */
+const char *bc_kernels_missing(const bc_kernels *k);
+
 #endif

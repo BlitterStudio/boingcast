@@ -456,10 +456,20 @@ bc_host *bc_host_open(char *err, size_t errcap)
         h->debug = GetVar((STRPTR)"BoingCast/Debug", (STRPTR)v, sizeof v, GVF_GLOBAL_ONLY) >= 0;
     }
     bc_dispatch_set_clock(env_now_us, h);
-    if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
-        strncpy(err, "crypto self-test failed", errcap);
-        bc_host_close(h);
-        return NULL;
+    {   /* name the part that failed: a report then says where to look */
+        int krc = bc_kernels_select(&h->k, BC_T_COUNT);
+        int hrc = krc ? 0 : bc_hash_selftest();
+        if (krc || hrc) {
+            const char *what = krc ? bc_kernels_missing(&h->k)
+                             : hrc == -1 ? "SHA-512" : hrc == -2 ? "X25519" : "Ed25519";
+            if (errcap) {
+                err[0] = 0;
+                strncat(err, "crypto self-test failed: ", errcap - 1);
+                strncat(err, what, errcap - 1 - strlen(err));
+            }
+            bc_host_close(h);
+            return NULL;
+        }
     }
     if (bc_ppc_attach(&h->k, env_now_us, h))
         env_log(h, BC_LOG_INFO, bc_ppc_name());

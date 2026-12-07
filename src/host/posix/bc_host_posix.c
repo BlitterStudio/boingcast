@@ -358,12 +358,18 @@ bc_host *bc_host_open(char *err, size_t errcap)
         h->udp[i] = -1;
     h->listen_fd = -1;
     bc_dispatch_set_clock(env_now_us, h);
-    if (bc_kernels_select(&h->k, BC_T_COUNT) || bc_hash_selftest()) {
-        snprintf(err, errcap, "crypto self-test failed");
-        for (i = 0; i < BC_TCP_COUNT; i++)
-            free(h->tcp[i].q);
-        free(h);
-        return NULL;
+    {
+        int krc = bc_kernels_select(&h->k, BC_T_COUNT);
+        int hrc = krc ? 0 : bc_hash_selftest();
+        if (krc || hrc) {
+            snprintf(err, errcap, "crypto self-test failed: %s",
+                     krc ? bc_kernels_missing(&h->k)
+                         : hrc == -1 ? "SHA-512" : hrc == -2 ? "X25519" : "Ed25519");
+            for (i = 0; i < BC_TCP_COUNT; i++)
+                free(h->tcp[i].q);
+            free(h);
+            return NULL;
+        }
     }
     bc_host_entropy(h, seed, sizeof seed);
     bc_rng_seed(&h->rng, &h->k, seed, sizeof seed);

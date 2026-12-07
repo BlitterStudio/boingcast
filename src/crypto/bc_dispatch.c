@@ -356,3 +356,11 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
     k->chosen[3] = BC_T_C;
     return (k->chacha20_blocks && k->poly1305_blocks && k->mont_mul) ? 0 : -1;
 }
+
+const char *bc_kernels_missing(const bc_kernels *k)
+{
+    if (!k->chacha20_blocks) return "ChaCha20";
+    if (!k->poly1305_blocks) return "Poly1305";
+    if (!k->mont_mul) return "Montgomery product";
+    return "curve field";
+}
