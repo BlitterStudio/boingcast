@@ -807,24 +807,47 @@ void testAp1Session() {
           "second packet: no marker, seq+1, rtptime+352");
     pcm = r.rx.decodeAudio(dgs[0].data);
     CHECK(pcm && *pcm == rampExpect(704, int16_t(704 * 37)), "second packet continues the ring");
-    // a stalled host catches up in a burst, capped at 16 packets
-    r.advance(1000);
+    // a short stall (under half a second) is repaid in a burst, capped at 16 packets
+    r.advance(300);
     dgs = r.io.takeUdp();
     int audio = 0, sync = 0;
     for (const auto& d : dgs) { if (d.s == RaopUdp::Audio) ++audio; else ++sync; }
-    CHECK(audio == 16, "a 1 s stall is repaid at most 16 packets per tick");
-    CHECK(sync == 1 && dgs.front().s == RaopUdp::Control && uint8_t(dgs.front().data[0]) == 0x80,
-          "the 1 Hz sync fired first (no marker)");
+    CHECK(audio == 16 && sync == 0, "a 300 ms stall is repaid at most 16 packets per tick");
     // the ring held 8 packets; 2 went out before, so 6 of the burst carry pcm
     // and the rest is silence: the timeline keeps running when the tap is dry
     int withPcm = 0, silent = 0;
+    uint16_t lastSeq = 0;
     for (const auto& d : dgs) {
         if (d.s != RaopUdp::Audio) continue;
+        lastSeq = be16(d.data, 2);
         pcm = r.rx.decodeAudio(d.data);
         if (!pcm) continue;
         if (std::all_of(pcm->begin(), pcm->end(), [](int16_t v) { return v == 0; })) ++silent; else ++withPcm;
     }
     CHECK(withPcm == 6 && silent == 10, "dry ring -> silent packets, timeline alive");
+    CHECK(lastSeq == uint16_t(firstSeq + 17), "the burst continues the sequence");
+    // a long stall: what is that late would reach the receiver after its play
+    // time, so the pacer skips it and sends only the last ~100 ms
+    r.advance(1000);
+    dgs = r.io.takeUdp();
+    audio = 0; sync = 0;
+    bool timeline = true, quiet = true;
+    uint16_t burstSeq = 0;
+    for (const auto& d : dgs) {
+        if (d.s != RaopUdp::Audio) { ++sync; continue; }
+        const uint16_t sq = be16(d.data, 2);
+        if (audio == 0) burstSeq = sq;
+        else if (sq != uint16_t(burstSeq + audio)) timeline = false;
+        if (be32(d.data, 4) != uint32_t(66150 + uint32_t(uint16_t(sq - firstSeq)) * 352)) timeline = false;
+        pcm = r.rx.decodeAudio(d.data);
+        if (!pcm || !std::all_of(pcm->begin(), pcm->end(), [](int16_t v) { return v == 0; })) quiet = false;
+        ++audio;
+    }
+    CHECK(sync == 1 && dgs.front().s == RaopUdp::Control && uint8_t(dgs.front().data[0]) == 0x80,
+          "the 1 Hz sync fired first (no marker)");
+    CHECK(audio >= 12 && audio <= 13, "a 1 s stall sends only the last ~100 ms");
+    CHECK(uint16_t(burstSeq - lastSeq) > 100, "the skipped packets use up their sequence numbers");
+    CHECK(timeline && quiet, "after the skip seq and rtptime stay in step, dry ring -> silence");
 
     // retransmit request from the receiver's control port -> reply to the SOURCE
     std::string rr(8, '\0');
