@@ -16,6 +16,7 @@
 #include "bc_bignum.h"
 #include "bc_srp_group.h"
 #include "bc_fe25519.h"
+#include "bc_hash.h"
 
 /* BC_AMIGA is set by the Makefile for AmigaOS builds. AttnFlags is read
  * straight from ExecBase (offset 0x128, via the pointer at address 4) so
@@ -357,10 +358,48 @@ int bc_kernels_select(bc_kernels *k, bc_target force)
     return (k->chacha20_blocks && k->poly1305_blocks && k->mont_mul) ? 0 : -1;
 }
 
-const char *bc_kernels_missing(const bc_kernels *k)
+static const char *kernels_missing(const bc_kernels *k)
 {
     if (!k->chacha20_blocks) return "ChaCha20";
     if (!k->poly1305_blocks) return "Poly1305";
     if (!k->mont_mul) return "Montgomery product";
     return "curve field";
+}
+
+/* A field set passes its own vectors and then gets a whole curve wrong:
+ * possible with an assembler built by another vasm, or a compiler that
+ * gets one of the C sets wrong. Each set gets its turn, the narrow C set
+ * (the one that never needs a 64-bit product) last; only when every set
+ * fails does the start fail. Belt and braces. */
+int bc_curve_recheck(bc_kernels *k)
+{
+    bc_target cpu = bc_cpu_detect();
+    int rc = bc_hash_selftest();
+    size_t i;
+    for (i = sizeof fes / sizeof fes[0]; (rc == -2 || rc == -3) && i-- > 0; ) {
+        if ((fes[i]->t == BC_T_020 || fes[i]->t == BC_T_C) &&
+            (cpu == BC_T_060 || cpu == BC_T_060NOFPU)) continue;
+        if (!memcmp(fes[i], &bc_fe_k, sizeof bc_fe_k)) continue;   /* the one that failed */
+        if (bc_fe_selftest(fes[i])) continue;
+        bc_fe_k = *fes[i];
+        k->chosen[4] = fes[i]->t;
+        rc = bc_hash_selftest();
+    }
+    return rc;
+}
+
+int bc_crypto_start(bc_kernels *k, bc_target force, const char **what)
+{
+    int rc;
+    *what = 0;
+    if (bc_kernels_select(k, force)) {
+        *what = kernels_missing(k);
+        return -1;
+    }
+    rc = bc_curve_recheck(k);
+    if (rc) {
+        *what = rc == -1 ? "SHA-512" : rc == -2 ? "X25519" : "Ed25519";
+        return -1;
+    }
+    return 0;
 }

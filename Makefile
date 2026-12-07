@@ -69,8 +69,15 @@ $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(VC) $(EDFLAGS_AM) -c -o $@ $<
 
-.PHONY: all pc amiga test-pc clean version
+.PHONY: all pc amiga test-pc clean version toolchain
 all: pc
+
+# The Amiga toolchain in use, for bug reports: the release is built with
+# the versions named in README.md ("Building from source").
+toolchain:
+	@$(VBCC)/bin/vbccm68k 2>&1 | grep -m1 '^vbcc' || echo "vbccm68k not found in $(VBCC)/bin"
+	@$(VBCC)/bin/vasmm68k_mot -v 2>&1 | grep -m1 '^vasm' || true
+	@$(VBCC)/bin/vlink -v 2>&1 | grep -m1 '^vlink' || true
 
 # src/bc_version.h from VERSION and git (rewritten only when it changes, so
 # no needless rebuild of the whole world)

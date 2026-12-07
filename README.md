@@ -258,6 +258,28 @@ TLS, starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.
 
+## Building from source
+
+`make test-pc` builds and runs the tests on a PC with any C99 compiler.
+`make amiga` builds BoingCast, boingcast.audio, BOINGCAST, BoingCastBench
+and the Amiga tests with vbcc. It needs the NDK 3.2 (R4) and the AHI 4.18
+developer files (`make amiga NDK=... AHIDEV=...`).
+
+The release is built with exactly this toolchain, all built from source:
+
+| Tool | Version line |
+|---|---|
+| vbcc | `vbcc V0.9i pre (c) in 1995-2022 by Volker Barthelmann` |
+| vasm | `vasm 2.0d`, M68k backend 2.8, motorola syntax 3.19d |
+| vlink | `vlink V0.18a` |
+
+`make toolchain` prints yours. Other vbcc versions are known to compile
+parts of the crypto wrongly at higher optimisation levels, which is why the
+vendored Ed25519 code is built with `-O0`. BoingCast checks every crypto
+part against known answers at start and stops with "crypto self-test
+failed: <part>" instead of producing wrong keys; please mention that line
+and `make toolchain`'s output in a bug report.
+
 ## Donate
 
 BoingCast is free. If you like it, you can support its author:

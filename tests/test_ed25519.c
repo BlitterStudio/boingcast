@@ -202,6 +202,23 @@ static void field_tests(void)
 #endif
     BC_CHECK(bc_kernels_select(&k, BC_T_COUNT) == 0 && k.chosen[4] == bc_fe_k.t);
     BC_CHECK(curves(2));
+#ifdef BC_AMIGA
+    {   /* a set that passes nothing but still sits in bc_fe_k: the start
+         * check moves on to a working set instead of failing (the curves
+         * run on bc_fe_k on the 68k only; the PC keeps orlp's own field) */
+        bc_fe_kernels bad = bc_fe_kernels_c;
+        bad.sub = bad.add;
+        bc_fe_k = bad;
+        BC_CHECK(bc_hash_selftest() == -2);
+        BC_CHECK(bc_curve_recheck(&k) == 0 && bc_fe_k.sub != bad.sub && k.chosen[4] == bc_fe_k.t);
+        BC_CHECK(curves(2));
+    }
+#endif
+    {
+        const char *what = "x";
+        BC_CHECK(bc_crypto_start(&k, BC_T_COUNT, &what) == 0 && what == NULL);
+        BC_CHECK(curves(2));
+    }
 }
 
 int main(void)

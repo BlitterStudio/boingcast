@@ -84,8 +84,15 @@ bc_target bc_cpu_detect(void);
  * even the C reference fails its vector. */
 int bc_kernels_select(bc_kernels *k, bc_target force);
 
-/* After a failed bc_kernels_select: the name of the first part that has no
- * working variant, for the error line. */
-const char *bc_kernels_missing(const bc_kernels *k);
+/* What the hosts call at start: bc_kernels_select, then the whole-curve
+ * known answers (SHA-512, X25519, Ed25519, bc_hash_selftest). Returns 0,
+ * or -1 with *what naming the part that has no working variant. */
+int bc_crypto_start(bc_kernels *k, bc_target force, const char **what);
+
+/* The curve check alone: when X25519 or Ed25519 give a wrong answer with
+ * the chosen field set, try the other sets that pass their own vectors, the
+ * narrow C set last. Returns bc_hash_selftest()'s code for the set it ends
+ * with; k->chosen[4] follows. */
+int bc_curve_recheck(bc_kernels *k);
 
 #endif
