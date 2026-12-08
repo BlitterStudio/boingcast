@@ -44,7 +44,7 @@ lossless stream, as Apple devices do, and also AirPlay 1 and Google Cast.
   <br><sub>Casting to a Google TV (TV: illustration).</sub>
 - **The same moment in two rooms.** Mirror mode plays on the receiver and on
   the Amiga's own sound at once, in step: through any AHI card, picked by name, or directly
-  on an AmiGUS. A fine-tuning slider (-500..+1000 ms, heard while you move
+  on an AmiGUS or a ZZ9000AX. A fine-tuning slider (-500..+1000 ms, heard while you move
   it) matches the two rooms by ear. With *Play here anyway*, it plays there
   without a receiver too, so programs can stay on the BoingCast audio mode.
 
@@ -338,7 +338,8 @@ Google Cast sender), and
 output), all by Andreas Wendorf (Akustikrausch).
 
 Third-party parts, with their licences in [NOTICE](NOTICE): pyatv (MIT),
-pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain).
+pair_ap (MIT), orlp/ed25519 (zlib), the poly1305-donna layout (public domain),
+the ZZ9000 SDK headers (MIT).
 
 BoingCast contains no Apple code, keys, FairPlay or MFi material. It is made
 for interoperability with your own devices.

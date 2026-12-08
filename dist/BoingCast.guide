@@ -454,7 +454,7 @@ BoingCast is free. If you like it, you can support its author:
 @endnode
 
 @node Legal "Legal"
-BoingCast (c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain); see NOTICE and THIRD-PARTY-NOTICES.txt.
+BoingCast (c) 2026 Andreas Wendorf (Akustikrausch), Apache License 2.0. Built on airplay2-sender-cpp by the same author. Credits: pyatv (MIT), pair_ap (MIT), orlp/ed25519 (zlib), poly1305-donna (public domain), the ZZ9000 SDK headers (MIT); see NOTICE and THIRD-PARTY-NOTICES.txt.
 
 BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google LLC. AirPlay, AirPods, Apple TV, HomePod, HomeKit and macOS are trademarks of Apple Inc.; Google Cast, Chromecast, Google TV and Android TV are trademarks of Google LLC. They are used only to describe compatibility.
 @endnode

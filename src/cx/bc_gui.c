@@ -1636,7 +1636,8 @@ static void about_lines(bc_gui *g)
         add_line(g, &n, "");
         add_line(g, &n, bc_str(MSG_AE_THIRD));
         add_line(g, &n, "  pyatv (MIT), pair_ap (MIT),");
-        add_line(g, &n, "  ed25519 (zlib), poly1305-donna");
+        add_line(g, &n, "  ed25519 (zlib), poly1305-donna,");
+        add_line(g, &n, "  ZZ9000 SDK headers (MIT)");
         add_line(g, &n, "");
         {                               /* one paragraph, wrapped to the window */
             char para[250];
