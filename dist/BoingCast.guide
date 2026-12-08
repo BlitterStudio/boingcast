@@ -37,6 +37,7 @@
   @{" ARexx              " link ARexx}  the port BOINGCAST
   @{" Shell              " link Shell}  BoingCast from the command line
   @{" Problems           " link Problems}  when something does not work
+  @{" New in 1.1.0       " link News}  what changed
   @{" Donate             " link Donate}  support the author
   @{" Legal              " link Legal}  license and trademarks
   @{" Index              " link Index}  where to find what
@@ -284,11 +285,11 @@ With an MNT ZZ9000 and zz9k.library, BoingCast lets the card's ARM do some of th
   - the pairing with a HomePod or a Mac (SRP), with zz9k.library 2.45 or newer and firmware that offers modular exponentiation,
   - the encryption of the sound, but only if the card is faster at it than the 68k, trip there and back included.
 
-The signatures (Ed25519) stay on the 68k: the card has none. Each operation must give the same answer as the 68k before it is used, and an operation that fails later goes back to the 68k for the rest of the run. With a PowerPC card as well, the ZZ9000 takes only what the PowerPC left free. The @{"About window" link About} shows what runs where.
+The signatures (Ed25519) stay on the 68k: the card has none. Each operation must give a known answer before it is used, and an operation that fails later goes back to the 68k for the rest of the run. A card that is busy for a moment is asked again; if it stays busy, the 68k does that one calculation. On a Zorro II card only the keys and the pairing go to the card: its shared memory is small, and the sound would not gain there. With a PowerPC card as well, the ZZ9000 takes only what the PowerPC left free. The @{"About window" link About} shows what runs where.
 
-@{b}ZZ9000AX, direct:@{ub} with a ZZ9000AX, the @{"sound card list" link Settings} offers "ZZ9000AX, direct": @{"mirror mode" link Mirror} then plays through a ring on the card's audio fabric, without AHI, and the card mixes it with whatever else plays there. It needs firmware that leases 44.1 kHz rings. "ZZ9000AX in use" means both places on the card are taken (one only on Zorro II); "ZZ9000AX firmware too old" means the firmware has no such rings.
+@{b}ZZ9000AX, direct:@{ub} with a ZZ9000AX, the @{"sound card list" link Settings} offers "ZZ9000AX, direct": @{"mirror mode" link Mirror} then plays through a ring on the card's audio fabric, without AHI, and the card mixes it with whatever else plays there. It needs firmware that leases 44.1 kHz rings. "ZZ9000AX in use" means both places on the card are taken (one only on Zorro II, where the card's own AHI driver and BoingCast cannot play at once): BoingCast asks again every second and starts by itself when a place is free, also after the card took one back. "ZZ9000AX firmware too old" means the firmware has no such rings. The list offers the entry on every ZZ9000 with such firmware; BoingCast cannot see whether the ZZ9000AX itself is fitted.
 
-This support is new and has not run on a real ZZ9000 yet. Thanks to Dimitris Panokostas (midwan) for the idea.
+This support is new and BoingCast's own code has not run on a real ZZ9000 yet. Thanks to Dimitris Panokostas (midwan) for the idea and for what his tests on a real card showed about it.
 
 @{b}Switching the crypto off:@{ub} SetEnv BoingCast/NoZZ9000 1.
 @endnode
@@ -397,7 +398,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 
 @{b}"The receiver refused pairing":@{ub} on the Apple TV or Mac, allow AirPlay for everyone on the same network. Right after a code that was not accepted or came too late, a Mac refuses for a short while: wait half a minute, then connect again.
 
-@{b}"The encryption check failed" with a Google Cast entry:@{ub} programs that imitate a Chromecast (AirReceiver for Windows, for example) may not accept the encryption BoingCast offers. Use the AirPlay entry of the same program instead. Chromecast, Google TV and Android TV devices are not affected.
+@{b}"The encryption check failed" with a Google Cast entry:@{ub} programs that imitate a Chromecast (AirReceiver for Windows, for example) may not accept the encryption BoingCast offers. Since 1.1.0 BoingCast offers AES-128-GCM beside ChaCha20-Poly1305, which is what programs built on Windows' own encryption expect. If one still refuses, use the AirPlay entry of the same program instead. Chromecast, Google TV and Android TV devices are not affected.
 
 @{b}A Mac waits for "Accept" ("did not start the session"):@{ub} a Mac may ask on its screen whether to accept the connection. Click "Accept" there within 30 seconds. If it was too late, choose "Retry" and click "Accept".
 
@@ -428,6 +429,18 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @{b}The two rooms are not quite together:@{ub} move the fine tuning in the @{"settings" link Settings} while something plays; see @{"Mirror mode" link Mirror}.
 
 @{b}No Tools menu entry:@{ub} with Directory Opus as the desktop (as in AmiKit), Workbench menu entries are not shown; use the button or the hotkey.
+@endnode
+
+@node News "New in 1.1.0"
+@{b}New in 1.1.0@{ub}
+
+  - @{"ZZ9000" link ZZ9000}: the card's ARM computes the keys of every connection and the pairing with a HomePod or a Mac, and encrypts the sound where it is faster at it. A ZZ9000AX can play the @{"mirror" link Mirror} copy directly.
+  - @{"Google Cast" link Cast}: AES-128-GCM is offered beside ChaCha20-Poly1305, for receiver programs built on Windows' own encryption.
+  - Google Cast: the sound and the cover are served under an address only the chosen receiver is told.
+  - AHI driver 4.3: a program that switches the mixer off waits for a mixing pass in progress.
+  - Start: when the check of the encryption finds a fault in one variant of the code, another one is used; BoingCast stops only if none is right, and says which part failed.
+  - Shell: LOCALWHEN= is known as a setting.
+  - From source: builds right with the released vbcc 0.9h as well.
 @endnode
 
 @node Donate "Donate"

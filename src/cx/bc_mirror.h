@@ -34,6 +34,9 @@ bc_bool bc_mirror_busy(void);
  * bc_mirror_error() says why). */
 bc_bool bc_mirror_failed(const bc_mirror *m);
 const char *bc_mirror_error(void);
+/* Open, but not playing for now: why ("ZZ9000AX in use": it asks the card
+ * again every second by itself), or "" when all is well. */
+const char *bc_mirror_waiting(const bc_mirror *m);
 /* Change the fine tuning while it plays: takes effect at once. */
 void bc_mirror_set_offset(bc_mirror *m, int offset_ms);
 /* The ring boingcast.audio writes the mirror copy into. */

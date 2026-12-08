@@ -1,8 +1,11 @@
 /* bc_tls.h - a small TLS 1.2 client, sans-I/O, for the Google Cast channel.
  *
- * One cipher suite: TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 (RFC 7905)
- * with X25519, which every Cast receiver offers and BoingCast already has
- * the primitives for. The server certificate is not checked: Cast devices
+ * Two cipher suites, both with X25519 and an RSA certificate:
+ * TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 (RFC 7905), which Google's
+ * own receivers offer and BoingCast has the fast primitives for, and
+ * TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 (RFC 5289) for receivers that do
+ * not know the first, such as programs built on Windows' own TLS. The
+ * server certificate is not checked: Cast devices
  * present self-signed certificates and every sender accepts them (the
  * device authentication of the Cast protocol is optional and skipped).
  * The handshake transcript and the server's Finished are verified.
@@ -15,6 +18,7 @@
 #include "../core/bc_types.h"
 #include "bc_dispatch.h"
 #include "bc_sha256.h"
+#include "bc_aesgcm.h"
 
 #define BC_TLS_RX   (16384 + 512)       /* one record with its overhead */
 #define BC_TLS_HS   16384               /* handshake messages (the certificates) */
@@ -32,6 +36,8 @@ typedef struct bc_tls {
     uint8_t crandom[32], srandom[32], priv[32], spub[32], master[48];
     uint8_t ckey[32], skey[32], civ[12], siv[12];
     uint32_t cseq, sseq;                /* record sequence numbers (low 32 bits suffice) */
+    unsigned suite;                     /* the one the receiver picked */
+    bc_aesgcm cgcm, sgcm;               /* the AES suite's keys (its IVs: four bytes of civ, siv) */
     bc_bool rx_secure;
     bc_sha256_ctx hs;                   /* the handshake transcript */
     uint8_t hsbuf[BC_TLS_HS];

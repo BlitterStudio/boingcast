@@ -55,11 +55,40 @@ typedef struct bc_zzgrant {
 void bc_zzring_acquire_payload(uint8_t p[BC_ZZ_PAYLOAD], uint32_t slot, uint32_t rate, bc_bool be);
 /* The release payload for a grant. */
 void bc_zzring_release_payload(uint8_t p[BC_ZZ_PAYLOAD], const bc_zzgrant *g);
-/* Parse and check a grant: the slot, the geometry, the contract that was
- * asked for, the rate, and that ring and control block lie inside the
- * board and apart. 0 when it can be used; otherwise it must be released. */
+/* Parse and check a grant: the slot, the contract that was asked for, the
+ * rate, the geometry, and that ring and control block lie inside the board
+ * and apart. 0 when it can be used; otherwise which check refused it, and
+ * it must be released. */
+#define BC_ZZ_GRANT_SLOT     (-1)
+#define BC_ZZ_GRANT_CONTRACT (-2)
+#define BC_ZZ_GRANT_GEOMETRY (-3)
+#define BC_ZZ_GRANT_RANGE    (-4)
 int bc_zzring_grant(bc_zzgrant *g, const uint8_t p[BC_ZZ_PAYLOAD], uint32_t board_size,
                     uint32_t rate, bc_bool be);
+
+/* Getting a lease. call sends one mailbox request (opcode, 48 payload
+ * bytes) and returns the card's status with the reply payload in result;
+ * BC_ZZ_S_BADREPLY when the reply was not the one asked for (result then
+ * holds what came, zero-filled). */
+#define BC_ZZ_S_OK          0
+#define BC_ZZ_S_BUSY        2
+#define BC_ZZ_S_UNSUPPORTED 3
+#define BC_ZZ_S_BAD_REQUEST 4
+#define BC_ZZ_S_TIMEOUT     7
+#define BC_ZZ_S_BADREPLY    (-1)
+typedef int (*bc_zzcall)(void *ctx, unsigned op, const uint8_t payload[BC_ZZ_PAYLOAD],
+                         uint8_t result[BC_ZZ_PAYLOAD]);
+
+#define BC_ZZ_LEASE_OK      0
+#define BC_ZZ_LEASE_BUSY    1       /* taken for now: ask again in a second */
+#define BC_ZZ_LEASE_NONE    (-1)    /* this card will not: *why says it */
+/* Ask for a ring: big-endian samples first, then little-endian (older
+ * firmware), slot 1 then slot 2 each time. A grant that fails
+ * bc_zzring_grant is handed back at once. At most one lease is held when
+ * this returns, and only with BC_ZZ_LEASE_OK. */
+int bc_zzring_lease(bc_zzgrant *g, bc_zzcall call, void *ctx, uint32_t board_size, uint32_t rate,
+                    const char **why);
+void bc_zzring_release(const bc_zzgrant *g, bc_zzcall call, void *ctx);
 
 /* The producer. ring and ctl point at the board (base + offsets). sync,
  * when set, keeps the CPU cache honest: to_card 1 after writing a range,
@@ -67,11 +96,14 @@ int bc_zzring_grant(bc_zzgrant *g, const uint8_t p[BC_ZZ_PAYLOAD], uint32_t boar
 typedef struct bc_zzring {
     volatile uint8_t *ring, *ctl;
     uint32_t cap, generation;
+    uint32_t period;                /* bytes the card takes per 20 ms (rate / 50 frames) */
     uint64_t wr;                    /* bytes written since the grant */
     uint32_t at;                    /* wr modulo the capacity (no 64-bit division) */
     uint64_t credit;                /* the card's consumed cursor, last seen */
     uint32_t seq, heartbeat;
     bc_bool swap;                   /* little-endian contract: swap each sample */
+    bc_bool seen;                   /* the card has written its line */
+    uint32_t stall, stall_max;      /* polls without progress, and the limit */
     void (*sync)(void *ctx, volatile void *p, uint32_t n, int to_card);
     void *sync_ctx;
 } bc_zzring;
@@ -79,8 +111,12 @@ typedef struct bc_zzring {
 void bc_zzring_init(bc_zzring *r, volatile uint8_t *board, const bc_zzgrant *g,
                     void (*sync)(void *, volatile void *, uint32_t, int), void *sync_ctx);
 /* Read the card's line: 0 with *queued = bytes the card still holds, -1 when
- * the lease is gone (revoked, cursor fault, other generation), 1 when the
- * line was being written (try again on the next pass). */
+ * the lease is gone (revoked, cursor fault, other generation, a line that
+ * went back to zero: the slot was leased anew), 1 when the line was being
+ * written (try again on the next pass). A card that stops moving counts as
+ * gone too: stall_max polls (200 after init: 2 s at 10 ms) in which the
+ * line could not be read, was never written, or gave no credit although a
+ * whole period was waiting. */
 int bc_zzring_poll(bc_zzring *r, uint32_t *queued);
 /* Room for whole frames, from the last poll. */
 uint32_t bc_zzring_room(const bc_zzring *r);

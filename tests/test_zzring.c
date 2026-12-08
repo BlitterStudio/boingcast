@@ -101,10 +101,10 @@ static void grant_tests(void)
     BC_CHECK(bc_zzring_grant(&g, p, BOARD, 44100, BC_FALSE) != 0);    /* asked for LE, got BE */
     BC_CHECK(bc_zzring_grant(&g, p, BOARD, 48000, BC_TRUE) != 0);     /* other rate */
     BC_CHECK(bc_zzring_grant(&g, p, RING_AT + CAP - 4, 44100, BC_TRUE) != 0);   /* ring off the board */
-    {   /* each word spoilt in turn: slot, generation, alignment, geometry, flags */
+    {   /* each word we rely on spoilt in turn: slot, generation, alignment, geometry, contract, rate */
         static const struct { int at; uint32_t v; } bad[] = {
             { 0, 0 }, { 0, 3 }, { 4, 0 }, { 8, RING_AT + 2 }, { 12, CAP + 4 }, { 16, CTL_AT + 8 },
-            { 16, RING_AT + 64 }, { 20, 3528 }, { 24, 10000 }, { 32, 300 }, { 36, 3 }, { 40, 4 }
+            { 16, RING_AT + 64 }, { 20, 3528 }, { 28, 1 }, { 44, 48000 }
         };
         int ok = 1;
         for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
@@ -114,6 +114,14 @@ static void grant_tests(void)
             if (bc_zzring_grant(&g, q, BOARD, 44100, BC_TRUE) == 0) { ok = 0; printf("# bad %d passed\n", i); }
         }
         BC_CHECK(ok);
+    }
+    {   /* words we have no use for may say anything: slot count, period time, gain, flags */
+        memcpy(q, p, 48);
+        q[27] = 1; q[35] = 200; q[39] = 9; q[43] = 0x80;
+        BC_CHECK(bc_zzring_grant(&g, q, BOARD, 44100, BC_TRUE) == 0);
+        q[11] = 2;      /* ring at an odd place: says so */
+        BC_CHECK(bc_zzring_grant(&g, q, BOARD, 44100, BC_TRUE) == BC_ZZ_GRANT_GEOMETRY);
+        bc_zzring_grant(&g, p, BOARD, 44100, BC_TRUE);
     }
     bc_zzring_release_payload(q, &g);
     BC_CHECK(q[3] == 1 && q[7] == 77 && q[11] == 0);
@@ -226,6 +234,159 @@ static void lost_tests(void)
     c.consumed = r.wr + 4;
     card_publish(&c);
     BC_CHECK(bc_zzring_poll(&r, &queued) == -1);
+    /* ... and so is credit that runs backwards */
+    c.consumed = r.credit - SRC_PERIOD;
+    card_publish(&c);
+    BC_CHECK(bc_zzring_poll(&r, &queued) == -1);
+    /* the control block cleared after it was alive: the slot was leased
+     * anew (or the card reset), ours is gone */
+    memset(board + CTL_AT + 64, 0, 64);
+    BC_CHECK(bc_zzring_poll(&r, &queued) == -1);
+}
+
+/* a card that stops: its line stays valid but gives no more credit, or is
+ * never written at all, or stays torn */
+static void stall_tests(void)
+{
+    uint8_t p[48];
+    bc_zzgrant g;
+    bc_zzring r;
+    card c;
+    uint32_t next = 0, queued, i;
+    int rc = 0;
+    memset(board_words, 0, sizeof board_words);
+    memset(&c, 0, sizeof c);
+    c.gen = 77;
+    grant_bytes(p, BC_ZZ_CONTRACT_RATE_BE);
+    bc_zzring_grant(&g, p, BOARD, 44100, BC_TRUE);
+    bc_zzring_init(&r, board, &g, NULL, NULL);
+    BC_CHECK(r.period == SRC_PERIOD && r.stall_max == 200);
+    stream(&r, &c, 10, 4 * SRC_PERIOD, &next);
+    /* the card's clock stands: the poll that still sees its last step and
+     * 200 more are borne, the next is not */
+    for (i = 0; i < 201 && rc == 0; i++) rc = bc_zzring_poll(&r, &queued);
+    BC_CHECK(rc == 0 && i == 201);
+    BC_CHECK(bc_zzring_poll(&r, &queued) == -1);
+    /* an empty ring gives no credit either, and that is no stall */
+    memset(board_words, 0, sizeof board_words);
+    memset(&c, 0, sizeof c);
+    c.gen = 77;
+    bc_zzring_init(&r, board, &g, NULL, NULL);
+    card_tick(&c);
+    for (i = 0, rc = 0; i < 1000 && rc == 0; i++) rc = bc_zzring_poll(&r, &queued);
+    BC_CHECK(rc == 0 && queued == 0);
+    /* a card that never writes its line */
+    memset(board_words, 0, sizeof board_words);
+    bc_zzring_init(&r, board, &g, NULL, NULL);
+    for (i = 0, rc = 0; i < 200 && rc == 0; i++) rc = bc_zzring_poll(&r, &queued);
+    BC_CHECK(rc == 0 && bc_zzring_poll(&r, &queued) == -1);
+    /* a line that stays half written */
+    memset(board_words, 0, sizeof board_words);
+    bc_zzring_init(&r, board, &g, NULL, NULL);
+    bc_zz_st32(board + CTL_AT + 64, 3);
+    for (i = 0, rc = 1; i < 200 && rc == 1; i++) rc = bc_zzring_poll(&r, &queued);
+    BC_CHECK(rc == 1 && bc_zzring_poll(&r, &queued) == -1);
+    /* far beyond 4 GiB written (6.8 hours): cursors stay 64 bits wide */
+    memset(board_words, 0, sizeof board_words);
+    memset(&c, 0, sizeof c);
+    c.gen = 77;
+    bc_zzring_init(&r, board, &g, NULL, NULL);
+    r.wr = r.credit = c.consumed = c.last_wr = 0xFFFFFFFFUL - 2 * SRC_PERIOD + 1;   /* a multiple of 4 */
+    r.at = (uint32_t)(r.wr % CAP);
+    c.seen = 1;
+    card_publish(&c);
+    played_len = 0;
+    stream(&r, &c, 50, 8 * SRC_PERIOD, &next);
+    BC_CHECK(c.status == BC_ZZ_ST_OK && r.wr > 0xFFFFFFFFUL && played_len >= 40 * SRC_PERIOD);
+    BC_CHECK(bc_zzring_poll(&r, &queued) == 0 && queued <= 9 * SRC_PERIOD && bc_zzring_room(&r) <= CAP / 4);
+    BC_CHECK(rd(board + CTL_AT + 8) == 1);      /* the high word of the cursor went out */
+}
+
+/* the lease: a card scripted call by call */
+typedef struct { int st; uint32_t contract; uint32_t gen; } step;
+static const step *script;
+static int script_n, script_at, acquires, releases;
+static uint32_t asked_slot[8], asked_flags[8], released_gen[4];
+
+static int fake_call(void *ctx, unsigned op, const uint8_t payload[48], uint8_t result[48])
+{
+    (void)ctx;
+    if (op == BC_ZZ_OP_RING_RELEASE) {
+        if (releases < 4) released_gen[releases] = (uint32_t)payload[4] << 24 | payload[5] << 16 | payload[6] << 8 | payload[7];
+        releases++;
+        return 0;
+    }
+    if (acquires < 8) { asked_slot[acquires] = payload[3]; asked_flags[acquires] = payload[15]; }
+    acquires++;
+    if (script_at >= script_n) return BC_ZZ_S_UNSUPPORTED;
+    if (script[script_at].st == BC_ZZ_S_OK || script[script_at].st == BC_ZZ_S_BADREPLY) {
+        grant_bytes(result, script[script_at].contract);
+        result[3] = payload[3];                 /* the slot asked for */
+        result[4] = 0; result[5] = 0; result[6] = 0; result[7] = (uint8_t)script[script_at].gen;
+    }
+    return script[script_at++].st;
+}
+
+static int lease(const step *sc, int n, bc_zzgrant *g, const char **why)
+{
+    script = sc; script_n = n; script_at = acquires = releases = 0;
+    *why = "";
+    return bc_zzring_lease(g, fake_call, NULL, BOARD, 44100, why);
+}
+
+static void lease_tests(void)
+{
+    bc_zzgrant g;
+    const char *why;
+    {   /* the plain case: big-endian, slot 1 */
+        static const step sc[] = { { 0, BC_ZZ_CONTRACT_RATE_BE, 9 } };
+        BC_CHECK(lease(sc, 1, &g, &why) == BC_ZZ_LEASE_OK && acquires == 1 && releases == 0 &&
+                 asked_slot[0] == 1 && asked_flags[0] == 3 && g.generation == 9);
+    }
+    {   /* slot 1 taken, slot 2 free */
+        static const step sc[] = { { BC_ZZ_S_BUSY, 0, 0 }, { 0, BC_ZZ_CONTRACT_RATE_BE, 5 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_OK && asked_slot[1] == 2 && g.slot == 2);
+    }
+    {   /* older firmware: the big-endian flag is a bad request, little-endian works */
+        static const step sc[] = { { BC_ZZ_S_BAD_REQUEST, 0, 0 }, { 0, BC_ZZ_CONTRACT_RATE_LE, 5 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_OK && acquires == 2 && asked_flags[1] == 1 &&
+                 asked_slot[1] == 1 && g.contract == BC_ZZ_CONTRACT_RATE_LE);
+    }
+    {   /* ... or "unsupported" for it: the same way on */
+        static const step sc[] = { { BC_ZZ_S_UNSUPPORTED, 0, 0 }, { 0, BC_ZZ_CONTRACT_RATE_LE, 5 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_OK && asked_flags[1] == 1);
+    }
+    {   /* a grant with the other byte order than asked: handed back, then
+         * the little-endian request */
+        static const step sc[] = { { 0, BC_ZZ_CONTRACT_RATE_LE, 7 }, { 0, BC_ZZ_CONTRACT_RATE_LE, 8 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_OK && releases == 1 && released_gen[0] == 7 &&
+                 g.generation == 8);
+    }
+    {   /* both byte orders give grants we cannot use: each handed back, none kept */
+        static const step sc[] = { { 0, 99, 7 }, { 0, 99, 8 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_NONE && releases == 2 && released_gen[1] == 8 &&
+                 !strcmp(why, "ZZ9000AX: grant refused (format)"));
+    }
+    {   /* an answer that is not one: what can be handed back is, and that is that */
+        static const step sc[] = { { BC_ZZ_S_BADREPLY, BC_ZZ_CONTRACT_RATE_BE, 7 } };
+        BC_CHECK(lease(sc, 1, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 1 && releases == 1 &&
+                 released_gen[0] == 7);
+    }
+    {   /* everything taken (Zorro III: both slots; both byte orders asked) */
+        static const step sc[] = { { BC_ZZ_S_BUSY, 0, 0 }, { BC_ZZ_S_BUSY, 0, 0 }, { BC_ZZ_S_BUSY, 0, 0 }, { BC_ZZ_S_BUSY, 0, 0 } };
+        BC_CHECK(lease(sc, 4, &g, &why) == BC_ZZ_LEASE_BUSY && acquires == 4 && !strcmp(why, "ZZ9000AX in use"));
+    }
+    {   /* Zorro II: one slot, taken; slot 2 is a bad request */
+        static const step sc[] = { { BC_ZZ_S_BUSY, 0, 0 }, { BC_ZZ_S_BAD_REQUEST, 0, 0 }, { BC_ZZ_S_BUSY, 0, 0 }, { BC_ZZ_S_BAD_REQUEST, 0, 0 } };
+        BC_CHECK(lease(sc, 4, &g, &why) == BC_ZZ_LEASE_BUSY && releases == 0);
+    }
+    {   /* a card that does not answer is asked once */
+        static const step sc[] = { { BC_ZZ_S_TIMEOUT, 0, 0 } };
+        BC_CHECK(lease(sc, 1, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 1 && !strcmp(why, "ZZ9000AX does not answer"));
+    }
+    {   /* firmware without rate conversion */
+        BC_CHECK(lease(NULL, 0, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 2 && !strcmp(why, "ZZ9000AX firmware too old"));
+    }
 }
 
 int main(void)
@@ -234,5 +395,7 @@ int main(void)
     run_stream(BC_ZZ_CONTRACT_RATE_BE);
     run_stream(BC_ZZ_CONTRACT_RATE_LE);
     lost_tests();
+    stall_tests();
+    lease_tests();
     return bc_test_done();
 }

@@ -1,8 +1,9 @@
-/* bc_tls.c - TLS 1.2 client: ECDHE (X25519) + RSA, ChaCha20-Poly1305.
- * RFC 5246 (TLS 1.2), RFC 7905 (ChaCha20-Poly1305 suites), RFC 8422
- * (ECDHE). See bc_tls.h for what is and is not checked.
+/* bc_tls.c - TLS 1.2 client: ECDHE (X25519) + RSA, ChaCha20-Poly1305 or
+ * AES-128-GCM. RFC 5246 (TLS 1.2), RFC 7905 (ChaCha20-Poly1305 suites),
+ * RFC 5288/5289 (AES-GCM suites), RFC 8422 (ECDHE). See bc_tls.h for what
+ * is and is not checked.
  *
- * A TLS stack that fits in one screenful of state machine: one suite, one
+ * A TLS stack that fits in one screenful of state machine: two suites, one
  * curve, no session resumption, no renegotiation. The crypto it needs was
  * already here for AirPlay, so the Cast channel gets it nearly for free. */
 #include <string.h>
@@ -27,7 +28,8 @@ enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
 #define HS_CKE          16
 #define HS_FINISHED     20
 
-#define SUITE 0xCCA8U                   /* ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 */
+#define SUITE_CHACHA 0xCCA8U            /* ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 */
+#define SUITE_AESGCM 0xC02FU            /* ECDHE_RSA_WITH_AES_128_GCM_SHA256 */
 
 /* game over: remember why, refuse everything from now on */
 static int fail(bc_tls *t, const char *why)
@@ -66,18 +68,34 @@ static void aad(uint8_t a[13], uint32_t seq, int type, size_t len)
     a[11] = (uint8_t)(len >> 8); a[12] = (uint8_t)len;
 }
 
-/* an encrypted record: header, ciphertext, 16-byte tag; bumps cseq */
+/* the AES-GCM nonce: four bytes from the key block, then eight that travel
+ * in front of each record (RFC 5288 3); ours are the sequence number */
+static void gcm_nonce(uint8_t out[12], const uint8_t iv[12], const uint8_t explicit8[8])
+{
+    memcpy(out, iv, 4);
+    memcpy(out + 4, explicit8, 8);
+}
+
+/* an encrypted record: header, ciphertext, 16-byte tag (AES-GCM: its
+ * eight nonce bytes first); bumps cseq */
 static void sealed(bc_tls *t, int type, const uint8_t *d, size_t n)
 {
     uint8_t nc[12], ad[13], *r = t->tx;
-    nonce(nc, t->civ, t->cseq);
+    size_t extra = t->suite == SUITE_AESGCM ? 8 : 0;
     aad(ad, t->cseq, type, n);
-    t->cseq++;
     r[0] = (uint8_t)type;
     r[1] = 3; r[2] = 3;
-    r[3] = (uint8_t)((n + 16) >> 8); r[4] = (uint8_t)(n + 16);
-    bc_aead_seal(t->k, t->ckey, nc, ad, 13, d, n, r + 5);
-    t->cb.send(t->cb.ctx, r, n + 21);
+    r[3] = (uint8_t)((n + extra + 16) >> 8); r[4] = (uint8_t)(n + extra + 16);
+    if (extra) {
+        memcpy(r + 5, ad, 8);               /* the sequence number, 64 bits */
+        gcm_nonce(nc, t->civ, r + 5);
+        bc_aesgcm_seal(&t->cgcm, nc, ad, 13, d, n, r + 13);
+    } else {
+        nonce(nc, t->civ, t->cseq);
+        bc_aead_seal(t->k, t->ckey, nc, ad, 13, d, n, r + 5);
+    }
+    t->cseq++;
+    t->cb.send(t->cb.ctx, r, n + extra + 21);
 }
 
 /* wrap a handshake body in its 4-byte header, add it to the transcript,
@@ -93,8 +111,9 @@ static void hs_send(bc_tls *t, int type, const uint8_t *body, size_t n, bc_bool 
     else record(t, REC_HS, m, n + 4);
 }
 
-/* The opening move: a ClientHello offering exactly one suite and x25519,
- * with no session id and no compression. */
+/* The opening move: a ClientHello offering the two suites (ChaCha20 first:
+ * the one we are quick at) and x25519, with no session id and no
+ * compression. */
 void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uint8_t random[64])
 {
     static const uint8_t ext[] = {
@@ -115,7 +134,9 @@ void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uin
     h[n++] = 3; h[n++] = 3;
     memcpy(h + n, t->crandom, 32); n += 32;
     h[n++] = 0;                                         /* no session id */
-    h[n++] = 0; h[n++] = 2; h[n++] = (uint8_t)(SUITE >> 8); h[n++] = (uint8_t)SUITE;
+    h[n++] = 0; h[n++] = 4;
+    h[n++] = (uint8_t)(SUITE_CHACHA >> 8); h[n++] = (uint8_t)SUITE_CHACHA;
+    h[n++] = (uint8_t)(SUITE_AESGCM >> 8); h[n++] = (uint8_t)SUITE_AESGCM;
     h[n++] = 1; h[n++] = 0;                             /* no compression */
     h[n++] = 0; h[n++] = (uint8_t)sizeof ext;
     memcpy(h + n, ext, sizeof ext); n += sizeof ext;
@@ -126,7 +147,8 @@ void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uin
 bc_bool bc_tls_ready(const bc_tls *t) { return t->state == T_READY; }
 
 /* ECDHE shared secret -> master secret (48 bytes) -> key block: client
- * key, server key, client IV, server IV (32 + 32 + 12 + 12 = 88 bytes) */
+ * key, server key, client IV, server IV (32 + 32 + 12 + 12 = 88 bytes; for
+ * AES-128-GCM 16 + 16 + 4 + 4 = 40) */
 static int derive(bc_tls *t)
 {
     uint8_t shared[32], seed[64], kb[88];
@@ -140,10 +162,17 @@ static int derive(bc_tls *t)
     memcpy(seed, t->srandom, 32);
     memcpy(seed + 32, t->crandom, 32);
     bc_tls_prf(t->master, 48, "key expansion", seed, 64, kb, sizeof kb);
-    memcpy(t->ckey, kb, 32);
-    memcpy(t->skey, kb + 32, 32);
-    memcpy(t->civ, kb + 64, 12);
-    memcpy(t->siv, kb + 76, 12);
+    if (t->suite == SUITE_AESGCM) {
+        bc_aesgcm_init(&t->cgcm, kb);
+        bc_aesgcm_init(&t->sgcm, kb + 16);
+        memcpy(t->civ, kb + 32, 4);
+        memcpy(t->siv, kb + 36, 4);
+    } else {
+        memcpy(t->ckey, kb, 32);
+        memcpy(t->skey, kb + 32, 32);
+        memcpy(t->civ, kb + 64, 12);
+        memcpy(t->siv, kb + 76, 12);
+    }
     memset(shared, 0, sizeof shared);
     memset(kb, 0, sizeof kb);
     return 0;
@@ -203,7 +232,8 @@ static int handshake(bc_tls *t, const uint8_t *m, size_t n)
         memcpy(t->srandom, b + 2, 32);
         sid = b[34];
         if (bl < 35 + sid + 3) return fail(t, "TLS: short ServerHello");
-        if (((unsigned)b[35 + sid] << 8 | b[36 + sid]) != SUITE)
+        t->suite = (unsigned)b[35 + sid] << 8 | b[36 + sid];
+        if (t->suite != SUITE_CHACHA && t->suite != SUITE_AESGCM)
             return fail(t, "TLS: the receiver chose another cipher");
         t->state = T_KEYS;
         return 0;
@@ -251,12 +281,22 @@ static int one_record(bc_tls *t, int type, uint8_t *body, size_t n)
 {
     if (t->rx_secure) {
         uint8_t nc[12], ad[13];
-        if (n < 16) return fail(t, "TLS: short record");
-        n -= 16;
-        nonce(nc, t->siv, t->sseq);
-        aad(ad, t->sseq, type, n);
-        if (bc_aead_open1(t->k, t->skey, nc, ad, 13, body, n, body))
-            return fail(t, "TLS: a record did not verify");
+        if (t->suite == SUITE_AESGCM) {
+            if (n < 24) return fail(t, "TLS: short record");
+            n -= 24;
+            gcm_nonce(nc, t->siv, body);
+            aad(ad, t->sseq, type, n);
+            if (bc_aesgcm_open(&t->sgcm, nc, ad, 13, body + 8, n, body + 8))
+                return fail(t, "TLS: a record did not verify");
+            body += 8;
+        } else {
+            if (n < 16) return fail(t, "TLS: short record");
+            n -= 16;
+            nonce(nc, t->siv, t->sseq);
+            aad(ad, t->sseq, type, n);
+            if (bc_aead_open1(t->k, t->skey, nc, ad, 13, body, n, body))
+                return fail(t, "TLS: a record did not verify");
+        }
         t->sseq++;
     }
     switch (type) {
@@ -333,4 +373,6 @@ void bc_tls_close(bc_tls *t)
     bc_wipe(t->skey, sizeof t->skey);
     bc_wipe(t->civ, sizeof t->civ);
     bc_wipe(t->siv, sizeof t->siv);
+    bc_wipe(&t->cgcm, sizeof t->cgcm);
+    bc_wipe(&t->sgcm, sizeof t->sgcm);
 }

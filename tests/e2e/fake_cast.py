@@ -56,10 +56,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--seconds", type=float, default=6, help="how long to record the stream")
     ap.add_argument("--silent-after", type=float, default=0, help="stop answering after S s of streaming")
+    ap.add_argument("--cipher", default="ECDHE-RSA-CHACHA20-POLY1305", help="the one TLS suite offered")
     a = ap.parse_args()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_2
-    ctx.set_ciphers("ECDHE-RSA-CHACHA20-POLY1305")
+    ctx.set_ciphers(a.cipher)
     ctx.load_cert_chain(a.cert, a.key)
     ls = socket.socket(); ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     ls.bind(("127.0.0.1", a.port)); ls.listen(1)

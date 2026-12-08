@@ -22,19 +22,19 @@
 
 /* ---- from the SDK headers (MIT) ---- */
 
-#define ZZ9K_ABI_MAGIC                      0x5a5a394bUL
 #define ZZ9K_CAP_CRYPTO                     (1UL << 8)
 #define ZZ9K_CAP_AUDIO_FABRIC               (1UL << 27)
 #define ZZ9K_SERVICE_AUDIO                  0x0500UL
 #define ZZ9K_SERVICE_CRYPTO                 0x0800UL
 #define ZZ9K_SERVICE_FLAG_CRYPTO_X25519     (1UL << 16)
 #define ZZ9K_SERVICE_FLAG_CRYPTO_MODPOW     (1UL << 22)
-#define ZZ9K_SERVICE_FLAG_AUDIO_FABRIC      (1UL << 22)
 #define ZZ9K_SERVICE_FLAG_AUDIO_FABRIC_RATE (1UL << 23)
 #define ZZ9K_ALLOC_HOST_WINDOW              (1UL << 0)
 #define ZZ9K_ENTRY_INLINE_PAYLOAD           (1U << 0)
 #define ZZ9K_CRYPTO_KX_X25519               1UL
 #define ZZ9K_STATUS_TIMEOUT                 7
+#define ZZ9K_STATUS_IO_ERROR                9
+#define ZZ9K_INVALID_HANDLE                 0xffffffffUL
 #define ZZ9K_STATUS_UNSUPPORTED             3
 #define ZZ9K_MNT_MANUFACTURER               0x6d6e
 #define ZZ9K_PRODUCT_Z2                     3
@@ -121,32 +121,59 @@ static LONG zz_CryptoModPow(__reg("a6") struct Library *b, __reg("a0") const ZZ9
 #define B_SC    112
 #define B_PT    144
 #define B_KDST  176
-#define B_DATA  256
-#define B_DATAMAX 1520
-#define B_BASE  1792
-#define B_MOD   2176
-#define B_EXP   2560
+#define B_BASE  256
+#define B_MOD   640
+#define B_EXP   1024
 #define B_EXPMAX 136
-#define B_PDST  2704
-#define B_SIZE  4096
+#define B_PDST  1216
+#define B_PAIR  1600        /* all the pairing needs: a Zorro II card gets no more */
+#define B_DATA  1600        /* a packet in ... */
+#define B_DATAMAX 1520
+#define B_OUT   3136        /* ... and sealed out, tag behind it: not in place */
+#define B_FULL  4672
+/* A Zorro II card has 16 KiB of shared memory for all its clients, and the
+ * stream's seal loses its race there anyway: only the pairing part then. */
+#define SMALL_HEAP 65536UL
 
 static struct Library *cbase;          /* the library, for the crypto */
 static ZZ9KSharedBuffer sb;
-static bc_bool sb_ok;
+static bc_bool sb_ok, timed_out;
+static ULONG sb_size;
 static struct Task *owner;             /* the task that may use the buffer */
 static bc_zz zz;
-static char cname[48], cnote[160];
+static char cname[48], cnote[176];
 
 static volatile UBYTE *at(ULONG off) { return (volatile UBYTE *)sb.data + off; }
 
-static void put(ULONG off, const void *p, size_t n)
+/* Over the bus in whole longs (every offset here is a multiple of four):
+ * a byte store is a Zorro cycle of its own. */
+static void put(ULONG off, const void *src, size_t n)
 {
-    memcpy((void *)at(off), p, n);
+    volatile ULONG *d = (volatile ULONG *)at(off);
+    const UBYTE *s = (const UBYTE *)src;
+    for (; n >= 4; n -= 4, s += 4)
+        *d++ = (ULONG)s[0] << 24 | (ULONG)s[1] << 16 | (ULONG)s[2] << 8 | s[3];
+    if (n) {
+        ULONG v = 0;
+        size_t i;
+        for (i = 0; i < n; i++) v |= (ULONG)s[i] << (24 - 8 * i);
+        *d = v;
+    }
 }
 
-static void get(void *p, ULONG off, size_t n)
+static void get(void *dst, ULONG off, size_t n)
 {
-    memcpy(p, (const void *)at(off), n);
+    const volatile ULONG *s = (const volatile ULONG *)at(off);
+    UBYTE *d = (UBYTE *)dst;
+    for (; n >= 4; n -= 4, d += 4) {
+        ULONG v = *s++;
+        d[0] = (UBYTE)(v >> 24); d[1] = (UBYTE)(v >> 16); d[2] = (UBYTE)(v >> 8); d[3] = (UBYTE)v;
+    }
+    if (n) {
+        ULONG v = *s;
+        size_t i;
+        for (i = 0; i < n; i++) d[i] = (UBYTE)(v >> (24 - 8 * i));
+    }
 }
 
 /* the card reads what the 68k wrote, and the 68k what the card wrote:
@@ -156,11 +183,20 @@ static void from_card(ULONG off, size_t n) { CacheClearE((APTR)at(off), n, CACRF
 
 static void wipe(ULONG off, size_t n)
 {
-    volatile UBYTE *p = at(off);
-    while (n--) *p++ = 0;
+    volatile ULONG *p = (volatile ULONG *)at(off);
+    for (n = (n + 3) / 4; n; n--) *p++ = 0;
 }
 
 static bc_bool mine(void) { return FindTask(NULL) == owner; }
+
+/* A request the card did not answer in time may still be answered later,
+ * into this buffer: it is then never given back (the library frees it with
+ * the last close), so no other client can be handed that memory. */
+static int done(LONG st)
+{
+    if (st == ZZ9K_STATUS_TIMEOUT) timed_out = BC_TRUE;
+    return (int)st;
+}
 
 static int op_x25519(void *ctx, uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32])
 {
@@ -171,21 +207,23 @@ static int op_x25519(void *ctx, uint8_t out[32], const uint8_t scalar[32], const
     if (!mine()) return BC_ZZS_DECLINE;
     put(B_SC, scalar, 32);
     put(B_PT, point, 32);
-    to_card(0, B_DATA);
+    to_card(B_SC, B_BASE - B_SC);
     memset(&d, 0, sizeof d);
     d.scalar_handle = d.point_handle = d.dst_handle = sb.handle;
     d.scalar_offset = B_SC;
     d.point_offset = B_PT;
     d.dst_offset = B_KDST;
     d.algorithm = ZZ9K_CRYPTO_KX_X25519;
+    r.bytes_written = 0;
     st = zz_CryptoKeyExchange(cbase, &d, &r);
+    if (st == 0 && r.bytes_written != 32) st = ZZ9K_STATUS_IO_ERROR;
     if (st == 0) {
         from_card(B_KDST, 32);
         get(out, B_KDST, 32);
     }
-    wipe(B_SC, B_DATA - B_SC);
-    to_card(B_SC, B_DATA - B_SC);
-    return (int)st;
+    wipe(B_SC, B_BASE - B_SC);
+    to_card(B_SC, B_BASE - B_SC);
+    return done(st);
 }
 
 static int op_modpow(void *ctx, uint8_t *out, const uint8_t *base, const uint8_t *e, size_t e_len,
@@ -199,7 +237,7 @@ static int op_modpow(void *ctx, uint8_t *out, const uint8_t *base, const uint8_t
     put(B_BASE, base, 384);
     put(B_MOD, m, 384);
     put(B_EXP, e, e_len);
-    to_card(B_BASE, B_SIZE - B_BASE);
+    to_card(B_BASE, B_PAIR - B_BASE);
     memset(&d, 0, sizeof d);
     d.base_handle = d.exp_handle = d.mod_handle = d.dst_handle = sb.handle;
     d.base_offset = B_BASE;
@@ -208,14 +246,16 @@ static int op_modpow(void *ctx, uint8_t *out, const uint8_t *base, const uint8_t
     d.mod_offset = B_MOD;
     d.mod_length = 384;
     d.dst_offset = B_PDST;
+    r.bytes_written = 0;
     st = zz_CryptoModPow(cbase, &d, &r);
+    if (st == 0 && r.bytes_written != 384) st = ZZ9K_STATUS_IO_ERROR;
     if (st == 0) {
         from_card(B_PDST, 384);
         get(out, B_PDST, 384);
     }
-    wipe(B_BASE, B_SIZE - B_BASE);
-    to_card(B_BASE, B_SIZE - B_BASE);
-    return (int)st;
+    wipe(B_BASE, B_PAIR - B_BASE);
+    to_card(B_BASE, B_PAIR - B_BASE);
+    return done(st);
 }
 
 /* ChaCha20-Poly1305: ciphertext over the data, the tag right after it */
@@ -226,36 +266,56 @@ static int op_seal(void *ctx, const uint8_t key[32], const uint8_t nonce[12], co
     ZZ9KCryptoResult r;
     LONG st;
     (void)ctx;
-    if (!mine() || len > B_DATAMAX - 16 || aad_len > B_AADMAX) return BC_ZZS_DECLINE;
+    if (!mine() || sb_size < B_FULL || !len || len > B_DATAMAX - 16 || !aad_len || aad_len > B_AADMAX)
+        return BC_ZZS_DECLINE;
     put(B_NONCE, nonce, 12);
     put(B_KEY, key, 32);
-    if (aad_len) put(B_AAD, aad, aad_len);
+    put(B_AAD, aad, aad_len);
     put(B_DATA, data, len);
-    to_card(0, B_DATA + len);
+    to_card(0, B_SC);
+    to_card(B_DATA, len);
     memset(&d, 0, sizeof d);
     d.src_handle = d.dst_handle = d.aad_handle = d.key_handle = d.nonce_handle = sb.handle;
-    d.src_offset = d.dst_offset = B_DATA;
+    d.src_offset = B_DATA;
+    d.dst_offset = B_OUT;
     d.src_length = len;
     d.aad_offset = B_AAD;
     d.aad_length = aad_len;
     d.key_offset = B_KEY;
+    r.bytes_written = 0;
     st = zz_CryptoAead(cbase, &d, &r);       /* flags 0: seal, ChaCha20-Poly1305 */
+    if (st == 0 && r.bytes_written != len + 16) st = ZZ9K_STATUS_IO_ERROR;
     if (st == 0) {
-        from_card(B_DATA, len + 16);
-        get(data, B_DATA, len);
-        get(tag, B_DATA + len, 16);
+        from_card(B_OUT, len + 16);
+        if (len & 3) {                      /* the tag does not start on a long */
+            UBYTE t[20];
+            get(data, B_OUT, len & ~3UL);
+            get(t, B_OUT + (len & ~3UL), (len & 3) + 16);
+            memcpy(data + (len & ~3UL), t, len & 3);
+            memcpy(tag, t + (len & 3), 16);
+        } else {
+            get(data, B_OUT, len);
+            get(tag, B_OUT + len, 16);
+        }
     }
     wipe(B_KEY, 32);
     to_card(B_KEY, 32);
-    return (int)st;
+    return done(st);
+}
+
+/* before a busy card is asked again: a tenth of a second */
+static void op_pause(void *ctx)
+{
+    (void)ctx;
+    Delay(5);
 }
 
 static void crypto_close(void)
 {
     if (sb_ok) {
-        wipe(0, B_SIZE);
-        to_card(0, B_SIZE);
-        zz_FreeShared(cbase, sb.handle);
+        wipe(0, sb_size);
+        to_card(0, sb_size);
+        if (!timed_out) zz_FreeShared(cbase, sb.handle);
         sb_ok = BC_FALSE;
     }
     if (cbase) {
@@ -270,6 +330,7 @@ bc_bool bc_zz9k_attach(bc_kernels *k, uint64_t (*now_us)(void *), void *ctx)
     ZZ9KServiceInfo si;
     bc_zz_ops ops;
     UWORD rev;
+    LONG st;
     char v[4];
 
     cname[0] = cnote[0] = 0;
@@ -278,21 +339,25 @@ bc_bool bc_zz9k_attach(bc_kernels *k, uint64_t (*now_us)(void *), void *ctx)
     cbase = OpenLibrary((STRPTR)"zz9k.library", 2);
     if (!cbase)
         return BC_FALSE;
-    rev = cbase->lib_Revision;
+    /* a later major version has all of it, whatever its revision says */
+    rev = cbase->lib_Version > 2 ? 0xFFFF : cbase->lib_Revision;
     memset(&caps, 0, sizeof caps);
     memset(&si, 0, sizeof si);
-    if (zz_QueryCaps(cbase, &caps) != 0 || caps.magic != ZZ9K_ABI_MAGIC ||
-        !(caps.capability_bits & ZZ9K_CAP_CRYPTO) || rev < REV_AEAD ||
+    if (zz_QueryCaps(cbase, &caps) != 0 || !(caps.capability_bits & ZZ9K_CAP_CRYPTO) || rev < REV_AEAD ||
         zz_QueryService(cbase, ZZ9K_SERVICE_CRYPTO, &si) != 0) {
-        strcpy(cnote, "ZZ9000: no crypto service");
+        strcpy(cnote, !(caps.capability_bits & ZZ9K_CAP_CRYPTO) ? "ZZ9000: firmware without the crypto service" :
+               rev < REV_AEAD ? "ZZ9000: zz9k.library too old for the crypto" : "ZZ9000: the crypto service does not answer");
         crypto_close();
         return BC_FALSE;
     }
     memset(&sb, 0, sizeof sb);
-    if (zz_AllocShared(cbase, B_SIZE, 64, rev >= REV_ALLOC ? ZZ9K_ALLOC_HOST_WINDOW : 0, &sb) != 0 ||
-        !sb.data || sb.length < B_SIZE) {
+    sb.handle = ZZ9K_INVALID_HANDLE;
+    timed_out = BC_FALSE;
+    sb_size = caps.host_window_heap_size && caps.host_window_heap_size < SMALL_HEAP ? B_PAIR : B_FULL;
+    st = zz_AllocShared(cbase, sb_size, 16, rev >= REV_ALLOC ? ZZ9K_ALLOC_HOST_WINDOW : 0, &sb);
+    if (st != 0 || !sb.data || sb.length < sb_size) {
         strcpy(cnote, "ZZ9000: no shared buffer for the crypto");
-        if (sb.handle) zz_FreeShared(cbase, sb.handle);
+        if (st == 0 && sb.handle != ZZ9K_INVALID_HANDLE) zz_FreeShared(cbase, sb.handle);
         crypto_close();
         return BC_FALSE;
     }
@@ -301,15 +366,16 @@ bc_bool bc_zz9k_attach(bc_kernels *k, uint64_t (*now_us)(void *), void *ctx)
     memset(&ops, 0, sizeof ops);
     if (rev >= REV_KX && (si.flags & ZZ9K_SERVICE_FLAG_CRYPTO_X25519)) ops.x25519 = op_x25519;
     if (rev >= REV_MODPOW && (si.flags & ZZ9K_SERVICE_FLAG_CRYPTO_MODPOW)) ops.modpow = op_modpow;
-    ops.seal = op_seal;
+    if (sb_size >= B_FULL) ops.seal = op_seal;
+    ops.pause = op_pause;
     if (!bc_zz_attach(&zz, k, &ops, now_us, ctx)) {
-        sprintf(cnote, "%.150s", zz.note);
+        sprintf(cnote, "%.170s", zz.note);
         bc_zz_detach(&zz, k);
         crypto_close();
         return BC_FALSE;
     }
-    sprintf(cnote, "%.150s", zz.note);
-    sprintf(cname, "ZZ9000 (zz9k.library %u.%u)", (unsigned)cbase->lib_Version, (unsigned)rev);
+    sprintf(cnote, "%.170s", zz.note);
+    sprintf(cname, "ZZ9000 (zz9k.library %u.%u)", (unsigned)cbase->lib_Version, (unsigned)cbase->lib_Revision);
     return BC_TRUE;
 }
 
@@ -322,30 +388,40 @@ void bc_zz9k_detach(bc_kernels *k)
 
 const char *bc_zz9k_name(void) { return cname; }
 const char *bc_zz9k_note(void) { return cnote; }
-int bc_zz9k_use(void) { return cname[0] ? zz.use : 0; }
+int bc_zz9k_use(void) { return cname[0] ? bc_zz_use(&zz) : 0; }
 
 /* ---- audio ---- */
 
+/* The audio fabric with rate conversion: the capability bit and the
+ * service flag, nothing else is asked of the card. */
 static bc_bool fabric_ok(struct Library *b)
 {
     ZZ9KCaps caps;
     ZZ9KServiceInfo si;
     memset(&caps, 0, sizeof caps);
     memset(&si, 0, sizeof si);
-    return zz_QueryCaps(b, &caps) == 0 && caps.magic == ZZ9K_ABI_MAGIC &&
-           (caps.capability_bits & ZZ9K_CAP_AUDIO_FABRIC) &&
-           zz_QueryService(b, ZZ9K_SERVICE_AUDIO, &si) == 0 &&
-           (si.flags & ZZ9K_SERVICE_FLAG_AUDIO_FABRIC) && (si.flags & ZZ9K_SERVICE_FLAG_AUDIO_FABRIC_RATE);
+    return zz_QueryCaps(b, &caps) == 0 && (caps.capability_bits & ZZ9K_CAP_AUDIO_FABRIC) &&
+           zz_QueryService(b, ZZ9K_SERVICE_AUDIO, &si) == 0 && (si.flags & ZZ9K_SERVICE_FLAG_AUDIO_FABRIC_RATE);
 }
 
+/* asked once per run: a card does not come and go, and the question
+ * costs two mailbox trips (and a look on disk when there is no library) */
 bc_bool bc_zzax_present(void)
 {
-    struct Library *b = OpenLibrary((STRPTR)"zz9k.library", 2);
-    bc_bool ok;
-    if (!b) return BC_FALSE;
-    ok = fabric_ok(b);
-    CloseLibrary(b);
-    return ok;
+    static int known = -1;
+    if (known < 0) {
+        /* through the crypto's library base when this task holds one: the
+         * library gives a task's shared buffers back when that task closes
+         * it, and whether an inner close counts is not written down */
+        if (cbase && mine()) {
+            known = fabric_ok(cbase);
+        } else {
+            struct Library *b = OpenLibrary((STRPTR)"zz9k.library", 2);
+            known = b && fabric_ok(b);
+            if (b) CloseLibrary(b);
+        }
+    }
+    return (bc_bool)known;
 }
 
 /* the board: Zorro III first, then Zorro II */
@@ -360,22 +436,25 @@ static struct ConfigDev *find_board(void)
     return cd;
 }
 
-static LONG call(struct Library *b, UWORD op, const UBYTE *payload, UBYTE *result)
+/* one mailbox trip for bc_zzring_lease; a release must not hold up the
+ * way out for long */
+static int call(void *ctx, unsigned op, const uint8_t payload[BC_ZZ_PAYLOAD], uint8_t result[BC_ZZ_PAYLOAD])
 {
+    struct Library *b = (struct Library *)ctx;
     ZZ9KMailboxEntry req, reply;
     LONG st;
     memset(&req, 0, sizeof req);
     memset(&reply, 0, sizeof reply);
-    req.opcode = op;
+    req.opcode = (UWORD)op;
     req.flags = ZZ9K_ENTRY_INLINE_PAYLOAD;
     req.payload_len = BC_ZZ_PAYLOAD;
     memcpy(req.payload, payload, BC_ZZ_PAYLOAD);
-    st = zz_Call(b, &req, &reply, ZZ9K_DEFAULT_TIMEOUT_TICKS);
-    if (st == 0 && result) {
-        if (reply.opcode != op || reply.payload_len < BC_ZZ_PAYLOAD) return -1;
+    st = zz_Call(b, &req, &reply, op == BC_ZZ_OP_RING_RELEASE ? 50UL : ZZ9K_DEFAULT_TIMEOUT_TICKS);
+    /* the grant is judged by its content (bc_zzring_grant), not by the
+     * reply's header words */
+    if (st == 0 && op == BC_ZZ_OP_RING_ACQUIRE)
         memcpy(result, reply.payload, BC_ZZ_PAYLOAD);
-    }
-    return st;
+    return (int)st;
 }
 
 static void sync(void *ctx, volatile void *p, uint32_t n, int dir)
@@ -384,14 +463,11 @@ static void sync(void *ctx, volatile void *p, uint32_t n, int dir)
     CacheClearE((APTR)p, n, CACRF_ClearD);
 }
 
-bc_bool bc_zzax_open(bc_zzax *a, char *err, size_t errcap)
+int bc_zzax_open(bc_zzax *a, char *err, size_t errcap)
 {
     struct ConfigDev *cd;
-    UBYTE p[BC_ZZ_PAYLOAD], res[BC_ZZ_PAYLOAD];
-    int be, slot;
-    bc_bool busy = BC_FALSE;
-    LONG st = -1;
     const char *why = "ZZ9000AX not available";
+    int rc = BC_ZZ_LEASE_NONE;
 
     memset(a, 0, sizeof *a);
     a->base = OpenLibrary((STRPTR)"zz9k.library", 2);
@@ -400,47 +476,25 @@ bc_bool bc_zzax_open(bc_zzax *a, char *err, size_t errcap)
     cd = find_board();
     if (!cd) { why = "no ZZ9000 board"; goto fail; }
     a->board = (volatile UBYTE *)cd->cd_BoardAddr;
-    /* big-endian samples first (no swap); firmware that does not know that
-     * flag says BAD_REQUEST, then little-endian with a swap */
-    for (be = 1; be >= 0; be--) {
-        for (slot = 1; slot <= 2; slot++) {
-            bc_zzring_acquire_payload(p, (uint32_t)slot, 44100, (bc_bool)be);
-            st = call(a->base, BC_ZZ_OP_RING_ACQUIRE, p, res);
-            if (st == 0) {
-                if (bc_zzring_grant(&a->g, res, (uint32_t)cd->cd_BoardSize, 44100, (bc_bool)be) != 0) {
-                    UBYTE rel[BC_ZZ_PAYLOAD];
-                    a->g.slot = (uint32_t)slot;          /* release what we were given */
-                    bc_zzring_release_payload(rel, &a->g);
-                    call(a->base, BC_ZZ_OP_RING_RELEASE, rel, NULL);
-                    why = "ZZ9000AX: unexpected grant";
-                    goto fail;
-                }
-                a->leased = BC_TRUE;
-                bc_zzring_init(&a->r, a->board, &a->g, sync, NULL);
-                return BC_TRUE;
-            }
-            if (st == ZZ9K_STATUS_TIMEOUT) { why = "ZZ9000AX does not answer"; goto fail; }
-            if (st == BC_ZZS_BUSY) busy = BC_TRUE;
-            if (st == BC_ZZS_BAD_REQUEST) break;        /* next byte order (or slot 2 on Zorro II) */
-        }
-        if (st == ZZ9K_STATUS_UNSUPPORTED) { why = "ZZ9000AX firmware too old"; goto fail; }
+    rc = bc_zzring_lease(&a->g, call, a->base, (uint32_t)cd->cd_BoardSize, 44100, &why);
+    if (rc == BC_ZZ_LEASE_OK) {
+        a->leased = BC_TRUE;
+        bc_zzring_init(&a->r, a->board, &a->g, sync, NULL);
+        return rc;
     }
-    why = busy ? "ZZ9000AX in use" : "ZZ9000AX firmware too old";
 fail:
     if (errcap) {
         strncpy(err, why, errcap - 1);
         err[errcap - 1] = 0;
     }
     bc_zzax_close(a);
-    return BC_FALSE;
+    return rc;
 }
 
 void bc_zzax_close(bc_zzax *a)
 {
     if (a->leased) {
-        UBYTE rel[BC_ZZ_PAYLOAD];
-        bc_zzring_release_payload(rel, &a->g);  /* harmless if the lease is gone already */
-        call(a->base, BC_ZZ_OP_RING_RELEASE, rel, NULL);
+        bc_zzring_release(&a->g, call, a->base);    /* harmless if the lease is gone already */
         a->leased = BC_FALSE;
     }
     if (a->base) {

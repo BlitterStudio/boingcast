@@ -56,8 +56,8 @@ What it does
   calculations (and, where it is faster, the stream encryption) run on the
   PowerPC. Each PowerPC calculation must give known results first.
 - ZZ9000: X25519 and the SRP pairing on the card's ARM (zz9k.library),
-  checked against the 68k first; a ZZ9000AX can play the mirror copy
-  directly. Idea: Dimitris Panokostas (midwan).
+  checked against known answers first; a ZZ9000AX can play the mirror
+  copy directly. Idea and hardware findings: Dimitris Panokostas (midwan).
 - WAV files: drop one on the AppIcon, use Playback > Play file..., or
   ARexx PLAY.
 - 15 languages: English, Deutsch, Polski, Francais, Espanol, Italiano,
@@ -71,6 +71,19 @@ The AirPlay part is a C99 port of airplay2-sender-cpp by the same author,
 which was tested against Apple TV 4K, HomePod and macOS receivers.
 BoingCast itself has run on an A1200 (PiStorm32 Lite) with an Apple TV 4K,
 the macOS receiver and a Google TV.
+
+
+New in 1.1.0
+------------
+
+- ZZ9000: the card's ARM does X25519 and the SRP pairing, and the stream
+  encryption where it is faster; a ZZ9000AX plays the mirror copy directly.
+- Google Cast: AES-128-GCM beside ChaCha20-Poly1305 (receiver programs on
+  Windows); the stream address carries a random token.
+- AHI driver 4.3: switching the mixer off waits for a pass in progress.
+- The start-up check of the encryption falls back to another code variant
+  and names the part that failed.
+- Shell: LOCALWHEN=. Builds right with vbcc 0.9h, too.
 
 
 Requirements

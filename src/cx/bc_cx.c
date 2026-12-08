@@ -775,7 +775,10 @@ static int command(cx *x, char *line)
         /* playing (with its drift counters), failed (and why), or off */
         if (x->mirror) {
             bc_mirror_stats(x->mirror, &md, &mr, &mu);
-            sprintf(mstate, "playing dropped=%lu repeated=%lu underruns=%lu", md, mr, mu);
+            if (bc_mirror_waiting(x->mirror)[0])
+                sprintf(mstate, "waiting: %.40s", bc_mirror_waiting(x->mirror));
+            else
+                sprintf(mstate, "playing dropped=%lu repeated=%lu underruns=%lu", md, mr, mu);
         } else if (x->mirror_failed)
             sprintf(mstate, "failed: %.40s", bc_mirror_error());
         else
@@ -850,6 +853,8 @@ static void gui_info(cx *x)
         static char mode[64];
         if (x->mirror_failed && bc_mirror_error()[0])
             sprintf(mode, "%.40s", bc_mirror_error());
+        else if (x->mirror && bc_mirror_waiting(x->mirror)[0])
+            sprintf(mode, "%.40s", bc_mirror_waiting(x->mirror));
         else if (x->set.local_offset)
             sprintf(mode, "%.30s, %+d ms", bc_str(x->local_sync ? MSG_IN_SYNC : MSG_DIRECT), x->set.local_offset);
         else

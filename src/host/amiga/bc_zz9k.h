@@ -32,10 +32,12 @@ typedef struct bc_zzax {
     bc_bool leased;
 } bc_zzax;
 
-/* Lease a ring (slot 1, else 2; big-endian samples, else little-endian
- * with a swap). FALSE with err set ("ZZ9000AX in use", "ZZ9000AX firmware
- * too old", ...). Call from the task that will write. */
-bc_bool bc_zzax_open(bc_zzax *a, char *err, size_t errcap);
+/* Lease a ring (big-endian samples, else little-endian with a swap; slot
+ * 1, else 2). BC_ZZ_LEASE_OK, or with err set BC_ZZ_LEASE_BUSY ("ZZ9000AX
+ * in use": ask again in a second) or BC_ZZ_LEASE_NONE ("ZZ9000AX firmware
+ * too old", ...). Everything is closed again unless it returns OK. Call
+ * from the task that will write. */
+int bc_zzax_open(bc_zzax *a, char *err, size_t errcap);
 /* Give the lease back (always, also after it was lost) and close. */
 void bc_zzax_close(bc_zzax *a);
 

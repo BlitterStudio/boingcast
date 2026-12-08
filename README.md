@@ -146,19 +146,23 @@ service: X25519 of every connection (zz9k.library 2.23 or newer) and the
 SRP exponentiations of the HomePod and Mac pairing (2.45 or newer, firmware
 with modular exponentiation). ChaCha20-Poly1305 of the stream goes to the
 card only when it is faster there than on the 68k, trip included. Ed25519
-stays on the 68k (the card has none). Each operation must give the same
-answer as the 68k first; a call that fails later sends that operation back
-to the 68k for the rest of the run. When a PowerPC card is there as well, the
+stays on the 68k (the card has none). Each operation must give a known
+answer first; a call that fails later sends that operation back to the 68k
+for the rest of the run, a card that is only busy is asked again. On a
+Zorro II card, with its small shared memory, only X25519 and SRP go to the
+card. When a PowerPC card is there as well, the
 ZZ9000 only takes what the PowerPC left free.
 `SetEnv BoingCast/NoZZ9000 1` switches it off.
 
 With a ZZ9000AX, "ZZ9000AX, direct" in the sound card list plays the mirror
 copy through a direct ring on the card's audio fabric, beside whatever else
 plays there (`LOCALUNIT=ZZ9000AX`). It needs firmware that leases 44.1 kHz
-rings.
+rings. While the card has no place free ("ZZ9000AX in use"), or after it
+took the lease back, BoingCast asks again every second.
 
-Thanks to Dimitris Panokostas (midwan) for the idea. This support is new
-and has not run on a real ZZ9000 yet.
+Thanks to Dimitris Panokostas (midwan) for the idea and for what his tests
+on a real card showed. This support is new, and BoingCast's own code has
+not run on a real ZZ9000 yet.
 
 ## Installation
 
@@ -276,7 +280,7 @@ PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 `make test-ppc` runs that block under qemu-ppc against the C reference.
 
 For Google Cast, BoingCast talks CASTV2 to the receiver over
-TLS, starts Google's Default Media Receiver and points it at a small HTTP
+TLS 1.2 (X25519 with ChaCha20-Poly1305 or AES-128-GCM), starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.
 

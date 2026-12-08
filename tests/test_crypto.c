@@ -3,6 +3,7 @@
  * Every kernel runs the same course, the 68020/68040 asm ones included on the
  * Amiga, because a fast kernel that is wrong is just noise. */
 #include "bc_test.h"
+#include "../src/crypto/bc_aesgcm.h"
 #include "../src/crypto/bc_aead.h"
 #include "../src/crypto/bc_crypto_ref.h"
 #include "vectors_crypto.h"
@@ -139,6 +140,78 @@ static void test_nonce(void)
     BC_CHECK(n[3] == 0 && n[4] == 'P' && n[11] == '2');
 }
 
+static void unhex(uint8_t *out, const char *h)
+{
+    for (; h[0] && h[1]; h += 2) {
+        unsigned v;
+        sscanf(h, "%2x", &v);
+        *out++ = (uint8_t)v;
+    }
+}
+
+/* AES-128 (FIPS 197, appendix C.1) and GCM (the test cases 1, 2 and 4 of
+ * McGrew and Viega's specification, the ones NIST took over) */
+static void test_aesgcm(void)
+{
+    static const char *const kat[][6] = {
+        /* key, nonce, aad, plaintext, ciphertext, tag */
+        { "00000000000000000000000000000000", "000000000000000000000000", "", "", "",
+          "58e2fccefa7e3061367f1d57a4e7455a" },
+        { "00000000000000000000000000000000", "000000000000000000000000", "",
+          "00000000000000000000000000000000", "0388dace60b6a392f328c2b971b2fe78",
+          "ab6e47d42cec13bdf53a67b21257bddf" },
+        { "feffe9928665731c6d6a8f9467308308", "cafebabefacedbaddecaf888",
+          "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+          "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+          "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+          "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
+          "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091",
+          "5bc94fbc3221a5db94fae95ae7121a47" }
+    };
+    bc_aesgcm g;
+    uint8_t key[16], nonce[12], aad[32], pt[64], want[80], got[80], back[64];
+    size_t i;
+    unhex(key, "000102030405060708090a0b0c0d0e0f");
+    unhex(pt, "00112233445566778899aabbccddeeff");
+    unhex(want, "69c4e0d86a7b0430d8cdb78070b4c55a");
+    bc_aesgcm_init(&g, key);
+    bc_aes128_encrypt(&g, pt, got);
+    BC_CHECK(!memcmp(got, want, 16));
+    for (i = 0; i < sizeof kat / sizeof kat[0]; i++) {
+        size_t al = strlen(kat[i][2]) / 2, n = strlen(kat[i][3]) / 2;
+        unhex(key, kat[i][0]); unhex(nonce, kat[i][1]); unhex(aad, kat[i][2]); unhex(pt, kat[i][3]);
+        unhex(want, kat[i][4]); unhex(want + n, kat[i][5]);
+        bc_aesgcm_init(&g, key);
+        bc_aesgcm_seal(&g, nonce, aad, al, pt, n, got);
+        BC_CHECK(!memcmp(got, want, n + 16));
+        BC_CHECK(bc_aesgcm_open(&g, nonce, aad, al, got, n, back) == 0 && !memcmp(back, pt, n));
+        got[n + 3] ^= 1;                        /* a spoilt tag, spoilt data, spoilt aad */
+        BC_CHECK(bc_aesgcm_open(&g, nonce, aad, al, got, n, back) == -1);
+        got[n + 3] ^= 1;
+        if (n) {
+            got[0] ^= 0x80;
+            BC_CHECK(bc_aesgcm_open(&g, nonce, aad, al, got, n, back) == -1);
+            got[0] ^= 0x80;
+        }
+        if (al) {
+            aad[al - 1] ^= 1;
+            BC_CHECK(bc_aesgcm_open(&g, nonce, aad, al, got, n, back) == -1);
+        }
+    }
+    {   /* in place, and every length around the block edges */
+        uint8_t buf[48 + 16], ref[48];
+        size_t n;
+        int ok = 1;
+        for (n = 0; n <= 48; n++) {
+            for (i = 0; i < n; i++) buf[i] = ref[i] = (uint8_t)(i * 7 + n);
+            bc_aesgcm_seal(&g, nonce, aad, n % 20, buf, n, buf);
+            if (n && !memcmp(buf, ref, n)) ok = 0;
+            if (bc_aesgcm_open(&g, nonce, aad, n % 20, buf, n, buf) != 0 || memcmp(buf, ref, n)) ok = 0;
+        }
+        BC_CHECK(ok);
+    }
+}
+
 int main(void)
 {
     BC_CHECK(bc_kernels_select(&k, BC_T_COUNT) == 0);
@@ -153,6 +226,7 @@ int main(void)
     BC_CHECK(poly_variant_ok(bc_poly1305_blocks_n));
     test_poly();
     test_aead();
+    test_aesgcm();
     test_nonce();
     return bc_test_done();
 }
