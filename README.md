@@ -259,6 +259,10 @@ QUIT                 end BoingCast
 BoingCast "Living Room" Music:demo.wav
 ```
 
+After `SetEnv BoingCast/Debug 1`, BoingCast started from a Shell prints
+what it does (for example what a ZZ9000 answered at start); please add those
+lines to a bug report.
+
 ## How it works
 
 AirPlay 2 realtime audio consists of:

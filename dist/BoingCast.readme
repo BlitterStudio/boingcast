@@ -83,7 +83,8 @@ New in 1.1.0
 - AHI driver 4.3: switching the mixer off waits for a pass in progress.
 - The start-up check of the encryption falls back to another code variant
   and names the part that failed.
-- Shell: LOCALWHEN=. Builds right with vbcc 0.9h, too.
+- Shell: LOCALWHEN= is known as a setting.
+- From source: works around a vbcc 0.9h fault in the Poly1305 code.
 
 
 Requirements

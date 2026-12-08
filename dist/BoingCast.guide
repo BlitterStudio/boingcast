@@ -392,6 +392,8 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
 @endnode
 
 @node Problems "Problems"
+@{b}Finding out more:@{ub} start BoingCast from a Shell after SetEnv BoingCast/Debug 1; it then prints what it does, for example what the ZZ9000 answered at start. DeleteVar BoingCast/Debug switches it off again. Please add those lines to a bug report.
+
 @{b}No receivers found:@{ub} the TCP/IP stack or the network driver may not pass multicast. @{"Add the receiver by address" link Add}. A sleeping Apple TV can take a few seconds: search again.
 
 @{b}"The receiver does not answer" / "stopped answering":@{ub} it is switched off, asleep, or left the network. Wake it and choose "Retry".
@@ -440,7 +442,7 @@ Without arguments, or with @{"tooltypes" link Tooltypes} as arguments (for examp
   - AHI driver 4.3: a program that switches the mixer off waits for a mixing pass in progress.
   - Start: when the check of the encryption finds a fault in one variant of the code, another one is used; BoingCast stops only if none is right, and says which part failed.
   - Shell: LOCALWHEN= is known as a setting.
-  - From source: builds right with the released vbcc 0.9h as well.
+  - From source: the Poly1305 code is built so that vbcc 0.9h no longer gets it wrong (it failed the start check on a 68060).
 @endnode
 
 @node Donate "Donate"
