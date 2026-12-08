@@ -30,6 +30,7 @@
   @{" Google Cast        " link Cast}  Chromecast and Google TV
   @{" Mirror mode        " link Mirror}  also play on the Amiga's own card
   @{" PowerPC            " link PowerPC}  BlizzardPPC and CyberStorm PPC
+  @{" ZZ9000             " link ZZ9000}  its crypto and the ZZ9000AX
 
   @{b}Reference@{ub}
   @{" Tooltypes          " link Tooltypes}  settings in the icon
@@ -147,7 +148,7 @@ With the main window active, the right mouse button shows:
 
 @{b}Hotkey:@{ub} opens the main window, as a commodities description, for example "ctrl alt b" or "lcommand f10". If another program already uses the key, type a different one here. A description that cannot be read is not accepted: the screen flashes and the field stays active.
 
-@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, or Off. The list comes from the mode files in DEVS:AudioModes; no driver is loaded for it.
+@{b}Sound card (AHI):@{ub} where @{"mirror mode" link Mirror} plays on this Amiga: any stereo audio mode AHI knows (Paula, Toccata, Prelude, AmiGUS and so on, by its name), "AmiGUS, direct" when an AmiGUS card is there, "ZZ9000AX, direct" with a ZZ9000AX (see @{"ZZ9000" link ZZ9000}), or Off. The list comes from the mode files in DEVS:AudioModes; no driver is loaded for it.
 
 @{b}Without receiver:@{ub} "Play here anyway" plays there whenever a program plays to the BoingCast audio mode, also with no receiver connected: BoingCast then works as a sound card of its own that passes the sound on. "Stay silent" plays there only while a receiver is connected.
 
@@ -203,7 +204,7 @@ Four pages, chosen with the buttons on the left (or the keys 1 to 4, Tab for the
 
 @{b}BoingCast:@{ub} version, author, and the projects it is built on.
 
-@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption: the 68k variant for each part, or "PowerPC" for the parts a @{"PowerPC card" link PowerPC} does.
+@{b}This Amiga:@{ub} CPU, system version, TCP/IP stack, and which code is used for the encryption: the 68k variant for each part, or "PowerPC" or "ZZ9000" for the parts a @{"PowerPC card" link PowerPC} or a @{"ZZ9000" link ZZ9000} does.
 
 @{b}Connection:@{ub} the receiver, how the receivers were found, and counters: packets sent, sent again, not sent, and gaps in the sound. Useful when the @{"sound stutters" link Problems}.
 
@@ -276,6 +277,22 @@ This has run in WinUAE's emulation of a BlizzardPPC only. Real cards have not be
 @{b}Switching it off:@{ub} SetEnv BoingCast/NoPPC 1 (copy it to ENVARC: to keep it).
 @endnode
 
+@node ZZ9000 "ZZ9000"
+With an MNT ZZ9000 and zz9k.library, BoingCast lets the card's ARM do some of the heavy calculations:
+
+  - the keys of every connection (X25519), with zz9k.library 2.23 or newer,
+  - the pairing with a HomePod or a Mac (SRP), with zz9k.library 2.45 or newer and firmware that offers modular exponentiation,
+  - the encryption of the sound, but only if the card is faster at it than the 68k, trip there and back included.
+
+The signatures (Ed25519) stay on the 68k: the card has none. Each operation must give the same answer as the 68k before it is used, and an operation that fails later goes back to the 68k for the rest of the run. With a PowerPC card as well, the ZZ9000 takes only what the PowerPC left free. The @{"About window" link About} shows what runs where.
+
+@{b}ZZ9000AX, direct:@{ub} with a ZZ9000AX, the @{"sound card list" link Settings} offers "ZZ9000AX, direct": @{"mirror mode" link Mirror} then plays through a ring on the card's audio fabric, without AHI, and the card mixes it with whatever else plays there. It needs firmware that leases 44.1 kHz rings. "ZZ9000AX in use" means both places on the card are taken (one only on Zorro II); "ZZ9000AX firmware too old" means the firmware has no such rings.
+
+This support is new and has not run on a real ZZ9000 yet. Thanks to Dimitris Panokostas (midwan) for the idea.
+
+@{b}Switching the crypto off:@{ub} SetEnv BoingCast/NoZZ9000 1.
+@endnode
+
 @node Tooltypes "Tooltypes"
 In the icon (Workbench: Icons, Information), or as arguments in the Shell:
 
@@ -284,8 +301,8 @@ In the icon (Workbench: Icons, Information), or as arguments in the Shell:
   @{b}BUTTON=NO@{ub}              no title-bar button
   @{b}APPICON=YES@{ub}            an icon on the Workbench
   @{b}RECEIVER=name@{ub}          connect at start (RECEIVER=LAST: the last one)
-  @{b}LOCALUNIT=AMIGUS@{ub}       output for @{"mirror mode" link Mirror}: AMIGUS, or an AHI
-                         mode id in hex (0x00020004); 0-3 an AHI unit
+  @{b}LOCALUNIT=AMIGUS@{ub}       output for @{"mirror mode" link Mirror}: AMIGUS, ZZ9000AX,
+                         or an AHI mode id in hex (0x00020004); 0-3 an AHI unit
   @{b}LOCALDELAY=SYNC@{ub}        SYNC (in step) or DIRECT (at once)
   @{b}LOCALWHEN=ALWAYS@{ub}       ALWAYS or STREAMING: when mirror mode plays
   @{b}LOCALOFFSET=0@{ub}          fine tuning in ms, -500..1000
@@ -448,6 +465,7 @@ BoingCast is not affiliated with, authorized or endorsed by Apple Inc. or Google
   @{" AmiGUS              " link Mirror}
   @{" Latency, fine tuning" link Mirror}
   @{" PowerPC, WarpOS     " link PowerPC}
+  @{" ZZ9000              " link ZZ9000}
   @{" Keys                " link Menus}
   @{" Mac                 " link Problems}
   @{" Menus               " link Menus}

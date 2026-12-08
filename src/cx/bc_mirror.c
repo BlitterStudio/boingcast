@@ -4,7 +4,7 @@
  *
  * boingcast.audio writes every mixed frame into a second ring when one is
  * published (bc_audio_port.mirror): BoingCast's AHI driver is the gateway,
- * and this file plays the copy on one of two outputs:
+ * and this file plays the copy on one of these outputs:
  *
  *   - an ahi.device unit the user set to a card (Paula, Prelude, Toccata,
  *     AmiGUS through its AHI driver ...): two linked CMD_WRITE requests of
@@ -15,6 +15,11 @@
  *     AHI's own buffering comes in between. The library calls and the
  *     interrupt feeding follow ProTracker 4.1 (src/sys/amigus41.asm);
  *     the PCM register layout is the one the AmiGUS AHI driver uses.
+ *   - a ZZ9000AX, through a direct ring the ZZ9000's firmware leases on
+ *     its audio fabric (zz9k.library; the protocol is bc_zzring.c): a
+ *     process of its own keeps about 160 ms on the card, the card's
+ *     credits are its clock, and the card mixes it with whatever else
+ *     plays there (the ZZ9000AX's own AHI driver, for one).
  *
  * The delay: in step, the local sound waits as long as the receiver
  * buffers (the sender's 1.5 s); at once, as little as the output needs.
@@ -30,6 +35,7 @@
 #include <utility/hooks.h>
 #include <devices/ahi.h>
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <string.h>
@@ -37,6 +43,8 @@
 #include "bc_mirror.h"
 #include "bc_offload.h"
 #include "../audio/bc_mirror_core.h"
+#include "../host/amiga/bc_zz9k.h"
+#include <devices/timer.h>
 
 #define RATE        44100UL
 #define CHUNK       2205UL          /* AHI: frames per request, 50 ms */
@@ -138,6 +146,11 @@ struct bc_mirror {
     bc_bool reserved, irq_on;
     volatile bc_bool playing;
     uint32_t agtmp[AG_FIFO_FRAMES];
+    /* ZZ9000AX: the lease lives in its own process */
+    struct Process *volatile zztask;
+    volatile bc_bool zz_quit, zz_gone;
+    bc_zzax zx;
+    uint32_t zztmp[1024];
 };
 
 static char mirror_err[48];
@@ -490,6 +503,97 @@ static void ag_close(bc_mirror *m)
     if (m->ag_lib) CloseLibrary(m->ag_lib);
 }
 
+/* ------------------------------------------------------------ ZZ9000AX */
+
+#define ZZ_AHEAD   (8UL * 882UL * 4UL)      /* bytes kept on the card: 8 periods, 160 ms */
+#define ZZ_TICK_US 10000UL
+
+/* The process: lease a ring, then every 10 ms top it up to ZZ_AHEAD from
+ * the core and publish the cursor with a fresh heartbeat. A lease the card
+ * takes back (2 s without a heartbeat, another generation) ends it with
+ * "lease lost"; Ctrl-C ends it from bc_mirror_close. The lease is given
+ * back on every way out: the card does not tie it to the library. */
+static void zz_task(void)
+{
+    bc_mirror *m;
+    struct MsgPort *tp;
+    struct timerequest *tr;
+    while ((m = (bc_mirror *)FindTask(NULL)->tc_UserData) == NULL) Delay(1);
+    tp = CreateMsgPort();
+    tr = tp ? (struct timerequest *)CreateIORequest(tp, sizeof *tr) : NULL;
+    if (!tr || OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)tr, 0)) {
+        if (tr) DeleteIORequest((struct IORequest *)tr);
+        if (tp) DeleteMsgPort(tp);
+        strcpy(mirror_err, "ZZ9000AX: no timer");
+        m->failed = BC_TRUE;
+        Forbid();
+        m->zz_gone = BC_TRUE;
+        return;
+    }
+    if (!bc_zzax_open(&m->zx, mirror_err, sizeof mirror_err)) {
+        m->failed = BC_TRUE;
+    } else {
+        while (!m->zz_quit) {
+            uint32_t queued;
+            ULONG got;
+            int rc = bc_zzring_poll(&m->zx.r, &queued);
+            if (rc < 0) {
+                strcpy(mirror_err, "ZZ9000AX lease lost");
+                m->failed = BC_TRUE;
+                break;
+            }
+            if (rc == 0 && queued < ZZ_AHEAD) {
+                uint32_t n = (ZZ_AHEAD - queued) / 4, room = bc_zzring_room(&m->zx.r);
+                if (n > room) n = room;
+                while (n) {
+                    uint32_t k = n > 1024 ? 1024 : n;
+                    bc_mirror_core_take(&m->c, m->zztmp, k);
+                    bc_zzring_write(&m->zx.r, m->zztmp, k);
+                    n -= k;
+                }
+            }
+            bc_zzring_publish(&m->zx.r);    /* the heartbeat, also when full */
+            tr->tr_node.io_Command = TR_ADDREQUEST;
+            tr->tr_time.tv_secs = 0;
+            tr->tr_time.tv_micro = ZZ_TICK_US;
+            SendIO((struct IORequest *)tr);
+            got = Wait((1UL << tp->mp_SigBit) | SIGBREAKF_CTRL_C);
+            if (!CheckIO((struct IORequest *)tr)) AbortIO((struct IORequest *)tr);
+            WaitIO((struct IORequest *)tr);
+            if (got & SIGBREAKF_CTRL_C) break;
+        }
+    }
+    bc_zzax_close(&m->zx);
+    CloseDevice((struct IORequest *)tr);
+    DeleteIORequest((struct IORequest *)tr);
+    DeleteMsgPort(tp);
+    Forbid();                               /* gone before the closer frees m */
+    m->zz_gone = BC_TRUE;
+}
+
+static bc_bool zz_open(bc_mirror *m)
+{
+    m->zz_gone = BC_FALSE;
+    Forbid();
+    m->zztask = CreateNewProcTags(NP_Entry, (ULONG)zz_task, NP_Name, (ULONG)"BoingCast ZZ9000AX",
+                                  NP_Priority, 10, NP_StackSize, 8192, TAG_DONE);
+    if (m->zztask) m->zztask->pr_Task.tc_UserData = m;    /* the process waits for this */
+    Permit();
+    if (!m->zztask) { strcpy(mirror_err, "out of memory"); return BC_FALSE; }
+    return BC_TRUE;
+}
+
+static void zz_close(bc_mirror *m)
+{
+    if (!m->zztask) return;
+    Forbid();
+    m->zz_quit = BC_TRUE;
+    if (!m->zz_gone) Signal(&m->zztask->pr_Task, SIGBREAKF_CTRL_C);
+    Permit();
+    while (!m->zz_gone) Delay(1);
+    m->zztask = NULL;
+}
+
 /* ------------------------------------------------------------ common */
 
 /* allocate the ring (about 6 s), set the core up with what the chosen
@@ -507,11 +611,14 @@ bc_mirror *bc_mirror_open(int output, ULONG mode, bc_bool sync, int offset_ms)
     if (m->kind == BC_MIRROR_AMIGUS)   /* the FIFO holds between the watermark and full */
         bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms,
                             (AG_FIFO_FRAMES + AG_WTMK_WORDS / 2) / 2, 512);
+    else if (m->kind == BC_MIRROR_ZZ9000)  /* what sits on the card, and the card's own ~120 ms */
+        bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms,
+                            ZZ_AHEAD / 4 - 441 + 5292, 2 * 882);
     else if (m->kind == BC_MIRROR_MODE)  /* one sound playing, one queued, and AHI's mixing buffer */
         bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms, CHUNK * 2, CHUNK);
     else                               /* one request playing, one queued */
         bc_mirror_core_init(&m->c, m->store, RING, sync, offset_ms, CHUNK * 3 / 2, CHUNK);
-    ok = m->kind == BC_MIRROR_AMIGUS ? ag_open(m) : ahi_open(m, output);
+    ok = m->kind == BC_MIRROR_AMIGUS ? ag_open(m) : m->kind == BC_MIRROR_ZZ9000 ? zz_open(m) : ahi_open(m, output);
     if (!ok) {
         if (!mirror_err[0]) strcpy(mirror_err, "out of memory");
         bc_mirror_close(m);
@@ -537,7 +644,8 @@ ULONG bc_mirror_signal(bc_mirror *m)
 
 void bc_mirror_poll(bc_mirror *m)
 {
-    if (m && m->kind != BC_MIRROR_AMIGUS) ahi_poll(m);   /* the AmiGUS runs on its interrupt */
+    if (m && m->kind != BC_MIRROR_AMIGUS && m->kind != BC_MIRROR_ZZ9000)
+        ahi_poll(m);                    /* the AmiGUS runs on its interrupt, the ZZ9000AX in its process */
 }
 
 void bc_mirror_stats(const bc_mirror *m, ULONG *dropped, ULONG *repeated, ULONG *underruns)
@@ -576,12 +684,13 @@ void bc_mirror_close(bc_mirror *m)
         if (wait) while (!m->ll_gone) Delay(1);
         return;
     }
-    if (m->kind != BC_MIRROR_AMIGUS) {
+    if (m->kind != BC_MIRROR_AMIGUS && m->kind != BC_MIRROR_ZZ9000) {
         if (m->opening) m->closing = BC_TRUE;   /* the helper is still in OpenDevice: freed when it is back */
         else ahi_free(m);
         return;
     }
-    ag_close(m);
+    if (m->kind == BC_MIRROR_ZZ9000) zz_close(m);
+    else ag_close(m);
     if (m->store) FreeVec(m->store);
     FreeVec(m);
 }

@@ -28,18 +28,19 @@ CORE_SRC := src/core/bc_error.c src/audio/bc_ring.c src/audio/bc_alac.c src/audi
             src/crypto/bc_bignum.c src/crypto/bc_srp.c src/crypto/bc_fe25519.c \
             src/core/bc_tlv8.c src/core/bc_bplist.c src/core/bc_sender.c src/crypto/bc_md5.c \
             src/core/bc_rng.c src/net/bc_mdns.c src/crypto/bc_narrow.c \
-            src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c src/core/bc_title.c
+            src/crypto/bc_sha256.c src/crypto/bc_tls.c src/core/bc_cast.c src/core/bc_cast_art.c src/core/bc_title.c \
+            src/audio/bc_zzring.c src/crypto/bc_zzcrypto.c
 APP_SRC  := src/app/bc_cli.c src/audio/bc_wav.c src/engine/bc_engine.c
 # The WarpOS PowerPC coprocessor: the 68k loader plus the PowerPC code riding
 # along as plain data (regenerated with make ppc-blob, needs a PowerPC gcc).
-PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c
+PPC_AM   := src/host/amiga/bc_ppc.c src/crypto/ppc/bc_ppc_place.c src/host/amiga/bc_zz9k.c
 PPC_SRC  := src/crypto/ppc/bc_ppc_main.c src/crypto/bc_sha512.c src/crypto/bc_aead.c src/crypto/bc_chacha20.c src/crypto/bc_poly1305.c $(addprefix third_party/ed25519/src/,fe.c ge.c sc.c sha512.c \
             keypair.c sign.c verify.c x25519_raw.c)
 ASM_AM   := src/crypto/m68k/chacha20_68k.s src/crypto/m68k/poly1305_68k.s src/crypto/m68k/montmul_68k.s \
             src/crypto/m68k/montsqr_68k.s src/crypto/m68k/fe25519_68k.s
 ED_SRC   := $(addprefix third_party/ed25519/src/,add_scalar.c fe.c ge.c key_exchange.c \
             keypair.c sc.c sha512.c sign.c verify.c x25519_raw.c)
-TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror test_title
+TESTS    := test_basics test_crypto test_hash test_srp test_codec test_ed25519 test_mirror test_title test_zzring test_zzcrypto
 
 PC_DIR   := build/pc
 AM_DIR   := build/amiga

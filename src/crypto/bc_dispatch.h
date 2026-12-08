@@ -35,6 +35,17 @@ typedef struct bc_modexp_hw {
                 const uint32_t *m, uint32_t m0inv, size_t nw);
 } bc_modexp_hw;
 
+/* A coprocessor that takes a whole modular exponentiation on plain
+ * big-endian numbers (a ZZ9000's ARM): out = base^ex mod modulus, base
+ * and out mod_len bytes, base < modulus. 0 when done, -1 when it could not (busy, or out of
+ * service): the 68k does that one then. */
+typedef struct bc_powmod_hw {
+    void *ctx;
+    const char *name;
+    int (*powmod)(void *ctx, uint8_t *out, const uint8_t *base, const uint8_t *ex, size_t ex_len,
+                  const uint8_t *modulus, size_t mod_len);
+} bc_powmod_hw;
+
 /* A coprocessor for whole ChaCha20-Poly1305 seals (a PowerPC under
  * WarpOS): data is encrypted in place, the tag written; 0 when done, -1
  * when it could not run (the 68k kernels then do it). */
@@ -67,6 +78,8 @@ typedef struct bc_kernels {
     bc_target chosen[6];
     /* NULL, or the coprocessor the host found faster than mont_mul. */
     const bc_modexp_hw *modexp_hw;
+    /* NULL, or a coprocessor for whole exponentiations; tried first. */
+    const bc_powmod_hw *powmod_hw;
     /* NULL, or the coprocessor for audio-sized seals, when faster. */
     const bc_aead_hw *aead_hw;
 } bc_kernels;

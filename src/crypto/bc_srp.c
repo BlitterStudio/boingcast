@@ -47,6 +47,35 @@ static void one_mont(const bc_kernels *k, uint32_t *out)
     to_mont(k, out, one);
 }
 
+/* out_m = base_m^e, both in Montgomery form, on a coprocessor that takes
+ * whole exponentiations of plain numbers; 0 when it did, -1 when there is
+ * none or it declined (the 68k then does this one). */
+static int pow_hw(bc_srp *s, uint32_t *out_m, const uint32_t *base_m, const uint8_t *e, size_t e_len)
+{
+    const bc_kernels *k = s->k;
+    uint8_t b[384], r[384], n[384];
+    uint32_t w[NW];
+    int rc;
+    if (!k->powmod_hw)
+        return -1;
+    from_mont(k, w, base_m);
+    if (bc_bn_cmp(w, bc_srp_N, NW) >= 0)    /* the card wants base < N */
+        bc_bn_sub(w, bc_srp_N, NW);
+    bc_bn_to_be(b, w, NW);
+    bc_bn_to_be(n, bc_srp_N, NW);
+    rc = k->powmod_hw->powmod(k->powmod_hw->ctx, r, b, e, e_len, n, 384);
+    if (rc == 0) {
+        bc_bn_from_be(w, NW, r, 384);
+        to_mont(k, out_m, w);
+        if (s->progress)
+            s->progress(s->pctx, e_len, e_len);
+    }
+    bc_wipe(b, sizeof b);
+    bc_wipe(r, sizeof r);
+    bc_wipe(w, sizeof w);
+    return rc ? -1 : 0;
+}
+
 /* out_m = g^e, g = 5, e of 32 or 64 bytes: the comb, or the plain window
  * exponentiation when a coprocessor does those. g_m: room for one number,
  * may be out_m. */
@@ -55,6 +84,11 @@ static void pow_g(bc_srp *s, uint32_t *out_m, const uint8_t *e, size_t e_len,
 {
     const bc_kernels *k = s->k;
     static const uint32_t five[NW] = { 5 };
+    if (k->powmod_hw) {
+        to_mont(k, g_m, five);
+        if (pow_hw(s, out_m, g_m, e, e_len) == 0)
+            return;
+    }
     if (!k->modexp_hw) {
         bc_bn_comb_mont(k, out_m, bc_srp_comb[0][0], e, e_len, bc_srp_N,
                         BC_SRP_M0INV, one, NW, s->progress, s->pctx);
@@ -150,8 +184,9 @@ int bc_srp_process(bc_srp *s, const char *password, const uint8_t *salt,
         bc_put_be32(e_be + 4 * (32 - i), e[i]);
 
     /* e[32] is 0 or 1: its upper three bytes are never anything else */
-    bc_bn_modexp_mont(k, t, bm, e_be + 3, sizeof e_be - 3, bc_srp_N, BC_SRP_M0INV, one,
-                      NW, s->table, s->progress, s->pctx);       /* S */
+    if (pow_hw(s, t, bm, e_be + 3, sizeof e_be - 3))
+        bc_bn_modexp_mont(k, t, bm, e_be + 3, sizeof e_be - 3, bc_srp_N, BC_SRP_M0INV, one,
+                          NW, s->table, s->progress, s->pctx);   /* S */
     from_mont(k, t, t);
     nat = bc_bn_to_be_natural(buf, t, NW);
     bc_sha512(buf, nat, s->K);

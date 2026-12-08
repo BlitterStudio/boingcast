@@ -97,6 +97,7 @@ lossless stream, as Apple devices do, and also AirPlay 1 and Google Cast.
 | system | AmigaOS 3.0 or newer, AHI 4 or newer |
 | CPU | 68020 or better. Recommended for AirPlay 2: 68040 at 40 MHz or faster, 68060 or PiStorm. Recommended for Google Cast and AirPlay 1: 68030 at 25 MHz or faster |
 | PowerPC | optional: a BlizzardPPC or CyberStorm PPC with WarpOS takes over the pairing and, where it pays off, the encryption |
+| ZZ9000 | optional: its ARM takes over X25519 and the SRP pairing (and the encryption where it pays off); a ZZ9000AX can play the mirror copy directly |
 | network | Ethernet or WiFi, about 180 KB/s. A plipbox is too slow |
 | TCP/IP | any bsdsocket stack. Finding receivers automatically needs multicast, for example Roadshow |
 | receivers | AirPlay 2: Apple TV (4th generation and later), HomePod, Mac (macOS AirPlay Receiver), AirPlay 2 speakers. AirPlay 1 receivers. Google Cast: Chromecast, Google TV, Android TV with Chromecast built in |
@@ -137,6 +138,27 @@ PowerPC calculation must give known results before it is used. It has
 run in WinUAE's emulation of a BlizzardPPC only; real cards have not been
 measured yet.
 `SetEnv BoingCast/NoPPC 1` switches it off.
+
+### ZZ9000
+
+With an MNT ZZ9000 and zz9k.library, BoingCast uses the card's crypto
+service: X25519 of every connection (zz9k.library 2.23 or newer) and the
+SRP exponentiations of the HomePod and Mac pairing (2.45 or newer, firmware
+with modular exponentiation). ChaCha20-Poly1305 of the stream goes to the
+card only when it is faster there than on the 68k, trip included. Ed25519
+stays on the 68k (the card has none). Each operation must give the same
+answer as the 68k first; a call that fails later sends that operation back
+to the 68k for the rest of the run. When a PowerPC card is there as well, the
+ZZ9000 only takes what the PowerPC left free.
+`SetEnv BoingCast/NoZZ9000 1` switches it off.
+
+With a ZZ9000AX, "ZZ9000AX, direct" in the sound card list plays the mirror
+copy through a direct ring on the card's audio fabric, beside whatever else
+plays there (`LOCALUNIT=ZZ9000AX`). It needs firmware that leases 44.1 kHz
+rings.
+
+Thanks to Dimitris Panokostas (midwan) for the idea. This support is new
+and has not run on a real ZZ9000 yet.
 
 ## Installation
 
@@ -191,7 +213,7 @@ All of these are also in the settings or the sound window; tooltypes give the de
 | `CX_PRIORITY` | `0` | commodity priority |
 | `BUTTON` | `YES` | `NO` hides the title-bar button |
 | `RECEIVER` | | receiver to connect to at start; `LAST` for the last one |
-| `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, or an AHI mode id in hex (`0x00020004`) |
+| `LOCALUNIT` | | output for mirror mode: `AMIGUS` for the AmiGUS directly, `ZZ9000AX` for a ZZ9000AX directly, or an AHI mode id in hex (`0x00020004`) |
 | `LOCALDELAY` | `SYNC` | `SYNC` plays in step with the receiver, `DIRECT` at once |
 | `LOCALOFFSET` | `0` | fine tuning of the local delay in ms, -500..1000 |
 | `LOCALWHEN` | `ALWAYS` | `STREAMING` plays mirror mode only while a receiver is connected |

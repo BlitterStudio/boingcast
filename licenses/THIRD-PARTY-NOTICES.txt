@@ -31,6 +31,16 @@ ed25519 (orlp/ed25519), in third_party/ed25519
   own SHA-512; x25519_raw.c/.h are additions of airplay2-sender-cpp
   (Apache-2.0), not upstream files. Altered files are marked as such.
 
+ZZ9000 SDK headers (BlitterStudio/zz9000-firmware: sdk/include/zz9k/abi.h,
+crypto.h, sdk/host/include/zz9k/host.h, sdk/amiga/fd/zz9k_lib.fd)
+  Copyright (C) 2024-2026 Dimitris Panokostas / BlitterStudio and contributors
+  License: MIT          ·   https://github.com/BlitterStudio/zz9000-firmware
+  Structure layouts, constants and library offsets used in
+  src/host/amiga/bc_zz9k.c and src/audio/bc_zzring.c to call zz9k.library and
+  to drive an audio-fabric direct ring. zz9k.library itself (GPL, with an
+  exception for programs that call it through these headers) is not shipped;
+  it is opened at run time when present.
+
 --- REFERENCES (no code copied) ---
 
 poly1305-donna (Andrew Moon), public domain: the radix-2^26 limb layout of
@@ -48,7 +58,9 @@ LICENSE TEXTS
 MIT License
 --------------------------------------------------------------------------------
 Applies to: pyatv (Copyright (c) 2020 Pierre Ståhl and contributors),
-pair_ap (Copyright (c) Espen Jürgensen and contributors).
+pair_ap (Copyright (c) Espen Jürgensen and contributors), the ZZ9000 SDK
+headers (Copyright (C) 2024-2026 Dimitris Panokostas / BlitterStudio and
+contributors).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in

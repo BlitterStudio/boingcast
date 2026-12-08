@@ -55,6 +55,9 @@ What it does
 - PowerPC: on a BlizzardPPC or CyberStorm PPC with WarpOS, the pairing
   calculations (and, where it is faster, the stream encryption) run on the
   PowerPC. Each PowerPC calculation must give known results first.
+- ZZ9000: X25519 and the SRP pairing on the card's ARM (zz9k.library),
+  checked against the 68k first; a ZZ9000AX can play the mirror copy
+  directly. Idea: Dimitris Panokostas (midwan).
 - WAV files: drop one on the AppIcon, use Playback > Play file..., or
   ARexx PLAY.
 - 15 languages: English, Deutsch, Polski, Francais, Espanol, Italiano,
