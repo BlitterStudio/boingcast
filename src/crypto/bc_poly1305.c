@@ -115,7 +115,6 @@ void bc_poly1305_pad16(bc_poly1305 *p)
 void bc_poly1305_final(bc_poly1305 *p, uint8_t tag[16])
 {
     uint32_t h0, h1, h2, h3, h4, c, g0, g1, g2, g3, g4, mask;
-    uint64_t f;
 
     if (p->used) {
         size_t i = p->used;
@@ -149,10 +148,12 @@ void bc_poly1305_final(bc_poly1305 *p, uint8_t tag[16])
     h2 = (h2 >> 12) | (h3 << 14);
     h3 = (h3 >> 18) | (h4 << 8);
 
-    f = (uint64_t)h0 + p->pad[0];              h0 = (uint32_t)f;
-    f = (uint64_t)h1 + p->pad[1] + (f >> 32);  h1 = (uint32_t)f;
-    f = (uint64_t)h2 + p->pad[2] + (f >> 32);  h2 = (uint32_t)f;
-    f = (uint64_t)h3 + p->pad[3] + (f >> 32);  h3 = (uint32_t)f;
+    /* + pad mod 2^128, the carry by comparison: no 64-bit type in the part
+     * every kernel shares */
+    h0 += p->pad[0]; c = h0 < p->pad[0];
+    h1 += c; c = h1 < c; h1 += p->pad[1]; c |= h1 < p->pad[1];
+    h2 += c; c = h2 < c; h2 += p->pad[2]; c |= h2 < p->pad[2];
+    h3 += c; h3 += p->pad[3];
 
     bc_put_le32(tag, h0); bc_put_le32(tag + 4, h1);
     bc_put_le32(tag + 8, h2); bc_put_le32(tag + 12, h3);

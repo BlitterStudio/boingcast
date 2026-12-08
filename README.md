@@ -285,7 +285,9 @@ WAV stream, paced to the Amiga's clock, together with the cover picture.
 `make test-pc` builds and runs the tests on a PC with any C99 compiler.
 `make amiga` builds BoingCast, boingcast.audio, BOINGCAST, BoingCastBench
 and the Amiga tests with vbcc. It needs the NDK 3.2 (R4) and the AHI 4.18
-developer files (`make amiga NDK=... AHIDEV=...`).
+developer files (`make amiga NDK=... AHIDEV=...`). `make test-vamos` then runs
+the Amiga test programs on the PC in vamos (amitools), a 68020 without an
+Amiga around it.
 
 The release is built with exactly this toolchain, all built from source:
 
@@ -297,7 +299,8 @@ The release is built with exactly this toolchain, all built from source:
 
 `make toolchain` prints yours. Other vbcc versions are known to compile
 parts of the crypto wrongly at higher optimisation levels, which is why the
-vendored Ed25519 code is built with `-O0`. BoingCast checks every crypto
+vendored Ed25519 code and the Poly1305 wrapper (vbcc 0.9h, reported by
+midwan) are built with `-O0`. BoingCast checks every crypto
 part against known answers at start and stops with "crypto self-test
 failed: <part>" instead of producing wrong keys; please mention that line
 and `make toolchain`'s output in a bug report.

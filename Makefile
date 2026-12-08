@@ -69,6 +69,14 @@ EDFLAGS_AM := -c99 -O0 -cpu=68020 -DED25519_NO_SEED -warn=-1 -dontwarn=166 -dont
 $(AM_DIR)/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(VC) $(EDFLAGS_AM) -c -o $@ $<
+# The same story for the Poly1305 wrapper: the released vbcc 0.9h gets it
+# wrong at -O1 and -O2 (every tag fails the self-test; seen on a 68060,
+# right at -O0). The block kernels that do the work are assembler or
+# bc_narrow.c, so nothing is lost.
+CORE_AM  := $(filter-out src/crypto/bc_poly1305.c,$(CORE_SRC)) $(AM_DIR)/o0/bc_poly1305.o
+$(AM_DIR)/o0/%.o: src/crypto/%.c $(wildcard src/crypto/*.h)
+	@mkdir -p $(dir $@)
+	$(VC) $(subst -O2,-O0,$(AFLAGS)) -c -o $@ $<
 
 .PHONY: all pc amiga test-pc clean version toolchain
 all: pc
@@ -119,32 +127,41 @@ $(AM_DIR)/BOINGCAST: tools/make_audiomode.py
 	@mkdir -p $(AM_DIR)
 	python3 -I tools/make_audiomode.py $(AHIDEV)/include/C/devices/ahi.h $@
 
-$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ED_OBJ_APP) $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCastBench: bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_AM) $(ED_OBJ_APP) $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_APP) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -o $@ bench/main_bench.c bench/bc_bench.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(CORE_AM) $(ASM_AM) $(ED_OBJ_APP) -lamiga
 
 
 # The main act, the CLI for AmigaOS: needs the NDK 3.2 includes (with the
 # Roadshow SDK), kept outside the repository (NDK=...).
-$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ED_OBJ_APP) src/bc_version.h $(wildcard src/*/*.h)
+$(AM_DIR)/BoingCast: src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/cx/bc_strings.h src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_AM) $(ED_OBJ_APP) src/bc_version.h $(wildcard src/*/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_SRC) $(ASM_AM) $(ED_OBJ_APP) -lamiga
+	$(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -o $@ src/app/main_amiga.c src/cx/bc_cx.c src/cx/bc_gui.c src/cx/bc_glyph.c src/cx/bc_mirror.c src/cx/bc_offload.c src/cx/bc_hippo.c src/host/amiga/bc_host_amiga.c $(PPC_AM) $(APP_SRC) $(CORE_AM) $(ASM_AM) $(ED_OBJ_APP) -lamiga
 
 $(PC_DIR)/%: tests/%.c $(CORE_SRC) $(ED_OBJ_PC) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(PC_DIR)
 	$(CC) $(PCFLAGS) -o $@ $< $(CORE_SRC) $(ED_OBJ_PC)
 
-$(AM_DIR)/%: tests/%.c $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM) $(wildcard src/*/*.h) $(wildcard tests/*.h)
+$(AM_DIR)/%: tests/%.c $(CORE_AM) $(ASM_AM) $(ED_OBJ_AM) $(wildcard src/*/*.h) $(wildcard tests/*.h)
 	@mkdir -p $(AM_DIR)
-	$(VC) $(AFLAGS) -o $@ $< $(CORE_SRC) $(ASM_AM) $(ED_OBJ_AM)
+	$(VC) $(AFLAGS) -o $@ $< $(CORE_AM) $(ASM_AM) $(ED_OBJ_AM)
 
 test-pc: pc
 	@set -e; for t in $(TESTS); do ./$(PC_DIR)/$$t > $(PC_DIR)/$$t.tap || \
 	  { cat $(PC_DIR)/$$t.tap; exit 1; }; tail -1 $(PC_DIR)/$$t.tap; done
 
+# The Amiga test programs on the PC, in vamos (amitools): the vbcc output
+# itself is put to the test, without an Amiga. The CPU is a 68020 there,
+# so the kernels a 68060 needs run only where a test forces them.
+VAMOS ?= vamos
+.PHONY: test-vamos
+test-vamos: $(addprefix $(AM_DIR)/,$(TESTS))
+	@set -e; for t in $(TESTS); do $(VAMOS) -C 68020 -m 8192 -s 256 $(AM_DIR)/$$t > $(AM_DIR)/$$t.tap || \
+	  { cat $(AM_DIR)/$$t.tap; exit 1; }; tail -1 $(AM_DIR)/$$t.tap; done
+
 # build/ may also hold screenshots and logs: only what make made goes
 clean:
-	rm -rf $(PC_DIR) $(AM_DIR)/tp $(AM_DIR)/catalogs
+	rm -rf $(PC_DIR) $(AM_DIR)/tp $(AM_DIR)/o0 $(AM_DIR)/catalogs
 	rm -f $(AM_DIR)/BoingCast* $(AM_DIR)/BOINGCAST $(AM_DIR)/boingcast.audio $(AM_DIR)/test_*
 
 # Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp)
