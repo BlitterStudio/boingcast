@@ -131,8 +131,10 @@ static LONG zz_CryptoModPow(__reg("a6") struct Library *b, __reg("a0") const ZZ9
 #define B_DATAMAX 1520
 #define B_OUT   3136        /* ... and sealed out, tag behind it: not in place */
 #define B_FULL  4672
-/* A Zorro II card has 16 KiB of shared memory for all its clients, and the
- * stream's seal loses its race there anyway: only the pairing part then. */
+/* A Zorro II card has 16 KiB of shared memory for all its clients (80 KiB
+ * with 8 MB mapped), and the stream's seal loses its race there anyway:
+ * only the pairing part then. */
+static struct ConfigDev *find_board(void);
 #define SMALL_HEAP 65536UL
 
 static struct Library *cbase;          /* the library, for the crypto */
@@ -353,7 +355,11 @@ bc_bool bc_zz9k_attach(bc_kernels *k, uint64_t (*now_us)(void *), void *ctx)
     memset(&sb, 0, sizeof sb);
     sb.handle = ZZ9K_INVALID_HANDLE;
     timed_out = BC_FALSE;
-    sb_size = caps.host_window_heap_size && caps.host_window_heap_size < SMALL_HEAP ? B_PAIR : B_FULL;
+    {   /* by the bus: what a Zorro III card reports as its window is not written down */
+        struct ConfigDev *cd = find_board();
+        bc_bool z2 = cd && cd->cd_Rom.er_Product == ZZ9K_PRODUCT_Z2;
+        sb_size = z2 && caps.host_window_heap_size < SMALL_HEAP ? B_PAIR : B_FULL;
+    }
     st = zz_AllocShared(cbase, sb_size, 16, rev >= REV_ALLOC ? ZZ9K_ALLOC_HOST_WINDOW : 0, &sb);
     if (st != 0 || !sb.data || sb.length < sb_size) {
         strcpy(cnote, "ZZ9000: no shared buffer for the crypto");
@@ -452,8 +458,10 @@ static int call(void *ctx, unsigned op, const uint8_t payload[BC_ZZ_PAYLOAD], ui
     st = zz_Call(b, &req, &reply, op == BC_ZZ_OP_RING_RELEASE ? 50UL : ZZ9K_DEFAULT_TIMEOUT_TICKS);
     /* the grant is judged by its content (bc_zzring_grant), not by the
      * reply's header words */
-    if (st == 0 && op == BC_ZZ_OP_RING_ACQUIRE)
+    if (st == 0 && op == BC_ZZ_OP_RING_ACQUIRE) {
         memcpy(result, reply.payload, BC_ZZ_PAYLOAD);
+        if (reply.payload_len < BC_ZZ_PAYLOAD) return BC_ZZ_S_BADREPLY;    /* not a whole grant */
+    }
     return (int)st;
 }
 
@@ -469,14 +477,17 @@ int bc_zzax_open(bc_zzax *a, char *err, size_t errcap)
     const char *why = "ZZ9000AX not available";
     int rc = BC_ZZ_LEASE_NONE;
 
-    memset(a, 0, sizeof *a);
-    a->base = OpenLibrary((STRPTR)"zz9k.library", 2);
-    if (!a->base) { why = "no zz9k.library"; goto fail; }
-    if (!fabric_ok(a->base)) { why = "ZZ9000AX firmware too old"; goto fail; }
-    cd = find_board();
-    if (!cd) { why = "no ZZ9000 board"; goto fail; }
-    a->board = (volatile UBYTE *)cd->cd_BoardAddr;
-    rc = bc_zzring_lease(&a->g, call, a->base, (uint32_t)cd->cd_BoardSize, 44100, &why);
+    if (!a->base) {                         /* the first time; a retry finds it all there */
+        memset(a, 0, sizeof *a);
+        a->base = OpenLibrary((STRPTR)"zz9k.library", 2);
+        if (!a->base) { why = "no zz9k.library"; goto fail; }
+        if (!fabric_ok(a->base)) { why = "ZZ9000AX firmware too old"; goto fail; }
+        cd = find_board();
+        if (!cd) { why = "no ZZ9000 board"; goto fail; }
+        a->board = (volatile UBYTE *)cd->cd_BoardAddr;
+        a->board_size = (uint32_t)cd->cd_BoardSize;
+    }
+    rc = bc_zzring_lease(&a->g, call, a->base, a->board_size, 44100, &why);
     if (rc == BC_ZZ_LEASE_OK) {
         a->leased = BC_TRUE;
         bc_zzring_init(&a->r, a->board, &a->g, sync, NULL);
@@ -487,16 +498,21 @@ fail:
         strncpy(err, why, errcap - 1);
         err[errcap - 1] = 0;
     }
-    bc_zzax_close(a);
+    if (rc != BC_ZZ_LEASE_BUSY) bc_zzax_close(a);
     return rc;
 }
 
-void bc_zzax_close(bc_zzax *a)
+void bc_zzax_drop(bc_zzax *a)
 {
     if (a->leased) {
         bc_zzring_release(&a->g, call, a->base);    /* harmless if the lease is gone already */
         a->leased = BC_FALSE;
     }
+}
+
+void bc_zzax_close(bc_zzax *a)
+{
+    bc_zzax_drop(a);
     if (a->base) {
         CloseLibrary(a->base);
         a->base = NULL;

@@ -301,6 +301,12 @@ The release is built with exactly this toolchain, all built from source:
 | vasm | `vasm 2.0d`, M68k backend 2.8, motorola syntax 3.19d |
 | vlink | `vlink V0.18a` |
 
+`make vbcc-check` reads the assembler vbcc wrote for every source and looks
+for one known optimiser fault (an array index that loses its scale); it is
+part of `make release`. `tests/amiga/ahi_stress.c` is a small AHI program
+that changes frequency, volume and sound as fast as it can, to try an AHI
+driver on an Amiga or in an emulator.
+
 `make toolchain` prints yours. Other vbcc versions are known to compile
 parts of the crypto wrongly at higher optimisation levels, which is why the
 vendored Ed25519 code and the Poly1305 wrapper (vbcc 0.9h, reported by

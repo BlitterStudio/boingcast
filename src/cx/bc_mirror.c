@@ -546,8 +546,23 @@ static void zz_task(void)
     while (!m->zz_quit) {
         ULONG got;
         if (!leased && !retry) {
-            int rc = bc_zzax_open(&m->zx, m->zz_why, sizeof m->zz_why);
+            int rc;
+            /* a Break still pending would make the library give up its
+             * wait for the card: the request, or later the release */
+            SetSignal(0L, SIGBREAKF_CTRL_C);
+            rc = bc_zzax_open(&m->zx, m->zz_why, sizeof m->zz_why);
             if (rc == BC_ZZ_LEASE_OK) {
+                /* the card starts empty: silence up to the mark it is kept
+                 * at, and the core set to what it should hold at that
+                 * moment, so the first sound comes out in step */
+                uint32_t k;
+                memset(m->zztmp, 0, ZZ_PERIOD * 4);
+                for (k = 0; k < ZZ_AHEAD / (ZZ_PERIOD * 4) && bc_zzring_room(&m->zx.r) >= ZZ_PERIOD; k++)
+                    bc_zzring_write(&m->zx.r, m->zztmp, ZZ_PERIOD);
+                bc_zzring_publish(&m->zx.r);
+                Forbid();
+                bc_mirror_core_resync(&m->c);
+                Permit();
                 leased = BC_TRUE;
                 m->zz_wait = BC_FALSE;
             } else if (rc == BC_ZZ_LEASE_BUSY) {
@@ -564,7 +579,7 @@ static void zz_task(void)
             int rc = bc_zzring_poll(&m->zx.r, &queued);
             if (rc < 0) {                   /* taken back: hand in what is left of it, ask again */
                 SetSignal(0L, SIGBREAKF_CTRL_C);
-                bc_zzax_close(&m->zx);
+                bc_zzax_drop(&m->zx);
                 leased = BC_FALSE;
                 strcpy(m->zz_why, "ZZ9000AX lease lost");
                 m->zz_wait = BC_TRUE;
@@ -573,16 +588,21 @@ static void zz_task(void)
                 /* whole periods only, as the card takes them */
                 while (rc == 0 && queued + ZZ_PERIOD * 4 <= ZZ_AHEAD &&
                        bc_zzring_room(&m->zx.r) >= ZZ_PERIOD) {
+                    Forbid();               /* the main task may be changing the offset */
                     bc_mirror_core_take(&m->c, m->zztmp, ZZ_PERIOD);
+                    Permit();
                     bc_zzring_write(&m->zx.r, m->zztmp, ZZ_PERIOD);
                     queued += ZZ_PERIOD * 4;
                 }
                 bc_zzring_publish(&m->zx.r);    /* the heartbeat, also when full */
             }
         } else {
-            /* nowhere to play: the sound passes at its own pace (441 frames
-             * a tick), so the next lease starts in step */
-            bc_mirror_core_take(&m->c, m->zztmp, ZZ_PERIOD / 2);
+            /* nowhere to play: only the newest sound is kept, as much as
+             * the core holds while playing, so the next lease starts in
+             * step */
+            Forbid();
+            bc_mirror_core_resync(&m->c);
+            Permit();
             if (retry) retry--;
         }
         tr->tr_node.io_Command = TR_ADDREQUEST;
@@ -601,7 +621,7 @@ static void zz_task(void)
     /* a Break still pending would make the library give up its wait for
      * the card, and the release with it */
     SetSignal(0L, SIGBREAKF_CTRL_C);
-    if (leased) bc_zzax_close(&m->zx);
+    bc_zzax_close(&m->zx);
     CloseDevice((struct IORequest *)tr);
     DeleteIORequest((struct IORequest *)tr);
     DeleteMsgPort(tp);

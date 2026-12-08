@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "bc_cast.h"
+#include "../crypto/bc_md5.h"
 #include "bc_sender.h"
 #include "bc_cast_art.h"
 #include "bc_title.h"
@@ -615,15 +616,9 @@ void bc_cast_on_tcp_data(bc_cast *c, bc_tcp ch, const uint8_t *d, size_t n)
             c->http_port = c->io->tcp_listen(c->io->ctx);
             if (!c->http_port) { fail(c, BC_ERR_CONNECT, "cannot open a port for the stream"); return; }
             {   /* a fresh token for the stream URLs of this session */
-                static const char hx[] = "0123456789abcdef";
                 uint8_t r[8];
-                int i;
                 c->env->random(c->env->ctx, r, sizeof r);
-                for (i = 0; i < 8; i++) {
-                    c->token[2 * i] = hx[r[i] >> 4];
-                    c->token[2 * i + 1] = hx[r[i] & 15];
-                }
-                c->token[16] = 0;
+                bc_hex(c->token, r, sizeof r);
                 bc_wipe(r, sizeof r);
             }
             send_msg(c, NS_CONN, "receiver-0", "{\"type\":\"CONNECT\"}");

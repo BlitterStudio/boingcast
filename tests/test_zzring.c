@@ -384,6 +384,11 @@ static void lease_tests(void)
         static const step sc[] = { { BC_ZZ_S_TIMEOUT, 0, 0 } };
         BC_CHECK(lease(sc, 1, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 1 && !strcmp(why, "ZZ9000AX does not answer"));
     }
+    {   /* a status nobody expects (a cancelled wait, an I/O error): the
+         * request may have been granted, so no second one goes out */
+        static const step sc[] = { { 8, 0, 0 }, { 0, BC_ZZ_CONTRACT_RATE_BE, 5 } };
+        BC_CHECK(lease(sc, 2, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 1 && !strcmp(why, "ZZ9000AX: card error"));
+    }
     {   /* firmware without rate conversion */
         BC_CHECK(lease(NULL, 0, &g, &why) == BC_ZZ_LEASE_NONE && acquires == 2 && !strcmp(why, "ZZ9000AX firmware too old"));
     }

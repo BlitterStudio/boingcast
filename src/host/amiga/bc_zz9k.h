@@ -27,6 +27,7 @@ bc_bool bc_zzax_present(void);
 typedef struct bc_zzax {
     struct Library *base;
     volatile UBYTE *board;
+    uint32_t board_size;
     bc_zzgrant g;
     bc_zzring r;
     bc_bool leased;
@@ -35,10 +36,14 @@ typedef struct bc_zzax {
 /* Lease a ring (big-endian samples, else little-endian with a swap; slot
  * 1, else 2). BC_ZZ_LEASE_OK, or with err set BC_ZZ_LEASE_BUSY ("ZZ9000AX
  * in use": ask again in a second) or BC_ZZ_LEASE_NONE ("ZZ9000AX firmware
- * too old", ...). Everything is closed again unless it returns OK. Call
- * from the task that will write. */
+ * too old", ...). a must be all zero the first time. After BUSY the
+ * library stays open for the next try; after NONE everything is closed.
+ * Call from the task that will write. */
 int bc_zzax_open(bc_zzax *a, char *err, size_t errcap);
-/* Give the lease back (always, also after it was lost) and close. */
+/* Give the lease back (always, also after it was lost); the library stays
+ * open for the next bc_zzax_open. */
+void bc_zzax_drop(bc_zzax *a);
+/* Give the lease back and close. */
 void bc_zzax_close(bc_zzax *a);
 
 #endif

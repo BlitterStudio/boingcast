@@ -62,17 +62,19 @@ static uint64_t clock_of(uint64_t (*now_us)(void *), void *c) { return now_us ? 
 
 /* X25519 with a peer that is not the base point, then the base point
  * itself (a public key). The card's status, or WRONG; base_ok says whether
- * the public key matched too. */
-static int exam_x25519(bc_zz *z, bc_bool *base_ok)
+ * the public key matched too, base_st what the card said to that. */
+static int exam_x25519(bc_zz *z, bc_bool *base_ok, int *base_st)
 {
     uint8_t got[32];
     int st = kx(z, got, bc_zz_kat_priv, bc_zz_kat_peer);
     *base_ok = BC_FALSE;
+    *base_st = BC_ZZS_OK;
     if (st != BC_ZZS_OK)
         return st;
     if (memcmp(got, bc_zz_kat_shared, 32))
         return WRONG;
-    *base_ok = kx(z, got, bc_zz_kat_priv, base9) == BC_ZZS_OK && !memcmp(got, bc_zz_kat_pub, 32);
+    *base_st = kx(z, got, bc_zz_kat_priv, base9);
+    *base_ok = *base_st == BC_ZZS_OK && !memcmp(got, bc_zz_kat_pub, 32);
     return BC_ZZS_OK;
 }
 
@@ -80,7 +82,7 @@ static int exam_x25519(bc_zz *z, bc_bool *base_ok)
 static int exam_modpow(bc_zz *z)
 {
     static uint8_t b[384], n[384], got[384];
-    uint8_t e[24];
+    uint8_t e[BC_ZZ_KAT_EXP];               /* an odd length, as SRP's exponents have */
     int st;
     fill(b, 384, 7);
     b[0] &= 0x7F;                           /* below N (whose top byte is 0xFF) */
@@ -93,13 +95,15 @@ static int exam_modpow(bc_zz *z)
 }
 
 /* Eight audio-sized seals each way: the same bytes, and the times. The
- * first refusal ends it. */
+ * lengths differ by a byte each, as the stream's packets do (every
+ * remainder of four takes another path over the bus). The first refusal
+ * ends it. */
 static int exam_aead(bc_zz *z, const bc_kernels *k, uint64_t (*now_us)(void *), void *c,
                      uint64_t *t68, uint64_t *tzz)
 {
     enum { LEN = 1408, ROUNDS = 8 };
     static uint8_t buf[2][LEN + 16];
-    uint8_t key[32], aad[8];
+    uint8_t key[32], aad[8], sum[2][16];
     bc_kernels kk = *k;
     bc_aead_packet p;
     uint64_t t0;
@@ -110,21 +114,24 @@ static int exam_aead(bc_zz *z, const bc_kernels *k, uint64_t (*now_us)(void *), 
     for (r = 1; r >= 0 && st == BC_ZZS_OK; r--) {      /* the card first: no 68k time for a dead one */
         uint8_t *d = buf[r];
         fill(d, LEN, 11);
+        memset(sum[r], 0, sizeof sum[r]);
         t0 = clock_of(now_us, c);
         for (i = 0; i < ROUNDS && st == BC_ZZS_OK; i++) {
+            size_t len = LEN - (size_t)i, j;
             memset(&p, 0, sizeof p);
-            p.data = d; p.len = LEN; p.aad = aad; p.aad_len = sizeof aad; p.tag = d + LEN;
+            p.data = d; p.len = len; p.aad = aad; p.aad_len = sizeof aad; p.tag = d + len;
             bc_nonce_counter(p.nonce, 0, (uint32_t)i);
             if (r == 0)
                 bc_aead_seal_batch(&kk, key, &p, 1);
             else
-                st = z->ops.seal(z->ops.ctx, key, p.nonce, aad, sizeof aad, d, LEN, d + LEN);
+                st = z->ops.seal(z->ops.ctx, key, p.nonce, aad, sizeof aad, d, len, d + len);
+            for (j = 0; j < 16; j++) sum[r][j] ^= d[len + j];   /* every round's tag counts */
         }
         t0 = clock_of(now_us, c) - t0;
         if (r) *tzz = t0; else *t68 = t0;
     }
     bc_wipe(key, sizeof key);
-    if (st == BC_ZZS_OK && memcmp(buf[0], buf[1], LEN + 16))
+    if (st == BC_ZZS_OK && (memcmp(buf[0], buf[1], LEN + 16) || memcmp(sum[0], sum[1], 16)))
         st = WRONG;
     return st;
 }
@@ -218,7 +225,7 @@ int bc_zz_attach(bc_zz *z, bc_kernels *k, const bc_zz_ops *ops,
     uint64_t t0, a68 = 0, azz = 0;
     bc_bool base_ok = BC_FALSE, dead = BC_FALSE;
     char t[72];
-    int st;
+    int st, base_st = BC_ZZS_OK;
     memset(z, 0, sizeof *z);
     z->ops = *ops;
     z->curve.ctx = z->pow.ctx = z->aead.ctx = z;
@@ -232,7 +239,7 @@ int bc_zz_attach(bc_zz *z, bc_kernels *k, const bc_zz_ops *ops,
      * question would cost its full timeout */
     if (ops->x25519 && !bc_hash_curve_hw()) {
         t0 = clock_of(now_us, clk_ctx);
-        st = exam_x25519(z, &base_ok);
+        st = exam_x25519(z, &base_ok, &base_st);
         if (st == BC_ZZS_OK) {
             z->kx_on = BC_TRUE;
             z->base_on = base_ok;
@@ -240,6 +247,7 @@ int bc_zz_attach(bc_zz *z, bc_kernels *k, const bc_zz_ops *ops,
             z->curve_set = BC_TRUE;
             sprintf(t, " X25519 %lu us%s;", us(clock_of(now_us, clk_ctx) - t0),
                     base_ok ? "" : " (public keys on the 68k)");
+            dead = base_st == BC_ZZS_TIMEOUT;
         } else {
             sprintf(t, " X25519 %s, not used;", verdict(st));
             dead = st == BC_ZZS_TIMEOUT;

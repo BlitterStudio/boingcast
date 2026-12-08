@@ -105,6 +105,9 @@ static void ghash_block(const bc_aesgcm *g, uint32_t y[4], const uint8_t b[16])
         }
     }
     for (i = 0; i < 4; i++) y[i] = z[i];
+    bc_wipe(v, sizeof v);
+    bc_wipe(z, sizeof z);
+    bc_wipe(x, sizeof x);
 }
 
 static void ghash(const bc_aesgcm *g, uint32_t y[4], const uint8_t *d, size_t n)
@@ -166,6 +169,7 @@ static void tag_of(const bc_aesgcm *g, const uint8_t nonce[12], const uint8_t *a
         tag[4 * i + 3] = (uint8_t)y[i] ^ mask[4 * i + 3];
     }
     bc_wipe(mask, sizeof mask);
+    bc_wipe(y, sizeof y);
 }
 
 void bc_aesgcm_seal(const bc_aesgcm *g, const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,

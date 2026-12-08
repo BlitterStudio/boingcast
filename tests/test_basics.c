@@ -7,6 +7,7 @@
 #include "../src/audio/bc_tone.h"
 #include "../src/audio/bc_alac.h"
 #include "../src/net/bc_mdns.h"
+#include "../src/crypto/bc_md5.h"
 #include "../src/cx/bc_glyph.c"     /* platform-free; built here for the test */
 
 /* Independent reference: the sender's bit-by-bit encoder, transcribed. Slow
@@ -462,8 +463,28 @@ static void test_mdns_latin1(void)
     BC_CHECK(n == 1 && !strcmp(r[0].name, "K\xC3\xBC" "che"));
 }
 
+/* hex digits into an array inside a struct, with something on either side:
+ * the shape a compiler once got wrong (see bc_hex) */
+static void test_hex(void)
+{
+    struct { uint32_t before; char text[17]; uint8_t after[3]; } s;
+    static const uint8_t in[8] = { 0xd4, 0x36, 0x98, 0xfa, 0x5c, 0xbe, 0x20, 0x82 };
+    char md[33];
+    memset(&s, 0x55, sizeof s);
+    bc_hex(s.text, in, sizeof in);
+    BC_CHECK(!strcmp(s.text, "d43698fa5cbe2082"));
+    BC_CHECK(s.before == 0x55555555UL && s.after[0] == 0x55);
+    bc_hex(s.text, in, 0);
+    BC_CHECK(s.text[0] == 0 && s.text[1] == '4');
+    bc_md5_hex("", md);
+    BC_CHECK(!strcmp(md, "d41d8cd98f00b204e9800998ecf8427e"));
+    bc_md5_hex("abc", md);
+    BC_CHECK(!strcmp(md, "900150983cd24fb0d6963f7d28e17f72"));
+}
+
 int main(void)
 {
+    test_hex();
     test_mdns_twins();
     test_mdns_limit();
     test_mdns_same_name();

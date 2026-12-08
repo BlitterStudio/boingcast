@@ -54,6 +54,18 @@ void bc_mirror_core_set_offset(bc_mirror_core *c, int offset_ms)
         c->jump += (long)c->target - (long)old;
 }
 
+void bc_mirror_core_resync(bc_mirror_core *c)
+{
+    uint32_t have = bc_ring_fill(&c->ring);
+    c->jump = 0;
+    if (have >= c->target) {
+        bc_ring_skip(&c->ring, have - c->target);
+        c->started = BC_TRUE;
+    } else {
+        c->started = BC_FALSE;
+    }
+}
+
 /* This is where the magic happens, once per block: wait for the target
  * fill, carry out a pending jump, then read the block with at most one
  * frame of drift correction, and pad with silence if the ring ran dry. */

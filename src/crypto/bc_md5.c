@@ -72,13 +72,22 @@ void bc_md5(const uint8_t *m, size_t len, uint8_t out[16])
 /* MD5 of a C string as lowercase hex, the form RFC 2617 digests want */
 void bc_md5_hex(const char *text, char out[33])
 {
-    static const char hx[] = "0123456789abcdef";
     uint8_t d[16];
-    int i;
     bc_md5((const uint8_t *)text, strlen(text), d);
-    for (i = 0; i < 16; i++) {
-        out[2 * i] = hx[d[i] >> 4];
-        out[2 * i + 1] = hx[d[i] & 15];
+    bc_hex(out, d, 16);
+}
+
+/* One pointer walking the output, on purpose: vbcc (0.9i pre, -O1 and -O2)
+ * turned out[2 * i + 1] into out[i + 1] where out was an array inside a
+ * struct, so the session token of 1.1.0's Cast stream came out half
+ * written. tools/vbcc_check.py looks for that pattern in every build. */
+void bc_hex(char *out, const uint8_t *in, size_t n)
+{
+    static const char hx[] = "0123456789abcdef";
+    while (n--) {
+        *out++ = hx[*in >> 4];
+        *out++ = hx[*in & 15];
+        in++;
     }
-    out[32] = 0;
+    *out = 0;
 }

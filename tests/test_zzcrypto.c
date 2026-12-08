@@ -122,7 +122,7 @@ int main(void)
     srp_run(&plain, A0, M0);
 
     {   /* the known answers themselves, against the 68k's code */
-        uint8_t got[32], c1[32], e[24];
+        uint8_t got[32], c1[32], e[BC_ZZ_KAT_EXP];
         static uint8_t b[384], n[384], pw[384];
         memcpy(c1, bc_zz_kat_priv, 32);
         BC_CHECK(bc_x25519_shared(got, c1, bc_zz_kat_peer) == 0 && !memcmp(got, bc_zz_kat_shared, 32));
@@ -131,7 +131,7 @@ int main(void)
         BC_CHECK(!memcmp(got, bc_zz_kat_pub, 32));
         for (i = 0; i < 384; i++) b[i] = (uint8_t)(7 + i * 37 + (i >> 3));
         b[0] &= 0x7F;
-        for (i = 0; i < 24; i++) e[i] = (uint8_t)(55 + i * 37 + (i >> 3));
+        for (i = 0; i < BC_ZZ_KAT_EXP; i++) e[i] = (uint8_t)(55 + i * 37 + (i >> 3));
         bc_bn_to_be(n, bc_srp_N, BC_SRP_NW);
         BC_CHECK(card_modpow(NULL, pw, b, e, sizeof e, n, 384) == BC_ZZS_OK && !memcmp(pw, bc_zz_kat_pow, 384));
         calls_pow = 0;

@@ -173,8 +173,8 @@ static int derive(bc_tls *t)
         memcpy(t->civ, kb + 64, 12);
         memcpy(t->siv, kb + 76, 12);
     }
-    memset(shared, 0, sizeof shared);
-    memset(kb, 0, sizeof kb);
+    bc_wipe(shared, sizeof shared);
+    bc_wipe(kb, sizeof kb);
     return 0;
 }
 

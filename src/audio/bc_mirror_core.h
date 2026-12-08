@@ -32,6 +32,11 @@ void bc_mirror_core_init(bc_mirror_core *c, uint32_t *storage, uint32_t capacity
 /* New fine tuning; while playing it is heard at once (silence or a skip),
  * no waiting for the drift correction to crawl there. */
 void bc_mirror_core_set_offset(bc_mirror_core *c, int offset_ms);
+/* The output starts anew or stands still (its own buffer empty or not
+ * taking): keep the newest sound, exactly the target's worth, so the next
+ * take is in step. With less than the target in the ring it starts over
+ * (silence until the target is reached). Call from where the takes come. */
+void bc_mirror_core_resync(bc_mirror_core *c);
 /* n frames for the output (always n: silence where there is nothing). The
  * beat waits for no one, so this never comes back short. */
 void bc_mirror_core_take(bc_mirror_core *c, uint32_t *dst, uint32_t n);

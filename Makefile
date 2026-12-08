@@ -159,9 +159,23 @@ test-vamos: $(addprefix $(AM_DIR)/,$(TESTS))
 	@set -e; for t in $(TESTS); do $(VAMOS) -C 68020 -m 8192 -s 256 $(AM_DIR)/$$t > $(AM_DIR)/$$t.tap || \
 	  { cat $(AM_DIR)/$$t.tap; exit 1; }; tail -1 $(AM_DIR)/$$t.tap; done
 
+# What vbcc made of every source that is built with its optimiser: the
+# assembler it writes, searched for an index that lost its scale
+# (tools/vbcc_check.py tells the story). Part of every release.
+VBCC_CHECK_SRC := $(CORE_SRC) $(APP_SRC) $(PPC_AM) src/app/main_amiga.c src/host/amiga/bc_host_amiga.c \
+                  $(wildcard src/cx/*.c) src/ahi/boingcast_audio.c bench/bc_bench.c bench/main_bench.c
+.PHONY: vbcc-check
+vbcc-check:
+	@mkdir -p $(AM_DIR)/asm
+	@set -e; for f in $(filter-out src/crypto/bc_poly1305.c,$(VBCC_CHECK_SRC)); do \
+	  $(VC) $(AFLAGS) $(NDK_INC) -I$(AHIDEV)/include/C -S -o $(AM_DIR)/asm/`echo $$f | tr / _`.s $$f >/dev/null 2>&1 || \
+	    { echo "vbcc-check: cannot compile $$f"; exit 1; }; done
+	python3 -I tools/vbcc_check.py $(AM_DIR)/asm/*.s
+	@echo "vbcc-check: ok"
+
 # build/ may also hold screenshots and logs: only what make made goes
 clean:
-	rm -rf $(PC_DIR) $(AM_DIR)/tp $(AM_DIR)/o0 $(AM_DIR)/catalogs
+	rm -rf $(PC_DIR) $(AM_DIR)/tp $(AM_DIR)/o0 $(AM_DIR)/asm $(AM_DIR)/catalogs
 	rm -f $(AM_DIR)/BoingCast* $(AM_DIR)/BOINGCAST $(AM_DIR)/boingcast.audio $(AM_DIR)/test_*
 
 # Oracle: the C++ sender's own test suite (tests/oracle/oracle_tests.cpp)
@@ -201,7 +215,7 @@ e2e: $(PC_DIR)/boingcast-pc $(PC_DIR)/test_search
 # Release folder and archive (build/release/BoingCast, BoingCast.lha), packed
 # and ready for the scene. Not uploaded: publishing is the owner's decision.
 .PHONY: release
-release: amiga catalogs
+release: amiga catalogs vbcc-check
 	python3 -I tools/make_release.py $(AM_DIR) build/release
 
 # BoingCast.ppc: the PowerPC block as the file the Amiga loads next to the

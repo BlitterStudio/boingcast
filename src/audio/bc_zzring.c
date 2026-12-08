@@ -142,14 +142,17 @@ int bc_zzring_lease(bc_zzgrant *g, bc_zzcall call, void *ctx, uint32_t board_siz
                 }
                 break;                      /* the other byte order may fit */
             }
-            if (st == BC_ZZ_S_TIMEOUT) {
-                *why = "ZZ9000AX does not answer";
+            if (st == BC_ZZ_S_BUSY) {
+                busy = BC_TRUE;
+            } else if (st == BC_ZZ_S_BAD_REQUEST || st == BC_ZZ_S_UNSUPPORTED) {
+                break;                      /* no such slot, or not this byte order */
+            } else {
+                /* no answer, a cancelled wait, an error: the request may
+                 * have been granted all the same, so no second one goes
+                 * out (the card takes an unfed lease back after 2 s) */
+                *why = st == BC_ZZ_S_TIMEOUT ? "ZZ9000AX does not answer" : "ZZ9000AX: card error";
                 return BC_ZZ_LEASE_NONE;
             }
-            if (st == BC_ZZ_S_BUSY)
-                busy = BC_TRUE;
-            else if (st == BC_ZZ_S_BAD_REQUEST || st == BC_ZZ_S_UNSUPPORTED)
-                break;                      /* no such slot, or not this byte order */
         }
     }
     if (busy) {

@@ -156,8 +156,40 @@ static void test_start_over(void)
     BC_CHECK(c.started && out[0] != 0);
 }
 
+/* an output that stood still (its card taken) and starts anew: only the
+ * newest sound is kept, exactly the target's worth */
+static void test_resync(void)
+{
+    bc_mirror_core c;
+    uint32_t t;
+    next_in = 0;
+    bc_mirror_core_init(&c, store, CAP, BC_TRUE, 0, 9261, 1764);
+    t = c.target;
+    /* too little in the ring: nothing plays yet */
+    feed(&c, t / 2);
+    bc_mirror_core_resync(&c);
+    BC_CHECK(!c.started && bc_ring_fill(&c.ring) == t / 2);
+    bc_mirror_core_take(&c, out, 882);
+    BC_CHECK(out[0] == 0 && out[881] == 0);
+    /* far too much (the output waited for seconds): cut down to the target,
+     * and the next frame out is the one the target's worth back */
+    feed(&c, 3 * t);
+    bc_mirror_core_resync(&c);
+    BC_CHECK(c.started && bc_ring_fill(&c.ring) == t);
+    bc_mirror_core_take(&c, out, 882);
+    BC_CHECK(out[0] == next_in - t + 1 && out[881] == next_in - t + 882);
+    BC_CHECK(c.dropped == 0 && c.repeated == 0 && c.underruns == 0);
+    /* a jump still owed from a change of the fine tuning is void after it */
+    bc_mirror_core_set_offset(&c, 100);
+    BC_CHECK(c.jump != 0);
+    feed(&c, 2 * c.target);
+    bc_mirror_core_resync(&c);
+    BC_CHECK(c.jump == 0 && bc_ring_fill(&c.ring) == c.target);
+}
+
 int main(void)
 {
+    test_resync();
     test_delays();
     test_fine_tuning();
     test_drift();
