@@ -284,7 +284,8 @@ PowerPC gcc into `BoingCast.ppc`, runs on the PowerPC (`src/crypto/ppc`);
 `make test-ppc` runs that block under qemu-ppc against the C reference.
 
 For Google Cast, BoingCast talks CASTV2 to the receiver over
-TLS 1.2 (X25519 with ChaCha20-Poly1305 or AES-128-GCM), starts Google's Default Media Receiver and points it at a small HTTP
+TLS 1.2 (X25519 with ChaCha20-Poly1305 or AES-128-GCM; for receiver programs
+without X25519, RSA key exchange with AES-128-GCM), starts Google's Default Media Receiver and points it at a small HTTP
 server on the Amiga, which serves the sound as an endless 44.1 kHz 16-bit
 WAV stream, paced to the Amiga's clock, together with the cover picture.
 

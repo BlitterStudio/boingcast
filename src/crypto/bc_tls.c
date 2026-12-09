@@ -1,9 +1,10 @@
-/* bc_tls.c - TLS 1.2 client: ECDHE (X25519) + RSA, ChaCha20-Poly1305 or
- * AES-128-GCM. RFC 5246 (TLS 1.2), RFC 7905 (ChaCha20-Poly1305 suites),
- * RFC 5288/5289 (AES-GCM suites), RFC 8422 (ECDHE). See bc_tls.h for what
- * is and is not checked.
+/* bc_tls.c - TLS 1.2 client: ECDHE (X25519) + RSA with ChaCha20-Poly1305
+ * or AES-128-GCM, or RSA key exchange with AES-128-GCM. RFC 5246 (TLS 1.2),
+ * RFC 7905 (ChaCha20-Poly1305 suites), RFC 5288/5289 (AES-GCM suites),
+ * RFC 8422 (ECDHE), RFC 8017 (PKCS#1). See bc_tls.h for what is and is not
+ * checked.
  *
- * A TLS stack that fits in one screenful of state machine: two suites, one
+ * A TLS stack that fits in one screenful of state machine: three suites, one
  * curve, no session resumption, no renegotiation. The crypto it needs was
  * already here for AirPlay, so the Cast channel gets it nearly for free. */
 #include <string.h>
@@ -30,6 +31,10 @@ enum { T_IDLE, T_HELLO, T_KEYS, T_WAIT_CCS, T_WAIT_FIN, T_READY, T_FAILED };
 
 #define SUITE_CHACHA 0xCCA8U            /* ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 */
 #define SUITE_AESGCM 0xC02FU            /* ECDHE_RSA_WITH_AES_128_GCM_SHA256 */
+#define SUITE_RSAGCM 0x009CU            /* RSA_WITH_AES_128_GCM_SHA256: no ECDHE */
+
+/* both AES-GCM suites share the record layer and the key block */
+#define GCM(t) ((t)->suite == SUITE_AESGCM || (t)->suite == SUITE_RSAGCM)
 
 /* game over: remember why, refuse everything from now on */
 static int fail(bc_tls *t, const char *why)
@@ -81,7 +86,7 @@ static void gcm_nonce(uint8_t out[12], const uint8_t iv[12], const uint8_t expli
 static void sealed(bc_tls *t, int type, const uint8_t *d, size_t n)
 {
     uint8_t nc[12], ad[13], *r = t->tx;
-    size_t extra = t->suite == SUITE_AESGCM ? 8 : 0;
+    size_t extra = GCM(t) ? 8 : 0;
     aad(ad, t->cseq, type, n);
     r[0] = (uint8_t)type;
     r[1] = 3; r[2] = 3;
@@ -102,7 +107,7 @@ static void sealed(bc_tls *t, int type, const uint8_t *d, size_t n)
  * send it plain or sealed */
 static void hs_send(bc_tls *t, int type, const uint8_t *body, size_t n, bc_bool secure)
 {
-    uint8_t m[256];
+    uint8_t m[4 + 2 + BC_RSA_MAX];
     m[0] = (uint8_t)type;
     m[1] = 0; m[2] = (uint8_t)(n >> 8); m[3] = (uint8_t)n;
     memcpy(m + 4, body, n);
@@ -111,8 +116,8 @@ static void hs_send(bc_tls *t, int type, const uint8_t *body, size_t n, bc_bool 
     else record(t, REC_HS, m, n + 4);
 }
 
-/* The opening move: a ClientHello offering the two suites (ChaCha20 first:
- * the one we are quick at) and x25519, with no session id and no
+/* The opening move: a ClientHello offering the three suites (ChaCha20 first:
+ * the one we are quick at; RSA key exchange last) and x25519, with no session id and no
  * compression. */
 void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uint8_t random[64])
 {
@@ -134,9 +139,10 @@ void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uin
     h[n++] = 3; h[n++] = 3;
     memcpy(h + n, t->crandom, 32); n += 32;
     h[n++] = 0;                                         /* no session id */
-    h[n++] = 0; h[n++] = 4;
+    h[n++] = 0; h[n++] = 6;
     h[n++] = (uint8_t)(SUITE_CHACHA >> 8); h[n++] = (uint8_t)SUITE_CHACHA;
     h[n++] = (uint8_t)(SUITE_AESGCM >> 8); h[n++] = (uint8_t)SUITE_AESGCM;
+    h[n++] = (uint8_t)(SUITE_RSAGCM >> 8); h[n++] = (uint8_t)SUITE_RSAGCM;    /* last: no forward secrecy */
     h[n++] = 1; h[n++] = 0;                             /* no compression */
     h[n++] = 0; h[n++] = (uint8_t)sizeof ext;
     memcpy(h + n, ext, sizeof ext); n += sizeof ext;
@@ -146,23 +152,19 @@ void bc_tls_start(bc_tls *t, const bc_kernels *k, const bc_tls_cb *cb, const uin
 
 bc_bool bc_tls_ready(const bc_tls *t) { return t->state == T_READY; }
 
-/* ECDHE shared secret -> master secret (48 bytes) -> key block: client
+/* premaster (the ECDHE shared secret, or the RSA-sent one) -> master secret (48 bytes) -> key block: client
  * key, server key, client IV, server IV (32 + 32 + 12 + 12 = 88 bytes; for
  * AES-128-GCM 16 + 16 + 4 + 4 = 40) */
-static int derive(bc_tls *t)
+static void derive(bc_tls *t, const uint8_t *pre, size_t plen)
 {
-    uint8_t shared[32], seed[64], kb[88];
-    if (bc_x25519_shared(shared, t->priv, t->spub)) {   /* low-order point: an all-zero secret */
-        memset(shared, 0, sizeof shared);
-        return -1;
-    }
+    uint8_t seed[64], kb[88];
     memcpy(seed, t->crandom, 32);
     memcpy(seed + 32, t->srandom, 32);
-    bc_tls_prf(shared, 32, "master secret", seed, 64, t->master, 48);
+    bc_tls_prf(pre, plen, "master secret", seed, 64, t->master, 48);
     memcpy(seed, t->srandom, 32);
     memcpy(seed + 32, t->crandom, 32);
     bc_tls_prf(t->master, 48, "key expansion", seed, 64, kb, sizeof kb);
-    if (t->suite == SUITE_AESGCM) {
+    if (GCM(t)) {
         bc_aesgcm_init(&t->cgcm, kb);
         bc_aesgcm_init(&t->sgcm, kb + 16);
         memcpy(t->civ, kb + 32, 4);
@@ -173,9 +175,7 @@ static int derive(bc_tls *t)
         memcpy(t->civ, kb + 64, 12);
         memcpy(t->siv, kb + 76, 12);
     }
-    bc_wipe(shared, sizeof shared);
     bc_wipe(kb, sizeof kb);
-    return 0;
 }
 
 /* verify_data: PRF over the transcript hash so far (copied, so the
@@ -191,13 +191,36 @@ static void finished(bc_tls *t, const char *label, uint8_t out[12])
 /* After ServerHelloDone: ClientKeyExchange, ChangeCipherSpec, Finished. */
 static int client_flight(bc_tls *t)
 {
-    uint8_t cke[33], fin[12];
+    uint8_t cke[2 + BC_RSA_MAX], fin[12];
     static const uint8_t ccs = 1;
-    cke[0] = 32;
-    bc_x25519_public(cke + 1, t->priv);
-    if (derive(t))
-        return fail(t, "TLS: the receiver's key share is not usable");
-    hs_send(t, HS_CKE, cke, 33, BC_FALSE);
+    size_t cl;
+    if (t->suite == SUITE_RSAGCM) {
+        /* premaster: version 3.3 and 46 secret bytes, sent under the
+         * certificate's RSA key; both it and the padding seed come from
+         * priv (unused by this suite) through the PRF */
+        uint8_t pre[48], seed[32];
+        if (!t->rsa.nlen) return fail(t, "TLS: the receiver's certificate holds no usable RSA key");
+        pre[0] = 3; pre[1] = 3;
+        bc_tls_prf(t->priv, 32, "boingcast premaster", t->crandom, 32, pre + 2, 46);
+        bc_tls_prf(t->priv, 32, "boingcast padding", t->crandom, 32, seed, 32);
+        cke[0] = (uint8_t)(t->rsa.nlen >> 8); cke[1] = (uint8_t)t->rsa.nlen;
+        if (bc_rsa_encrypt(t->k, &t->rsa, cke + 2, pre, 48, seed))
+            return fail(t, "TLS: the receiver's certificate holds no usable RSA key");
+        cl = 2 + t->rsa.nlen;
+        derive(t, pre, 48);
+        bc_wipe(pre, sizeof pre);
+        bc_wipe(seed, sizeof seed);
+    } else {
+        uint8_t shared[32];
+        int bad = bc_x25519_shared(shared, t->priv, t->spub);  /* low-order point: an all-zero secret */
+        if (!bad) derive(t, shared, 32);
+        bc_wipe(shared, sizeof shared);
+        if (bad) return fail(t, "TLS: the receiver's key share is not usable");
+        cke[0] = 32;
+        bc_x25519_public(cke + 1, t->priv);
+        cl = 33;
+    }
+    hs_send(t, HS_CKE, cke, cl, BC_FALSE);
     record(t, REC_CCS, &ccs, 1);
     finished(t, "client finished", fin);
     hs_send(t, HS_FINISHED, fin, 12, BC_TRUE);
@@ -233,16 +256,26 @@ static int handshake(bc_tls *t, const uint8_t *m, size_t n)
         sid = b[34];
         if (bl < 35 + sid + 3) return fail(t, "TLS: short ServerHello");
         t->suite = (unsigned)b[35 + sid] << 8 | b[36 + sid];
-        if (t->suite != SUITE_CHACHA && t->suite != SUITE_AESGCM)
+        if (t->suite != SUITE_CHACHA && t->suite != SUITE_AESGCM && t->suite != SUITE_RSAGCM)
             return fail(t, "TLS: the receiver chose another cipher");
         t->state = T_KEYS;
         return 0;
     }
     case HS_CERT:
-        return t->state == T_KEYS ? 0 : fail(t, "TLS: unexpected Certificate");
+        if (t->state != T_KEYS) return fail(t, "TLS: unexpected Certificate");
+        /* certificate_list<3>, the first one the server's own (<3> each);
+         * only the RSA suite needs its key, the others ignore it */
+        if (t->suite == SUITE_RSAGCM) {
+            size_t cl;
+            if (bl < 6) return fail(t, "TLS: short Certificate");
+            cl = (size_t)b[3] << 16 | (size_t)b[4] << 8 | b[5];
+            if (cl > bl - 6 || bc_rsa_from_cert(&t->rsa, b + 6, cl))
+                return fail(t, "TLS: the receiver's certificate holds no usable RSA key");
+        }
+        return 0;
     case HS_SKE:
         /* ECParameters: named_curve (3), x25519 (0x001d), 32-byte point */
-        if (t->state != T_KEYS || bl < 36 || b[0] != 3 || b[1] != 0 || b[2] != 0x1d || b[3] != 32)
+        if (t->state != T_KEYS || t->suite == SUITE_RSAGCM || bl < 36 || b[0] != 3 || b[1] != 0 || b[2] != 0x1d || b[3] != 32)
             return fail(t, "TLS: the receiver chose another key exchange");
         memcpy(t->spub, b + 4, 32);
         return 0;
@@ -281,7 +314,7 @@ static int one_record(bc_tls *t, int type, uint8_t *body, size_t n)
 {
     if (t->rx_secure) {
         uint8_t nc[12], ad[13];
-        if (t->suite == SUITE_AESGCM) {
+        if (GCM(t)) {
             if (n < 24) return fail(t, "TLS: short record");
             n -= 24;
             gcm_nonce(nc, t->siv, body);

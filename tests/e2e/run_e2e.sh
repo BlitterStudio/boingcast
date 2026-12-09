@@ -2,13 +2,13 @@
 # run_e2e.sh - the full show, end-to-end over real sockets: boingcast-pc
 # plays a WAV to the Python fake receiver, which records what it decodes; the
 # PCM must match bit for bit. Close enough is not good enough.
-#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname search lossy slow gone asleep cast castaes)
+#   tests/e2e/run_e2e.sh <boingcast-pc binary> [mode...]   (ap1 transient byname search lossy slow gone asleep cast castaes castrsa)
 # lossy: every 10th audio send fails in the host; the CLI must report them.
 # slow: audio sends are held to ~80/s (125 needed); the CLI must give up with
 # "too slow" instead of streaming silence.
 set -eu
 BIN=$1; shift
-MODES=${*:-ap1 transient byname search lossy slow gone asleep cast castaes}
+MODES=${*:-ap1 transient byname search lossy slow gone asleep cast castaes castrsa}
 DIR=$(mktemp -d)
 HERE=$(dirname "$0")
 python3 -I "$HERE/make_wav.py" "$DIR/in.wav" "$DIR/in.pcm"
@@ -26,14 +26,16 @@ for m in $MODES; do
         echo "search: ok ($(tail -1 "$DIR/search.tap"))"
         continue
     fi
-    if [ "$m" = cast ] || [ "$m" = castaes ]; then
+    if [ "$m" = cast ] || [ "$m" = castaes ] || [ "$m" = castrsa ]; then
         # Google Cast: TLS + CASTV2 to a fake receiver, which fetches the
         # HTTP stream and the cover; the PCM must match the WAV bit for bit
         # (after the silent lead-in); the title is the file name, which JSON
         # and UTF-8 must survive (Latin-1 in the file system, as on an Amiga).
         # castaes: a receiver that offers AES-128-GCM only (Windows' TLS)
+        # castrsa: one with RSA key exchange only, no ECDHE (AirReceiver)
         CIPHER=ECDHE-RSA-CHACHA20-POLY1305
         [ "$m" = castaes ] && CIPHER=ECDHE-RSA-AES128-GCM-SHA256
+        [ "$m" = castrsa ] && CIPHER=AES128-GCM-SHA256
         WAV="$DIR/$(printf 'Gr\374\337e "1" \134 x.wav')"
         cp "$DIR/in.wav" "$WAV"
         openssl req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 1 -subj /CN=fake 2>/dev/null
@@ -56,6 +58,7 @@ assert got[i:i + n] == src[:n], "PCM differs"
 print("cast: ok (%d bytes, %d frames of leading silence)" % (n, i // 4))
 PY
         [ "$m" = castaes ] && echo "castaes: ok (AES-128-GCM)"
+        [ "$m" = castrsa ] && echo "castrsa: ok (RSA key exchange, AES-128-GCM)"
         continue
     fi
     # all the torture modes run against an AirPlay 2 transient receiver

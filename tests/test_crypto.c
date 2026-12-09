@@ -6,7 +6,9 @@
 #include "../src/crypto/bc_aesgcm.h"
 #include "../src/crypto/bc_aead.h"
 #include "../src/crypto/bc_crypto_ref.h"
+#include "../src/crypto/bc_rsa.h"
 #include "vectors_crypto.h"
+#include "vectors_rsa.h"
 
 #define N(a) (int)(sizeof(a) / sizeof((a)[0]))
 
@@ -212,6 +214,43 @@ static void test_aesgcm(void)
     }
 }
 
+/* RSA for TLS's RSA key exchange: the key out of a certificate (an EC one
+ * and a cut one refused), the public operation from 1024 to 3072 bits,
+ * and PKCS#1 v1.5 with a fixed seed */
+static void test_rsa(void)
+{
+    static uint8_t der[1024], a[512], b[512], c[512];
+    bc_rsa_pub pk;
+    size_t i, l = strlen(rsa_cert) / 2;
+    int ok = 1;
+    unhex(der, rsa_cert);
+    BC_CHECK(bc_rsa_from_cert(&pk, der, l) == 0);
+    unhex(a, rsa_cert_n);
+    BC_CHECK(pk.nlen == strlen(rsa_cert_n) / 2 && !memcmp(pk.n, a, pk.nlen) && pk.e == rsa_cert_e);
+    BC_CHECK(bc_rsa_from_cert(&pk, der, l - 40) == -1);
+    unhex(der, rsa_ec_cert);
+    BC_CHECK(bc_rsa_from_cert(&pk, der, strlen(rsa_ec_cert) / 2) == -1);
+    for (i = 0; i < N(rsa_kat); i++) {
+        memset(&pk, 0, sizeof pk);
+        pk.nlen = strlen(rsa_kat[i].n) / 2;
+        unhex(pk.n, rsa_kat[i].n);
+        pk.e = (uint32_t)rsa_kat[i].e;
+        unhex(a, rsa_kat[i].base);
+        unhex(b, rsa_kat[i].out);
+        bc_rsa_public(&k, &pk, c, a);
+        if (memcmp(b, c, pk.nlen)) ok = 0;
+    }
+    BC_CHECK(ok);
+    unhex(der, rsa_cert);
+    bc_rsa_from_cert(&pk, der, l);
+    unhex(a, rsa_pkcs_seed);
+    unhex(b, rsa_pkcs_msg);
+    BC_CHECK(bc_rsa_encrypt(&k, &pk, c, b, 48, a) == 0);
+    unhex(b, rsa_pkcs_out);
+    BC_CHECK(!memcmp(b, c, pk.nlen));
+    BC_CHECK(bc_rsa_encrypt(&k, &pk, c, b, pk.nlen - 10, a) == -1);    /* too long for the padding */
+}
+
 int main(void)
 {
     BC_CHECK(bc_kernels_select(&k, BC_T_COUNT) == 0);
@@ -227,6 +266,7 @@ int main(void)
     test_poly();
     test_aead();
     test_aesgcm();
+    test_rsa();
     test_nonce();
     return bc_test_done();
 }

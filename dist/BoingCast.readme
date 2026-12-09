@@ -78,8 +78,9 @@ New in 1.1.0
 
 - ZZ9000: the card's ARM does X25519 and the SRP pairing, and the stream
   encryption where it is faster; a ZZ9000AX plays the mirror copy directly.
-- Google Cast: AES-128-GCM beside ChaCha20-Poly1305 (receiver programs on
-  Windows); the stream address carries a random token.
+- Google Cast: AES-128-GCM beside ChaCha20-Poly1305, also with RSA key
+  exchange (receiver programs on Windows such as AirReceiver); the stream
+  address carries a random token.
 - AHI driver 4.3: switching the mixer off waits for a pass in progress.
 - The start-up check of the encryption falls back to another code variant
   and names the part that failed.
